@@ -8,28 +8,37 @@
 #include "pc/option_pages.h"
 
 #define g_sndActive          RE_GLOBAL(0x006E1940, u8)
-#define g_dsLockPtr1         RE_GLOBAL(0x006E1948, void*)
-#define g_dsLockPtr2         RE_GLOBAL(0x006E194C, void*)
+RE_VAR(0x006E1948, void *, g_dsLockPtr1);
+RE_VAR_DEF(0x006E1948, 0x4, void *, g_dsLockPtr1);
+RE_VAR(0x006E194C, void *, g_dsLockPtr2);
+RE_VAR_DEF(0x006E194C, 0x4, void *, g_dsLockPtr2);
 #define g_dsLockBytes1       RE_GLOBAL(0x006E1950, u32)
 #define g_dsLockBytes2       RE_GLOBAL(0x006E1954, u32)
 #define g_dsIsNT             RE_GLOBAL(0x006E1958, u8)
-#define g_dsMixSemaphore     RE_GLOBAL(0x006E195C, HANDLE)
+RE_VAR(0x006E195C, HANDLE, g_dsMixSemaphore);
+RE_VAR_DEF(0x006E195C, 0x4, HANDLE, g_dsMixSemaphore);
 #define g_dsFpuControlWord   RE_GLOBAL(0x006E1960, u32)
 #define g_dsPaused           RE_GLOBAL(0x006E1964, u8)
 #define g_dsFrameBytes       RE_GLOBAL(0x006E1968, u32)
 #define g_dsWriteCursor      RE_GLOBAL(0x006E196C, u32)
-#define g_dsMixBuffer        RE_GLOBAL(0x006E1970, void*)
+RE_VAR(0x006E1970, void *, g_dsMixBuffer);
+RE_VAR_DEF(0x006E1970, 0x4, void *, g_dsMixBuffer);
 #define g_hwFramesMixed      RE_GLOBAL(0x006E1974, u32)
 #define g_dsTimerId          RE_GLOBAL(0x006E1978, u32)
 #define g_dsTimerPeriodMs    RE_GLOBAL(0x006E197C, u32)
 #define g_dsTimerNeedsFpuInit RE_GLOBAL(0x006E1980, u8)
 #define g_dsUseNotify        RE_GLOBAL(0x006E1981, u8)
-#define g_dsReentryGuard     RE_GLOBAL(0x006E1984, HANDLE)
-#define g_dsNotifyThread     RE_GLOBAL(0x006E1988, HANDLE)
-#define g_dsNotifyThreadId   RE_GLOBAL(0x006E198C, DWORD)
+RE_VAR(0x006E1984, HANDLE, g_dsReentryGuard);
+RE_VAR_DEF(0x006E1984, 0x4, HANDLE, g_dsReentryGuard);
+RE_VAR(0x006E1988, HANDLE, g_dsNotifyThread);
+RE_VAR_DEF(0x006E1988, 0x4, HANDLE, g_dsNotifyThread);
+RE_VAR(0x006E198C, DWORD, g_dsNotifyThreadId);
+RE_VAR_DEF(0x006E198C, 0x4, DWORD, g_dsNotifyThreadId);
 #define g_dsNumNotify        RE_GLOBAL(0x006E1990, u32)
-#define g_dsNotifyPositions  RE_GLOBAL(0x006E1994, DS_POSITIONNOTIFY*)
-#define g_dsNotifyEvents     RE_GLOBAL(0x006E1998, HANDLE*)
+RE_VAR(0x006E1994, DS_POSITIONNOTIFY *, g_dsNotifyPositions);
+RE_VAR_DEF(0x006E1994, 0x4, DS_POSITIONNOTIFY *, g_dsNotifyPositions);
+RE_VAR(0x006E1998, HANDLE *, g_dsNotifyEvents);
+RE_VAR_DEF(0x006E1998, 0x4, HANDLE *, g_dsNotifyEvents);
 #define g_dsWriteAheadBytes  RE_GLOBAL(0x006E199C, u32)
 #define g_hwMixReady         RE_GLOBAL(0x006E19A0, u8)
 #define g_dsLockFailCount    RE_GLOBAL(0x006E19A4, u32)
@@ -42,12 +51,16 @@
 #define g_dsProfTime_591484  RE_GLOBAL(0x007C2634, u32)
 #define g_dsFramesThisTick   RE_GLOBAL(0x007C2638, u32)
 #define g_dsProfTime_599df6  RE_GLOBAL(0x007C263C, u32)
-#define g_salCtx             RE_ADDR(0x007C2640)
-#define g_dsNotify           RE_GLOBAL(0x007C3B40, DS_IDirectSoundNotify*)
-#define g_dsPrimary          RE_GLOBAL(0x007C3B44, DS_IDirectSoundBuffer*)
-#define g_dsDevice           RE_GLOBAL(0x007C3B48, DS_IDirectSound*)
+RE_VAR(0x007C2640, SAL_FPU_VOICE[64], g_salFpuCtx);
+RE_VAR(0x007C3B40, DS_IDirectSoundNotify *, g_dsNotify);
+RE_VAR_DEF(0x007C3B40, 0x4, DS_IDirectSoundNotify *, g_dsNotify);
+RE_VAR(0x007C3B44, DS_IDirectSoundBuffer *, g_dsPrimary);
+RE_VAR_DEF(0x007C3B44, 0x4, DS_IDirectSoundBuffer *, g_dsPrimary);
+RE_VAR(0x007C3B48, DS_IDirectSound *, g_dsDevice);
+RE_VAR_DEF(0x007C3B48, 0x4, DS_IDirectSound *, g_dsDevice);
 #define g_dsDeviceCount      RE_GLOBAL(0x007C3B4C, u16)
-#define g_dsSecondary        RE_GLOBAL(0x007C3B50, DS_IDirectSoundBuffer*)
+RE_VAR(0x007C3B50, DS_IDirectSoundBuffer *, g_dsSecondary);
+RE_VAR_DEF(0x007C3B50, 0x4, DS_IDirectSoundBuffer *, g_dsSecondary);
 #define g_dsSecondaryCaps    RE_GLOBAL(0x007C3B60, DS_BUFFERCAPS)
 #define g_dsTickIntervalQpc  RE_GLOBAL(0x007C3B74, u32)
 #define g_dsProfTime_58b1a1  RE_GLOBAL(0x007C3B78, u32)
@@ -56,11 +69,11 @@
 
 // The DLL does not link winmm: use the game's import slots.
 typedef u32 (__stdcall *TimeFn1)(u32);
-typedef u32 (__stdcall *TimeSetEventFn)(u32, u32, void*, u32, u32);
-#define game_timeBeginPeriod RE_GLOBAL(0x005BF2A4, TimeFn1)
-#define game_timeEndPeriod   RE_GLOBAL(0x005BF2A0, TimeFn1)
-#define game_timeKillEvent   RE_GLOBAL(0x005BF294, TimeFn1)
-#define game_timeSetEvent    RE_GLOBAL(0x005BF298, TimeSetEventFn)
+typedef u32 (__stdcall *TimeSetEventFn)(u32, u32, void*, uintptr_t, u32);
+#define game_timeBeginPeriod RE_IMPORT(0x005BF2A4, TimeFn1, timeBeginPeriod, 4)
+#define game_timeEndPeriod   RE_IMPORT(0x005BF2A0, TimeFn1, timeEndPeriod, 4)
+#define game_timeKillEvent   RE_IMPORT(0x005BF294, TimeFn1, timeKillEvent, 4)
+#define game_timeSetEvent    RE_IMPORT(0x005BF298, TimeSetEventFn, timeSetEvent, 20)
 
 RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
@@ -222,7 +235,7 @@ void __cdecl ds_MixTick(void)
         u32 c = qpc_low();
         g_dsProfTime_5953e5 += b - a;
         g_dsProfTime_591484 += c - b;
-        hwdMix((void*)g_salCtx, g_hwChunkFrames, (s16*)((u8*)mixBuf + done * g_dsFrameBytes));
+        hwdMix(g_salFpuCtx, g_hwChunkFrames, (s16*)((u8*)mixBuf + done * g_dsFrameBytes));
         done += g_hwChunkFrames;
         g_hwFramesMixed += g_hwChunkFrames;
         left -= g_hwChunkFrames;
@@ -321,9 +334,9 @@ void __fastcall ds_StartNotifyThread(u32 periodMs, u32 bufferFrames, u32 rate)
         g_dsUseNotify = 1;
         f32 step = (f32)((long double)rate / 1000.0f * (s32)periodMs);
         g_dsNumNotify = (u32)(s32)((long double)bufferFrames / step);
-        g_dsNotifyPositions = (DS_POSITIONNOTIFY*)game_malloc(g_dsNumNotify * 8 + 8);
+        g_dsNotifyPositions = (DS_POSITIONNOTIFY*)game_malloc((g_dsNumNotify + 1) * sizeof(DS_POSITIONNOTIFY));
         if (g_dsNotifyPositions) {
-            g_dsNotifyEvents = (HANDLE*)game_malloc(g_dsNumNotify * 4 + 4);
+            g_dsNotifyEvents = (HANDLE*)game_malloc((g_dsNumNotify + 1) * sizeof(HANDLE));
             if (!g_dsNotifyEvents) {
                 game_free(g_dsNotifyPositions);
             } else {
@@ -401,7 +414,7 @@ u8 __fastcall ds_CreateBuffers(u32* rate, u8* stereo, u8* bits, u32* outBufferFr
     }
     DS_BUFFERDESC desc;
     memset(&desc, 0, sizeof desc);
-    desc.dwSize = 0x14;
+    desc.dwSize = sizeof desc;
 #ifdef RE_ENHANCEMENTS
     desc.dwFlags = 0x18000;   // GETCURRENTPOSITION2 | GLOBALFOCUS: heard without the focus too
 #else
@@ -508,8 +521,8 @@ u8 __fastcall ds_InitDirectSound(void* hwnd, u32* rate, u8* stereo, u8* bits, u3
                     *stereo = (caps[1] & 2) != 0;
                     *bits = (u8)((-((caps[1] & 8) != 0) & 8u) + 8);
                     DS_BUFFERDESC pd;
-                    memset(&pd, 0, 0x14);
-                    pd.dwSize = 0x14;
+                    memset(&pd, 0, sizeof pd);
+                    pd.dwSize = sizeof pd;
                     pd.dwFlags = 1;
                     hr = COM(g_dsDevice, CreateSoundBuffer, COM_a3p, &pd, &g_dsPrimary, NULL);
                     if (hr == 0) {

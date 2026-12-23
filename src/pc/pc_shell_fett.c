@@ -6,16 +6,20 @@
 #include "gsys/gsys.h"
 #include "gsys/input.h"
 #include "main/game.h"
+#include "frontend/cheats.h"
 #include "hal/hal.h"
+#include "Libs/insane/source/clami/script.h"
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 #include "pc/option_pages.h"
 
 // ---- globals ---------------------------------------------------------------
-#define g_AppDescriptor   RE_GLOBAL(0x005F8898, AppDescriptor)
+RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
+RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);   // frontend/main_frontend.c
 #define g_GameInfo        RE_GLOBAL(0x00704220, GameInfo)
 #define g_Settings        RE_GLOBAL(0x007035E0, ProfileSettings)
 #define g_CurrentPlayer   RE_GLOBAL(0x0070396C, s8)
-#define g_VideoDeviceList RE_GLOBAL(0x00704CD8, VideoDeviceList*)
+RE_VAR(0x00704CD8, VideoDeviceList *, g_VideoDeviceList);
+RE_VAR_DEF(0x00704CD8, 0x4, VideoDeviceList *, g_VideoDeviceList);
 #define g_InputDevices    RE_GLOBAL(0x00704280, GsysInputDevices)
 #ifdef RE_ENHANCEMENTS
 #include <windows.h>
@@ -47,15 +51,16 @@ static u8 s_resolutionUsable[129];      // by row: the list is longer than g_Res
 #define g_FrontendFlag60  RE_GLOBAL(0x00704960, u8)
 #define g_OptFrontendIntro RE_GLOBAL(0x005F8878, u8)             // low byte of an s32 option
 typedef void (__cdecl* ServiceFn)(void);
-#define g_FettDb          RE_GLOBAL(0x00708638, ServiceFn*)     // table of service functions
-#define g_FettShell       RE_GLOBAL(0x00708608, ServiceFn*)
+RE_VAR(0x00708638, void* *, g_gameSvc);  // table of service functions
+#define g_gameSvc_ServiceFn RE_VIEW(ServiceFn *, g_gameSvc)
+RE_VAR(0x00708608, void* *, g_fettShell);
+#define g_fettShell_ServiceFn RE_VIEW(ServiceFn *, g_fettShell)
 #define g_VideoBlitDepth  RE_GLOBAL(0x007085D8, s32)
 #define g_SpriteActive    RE_GLOBAL(0x00609A10, u8)
 
 #define g_ShellLeave        RE_GLOBAL(0x00703529, u8)
 #define g_ShellQuitToggle   RE_GLOBAL(0x0070352A, u8)
 #define g_ShellExit         RE_GLOBAL(0x00703564, u8)
-#define g_ShellTiles        RE_GLOBAL(0x00703540, ShellTileRef*)
 #define g_ShellWidth        RE_GLOBAL(0x00703544, s32)
 #define g_ShellHeight       RE_GLOBAL(0x00703548, s32)
 #define g_ShellTileW        RE_GLOBAL(0x0070354C, s32)
@@ -81,25 +86,15 @@ typedef struct ShellTileRef {
     u8  dirty;      // +0x04
     u8  pad[3];
 } ShellTileRef;
+RE_VAR(0x00703540, ShellTileRef *, g_ShellTiles);
 
 // The shell's 2D layer at 0x653028 (the view's bitmap list): a grid of tile materials.
-typedef struct ShellLayer {
-    u32  unk_00;        // +0x00
-    u32  unk_04;        // +0x04
-    u16  w;             // +0x08
-    u16  h;             // +0x0a
-    u16* materials;     // +0x0c g_ShellTileCount tile material ids
-    u32  unk_10;        // +0x10
-    u32  unk_14;        // +0x14
-    f32  x;             // +0x18 top left: -width / 2
-    f32  y;             // +0x1c
-    u32  unk_20;        // +0x20
-    f32  scaleX;        // +0x24
-    f32  scaleY;        // +0x28
-} ShellLayer;
-#define g_ShellLayer   RE_GLOBAL(0x00653028, ShellLayer)
-#define g_ShellView    RE_GLOBAL(0x00653058, HalView)
-#define g_ShellViewMtx RE_GLOBAL(0x00653084, HalMatrix)      // overlays HalView.cullFlags in this record
+RE_VAR(0x00653028, HalBitmap, g_ShellLayer);          // the view's 2D layer: g_ShellTileCount tiles
+RE_VAR(0x0070861C, void* *, g_videoSvc);
+#define g_videoSvc_ServiceFn RE_VIEW(ServiceFn *, g_videoSvc)
+RE_VAR_DEF(0x00653028, 0x30, HalBitmap, g_ShellLayer);
+RE_VAR(0x00653058, HalView, g_ShellView);
+RE_VAR_DEF(0x00653058, 0x5c, HalView, g_ShellView);
 
 // ---- original functions ----------------------------------------------------------
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
@@ -177,11 +172,11 @@ RE_FUNC(0x00468F07, void, __cdecl, Ctrl_SelectRegistryJoystick, (void));
 
 // 004da1db: copies the display settings (video block words +0x10..0x18 and the two hal words at
 // +0x2c/+0x30) of an application descriptor, passed by value, into `dst`.
-_Static_assert(sizeof(AppDescriptor) == 0x4c, "AppDescriptor is passed by value");
+RE_LAYOUT32(AppDescriptor, 0x4c);   // passed by value
 void __cdecl Shell_CopyDisplayConfig(AppDescriptor* dst, AppDescriptor src)
 {
     dst->hal.flags = src.hal.flags;
-    dst->hal.unk_00 = src.hal.unk_00;
+    dst->hal.vsync = src.hal.vsync;
     AppVideoMode* v = &dst->video;
     ((u32*)v)[0] = ((u32*)&src.video)[0];
     ((u32*)v)[1] = ((u32*)&src.video)[1];
@@ -189,11 +184,29 @@ void __cdecl Shell_CopyDisplayConfig(AppDescriptor* dst, AppDescriptor src)
 }
 RE_HOOK(0x004DA1DB, Shell_CopyDisplayConfig);
 
+// The original's tables have 32-bit pointers: the names, and in the first table the values, which are texts.
+#if UINTPTR_MAX > 0xffffffffu
+static void AddConstants(uintptr_t table, bool texts)
+{
+    const u32* from = (const u32*)table;
+    ClamiConstant to[128];              // the tables have 68 and 121
+    s32 n = 0;
+    for (; from[n * 2] != 0; n++) {
+        to[n].name = RE_IMAGE_PTR(from[n * 2]);
+        to[n].value = texts ? Clami_ValueOfPointer(RE_IMAGE_PTR(from[n * 2 + 1])) : (s32)from[n * 2 + 1];
+    }
+    to[n].name = NULL;
+    LecMain_AddSleepEntries(to);        // copies them
+}
+#else
+#define AddConstants(table, texts) LecMain_AddSleepEntries((void*)(table))
+#endif
+
 // 004daa83: registers the two Sleep service entry tables of the shell (0x602ce8, 0x602f10).
 void __cdecl Shell_RegisterText(void)
 {
-    LecMain_AddSleepEntries((void*)RE_ADDR(0x00602CE8));
-    LecMain_AddSleepEntries((void*)RE_ADDR(0x00602F10));
+    AddConstants(RE_ADDR(0x00602CE8), true);
+    AddConstants(RE_ADDR(0x00602F10), false);
 }
 RE_HOOK(0x004DAA83, Shell_RegisterText);
 
@@ -222,7 +235,7 @@ RE_HOOK(0x004DBBC5, Shell_PlaySoundTest);
 // next visit of the video page. The current choice stays in the list without it: the page's script has to find it.
 static bool Shell_IsAllowedResolution(u32 id)
 {
-    return id > 4 || (g_GameInfo.progressFlags & 0x40000000) != 0 || id == g_Settings.resolutionId;
+    return id > 4 || (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_LOW_RESOLUTIONS)) != 0 || id == g_Settings.resolutionId;
 }
 
 u32 __cdecl Shell_CountResolutions(void)
@@ -247,8 +260,8 @@ static void Shell_ApplyPickedResolution(void)
         if (g_Resolutions[r][2] == s_pickedId && s_pickedId != g_Settings.resolutionId) {
             g_Settings.resolutionId = s_pickedId;
             RE_GLOBAL(0x00602CCC, u8) = 0;       // g_SettingsClean
-            RE_GLOBAL(0x00703592, u16) = (u16)g_Resolutions[r][0];   // g_VideoWidth
-            RE_GLOBAL(0x00703594, u16) = (u16)g_Resolutions[r][1];   // g_VideoHeight
+            g_ShellDescriptor.video.width = (u16)g_Resolutions[r][0];
+            g_ShellDescriptor.video.height = (u16)g_Resolutions[r][1];
             break;
         }
     }
@@ -330,7 +343,7 @@ RE_HOOK(0x0046C920, Main_Nop);
 // Result of the video service's query function (VIDEO service [1]); only +0x10 is used here.
 typedef struct VideoServiceInfo {
     u8  unk_00[0x10];
-    u32 unk_10;     // compared with byte +4 of each mode of the device (colour depth?)
+    u32 bitsPerPixel;   // +0x10 of the screen bitmap (InsaneBitmap)
 } VideoServiceInfo;
 
 // 004da876: before the Fett front end starts: scans the pilot roster, counts the usable video modes
@@ -346,8 +359,8 @@ void __cdecl Shell_InitFettDefaults(void)
     for (s32 i = 0; i < modes; i++) {
         u16* mode = (u16*)((u8*)g_VideoDeviceList->modes[device] + i * 6);   // {u16 w, u16 h, u8 depth, ..}
         u32 depth = *((u8*)mode + 4);
-        VideoServiceInfo* info = ((VideoServiceInfo * (__cdecl*)(void))(RE_GLOBAL(0x0070861C, ServiceFn*)[1]))();
-        if (depth == info->unk_10) {
+        VideoServiceInfo* info = ((VideoServiceInfo * (__cdecl*)(void))(g_videoSvc_ServiceFn[1]))();
+        if (depth == info->bitsPerPixel) {
             bool found = false;
             for (s32 r = 0; g_Resolutions[r][0] != 0; r++) {
                 if (mode[0] == g_Resolutions[r][0] && mode[1] == g_Resolutions[r][1]) {
@@ -398,7 +411,7 @@ void __cdecl Shell_InitFettDefaults(void)
     Settings_ApplyAudio();
 #ifdef RE_V10
     if (Shell_IsFastMachine() && g_CurrentPlayer > -1)   // the same test, written out here in 1.0
-        g_Settings.videoFeature = 0;
+        g_Settings.vsync = 0;
 #endif
     if (!HighScores_Load()) {
         HighScores_InitDefaults();
@@ -477,7 +490,7 @@ void __cdecl Shell_FreeTiles(void)
     if (!g_ShellTilesCreated)
         return;
     g_ShellTilesCreated = 0;
-    u16* ids = g_ShellLayer.materials;
+    u16* ids = g_ShellLayer.tiles;
     for (s32 i = 0; i < g_ShellTileCount; i++)
         hal_MaterialFree(ids[i]);
     gsys_free(ids);
@@ -508,23 +521,23 @@ RE_HOOK(0x004DC4D8, Shell_FreeResources);
 // (as in the original).
 void __cdecl Shell_CreateTiles(void)
 {
-    g_ShellLayer.unk_04 = 0;
-    g_ShellLayer.unk_00 = g_ShellLayer.unk_04;
-    g_ShellLayer.w = (u16)g_ShellLayerW;
-    g_ShellLayer.h = (u16)g_ShellLayerH;
-    g_ShellLayer.materials = gsys_malloc(g_ShellTileCount * 2, 0);
-    g_ShellLayer.unk_10 = 0;
-    g_ShellLayer.unk_14 = 0;
+    g_ShellLayer.prev = NULL;
+    g_ShellLayer.next = g_ShellLayer.prev;
+    g_ShellLayer.cols = (u16)g_ShellLayerW;
+    g_ShellLayer.rows = (u16)g_ShellLayerH;
+    g_ShellLayer.tiles = gsys_malloc(g_ShellTileCount * 2, 0);
+    g_ShellLayer.positions = NULL;
+    g_ShellLayer.flags = 0;
     // floor/ceil of an integral value in the original, so plain integer halves
     g_ShellLayer.x = -(f32)(g_ShellWidth / 2);
     g_ShellLayer.y = -(f32)(g_ShellHeight / 2);
-    g_ShellLayer.unk_20 = 0;
+    g_ShellLayer.fog = 0;
     g_ShellLayer.scaleY = 1.0f;
     g_ShellLayer.scaleX = g_ShellLayer.scaleY;
     g_ShellView.root = NULL;
     g_ShellView.lights = NULL;
     g_ShellView.bitmaps = &g_ShellLayer;
-    g_ShellView.unk_0c = 0;
+    g_ShellView.backBitmaps = NULL;
     g_ShellView.width = g_ShellWidth;
     g_ShellView.height = g_ShellHeight;
     g_ShellView.centerX = g_ShellView.width / 2;
@@ -532,7 +545,7 @@ void __cdecl Shell_CreateTiles(void)
     g_ShellView.fovDeg = 45.0f;
     g_ShellView.zNear = 1.0f;
     g_ShellView.zFar = 2.0f;
-    hal_MtxIdentity(&g_ShellViewMtx);
+    hal_MtxIdentity(&g_ShellView.matrix);
 
     for (s32 i = 0; i < g_ShellTileCount; i++) {
         HalMaterial* mat = gsys_malloc(sizeof(HalMaterial), 0);
@@ -547,7 +560,7 @@ void __cdecl Shell_CreateTiles(void)
         u16 id = (u16)hal_MaterialCreateAuto(mat, tex, 1);
         if (id == 0xffff)
             CRT_exit(1);
-        g_ShellLayer.materials[i] = id;
+        g_ShellLayer.tiles[i] = id;
         g_ShellTiles[i].material = id;
         gsys_free(tex->mip[0]);
         gsys_free(tex);
@@ -658,7 +671,7 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
     if (!leave) {
         if (pickView) {
             if (g_LoopMode == 5)
-                g_FettDb[1]();
+                g_gameSvc_ServiceFn[1]();
             else if (g_ContinueMode != 0 && g_LoopMode == 6)
                 g_ShellQuitState = 3;
             else if (g_ContinueMode == 0)
@@ -679,7 +692,7 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
         }
         musicSeq = sndSeqPlay(0x1f, 0x5c, Audio_GetSongData(0x5c), NULL);
         sndVolume(0x78, 0xc8, 0xfd);
-        g_FettShell[3]();
+        g_fettShell_ServiceFn[3]();
         Fett_GotoView("rogue\\", viewName, 0);
         LecMain_LogMemory("FettMain_FruteLoop, before the main loop");
 
@@ -697,7 +710,7 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
             if (gsys_IsQuitRequested())   // the window was closed; the original's shell does not notice and goes on
                 g_ShellExit = 1;
             Shell_ApplyPickedResolution();
-            menuScale_ShellUpdate(RE_GLOBAL(0x00703592, u16), RE_GLOBAL(0x00703594, u16));   // g_VideoWidth, g_VideoHeight
+            menuScale_ShellUpdate(g_ShellDescriptor.video.width, g_ShellDescriptor.video.height);
 #endif
             if (g_SpriteActive)
                 Sprite_TimerProc();
@@ -725,14 +738,14 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
 turnOff:
     // leaving for a mission (or no front end at all): stop the music, free what freeMask names
     LecMain_LogMemory("FettMain_FruteLoop, turning off fett temporarily");
-    g_FettShell[2]();
+    g_fettShell_ServiceFn[2]();
     sndSeqVolume(0, 0x320, musicSeq, 1);
     while (sndSeqCheck(musicSeq))
         ;
     Audio_FreeSong(musicSeq);
     Shell_FreeResources(freeMask);
     LecMain_LogMemory("FettMain_FruteLoop, before returning Next_N64 thing");
-    if (!(g_GameInfo.flags & 0x20))
+    if (!(g_GameInfo.flags & GAMEF_DEMO))
         Sprite_ClearAll();
     return g_ShellResult;
 }

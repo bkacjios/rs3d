@@ -9,6 +9,8 @@
 #include "craft/cockpit_view.h"   // Cockpit_GetMatrix, Cockpit_FindNamed, Cockpit_GetHideTimer
 #include "main/sim.h"
 #include "craft/craft_anim.h"     // hal_MtxAddTranslation
+#include "world/world_map.h"
+#include "world/level_actors.h"
 
 RE_FUNC(0x004CBA48, LevelActor*, __cdecl, rad_ActorFind, (const char* name));   // Actor_Find
 
@@ -28,8 +30,8 @@ RE_FUNC(0x00569E30, void, __fastcall, rad_TexGetPixelFormat, (u16 mat, HalPixelF
 RE_FUNC(0x005697E0, u32, __fastcall, rad_MaterialFree, (u16 mat));
 
 // Key state arrays: [0] is 1 while valid, then one byte per key.
-#define g_ScreenshotKeys   RE_GLOBAL(0x005F9930, u8*)
-#define g_DebugKeys        RE_GLOBAL(0x005F9934, u8*)
+RE_VAR(0x005F9930, u8*, g_ScreenshotKeys);
+RE_VAR(0x005F9934, u8*, g_DebugKeys);
 #define g_ScreenSizeDirty  RE_GLOBAL(0x005F9938, u8)
 #define g_ScreenshotLatch  RE_GLOBAL(0x0064B9B8, u8)
 #define g_DebugKeyLatch    RE_GLOBAL(0x0064B9BC, u8)
@@ -195,12 +197,9 @@ RE_HOOK(0x00475368, Debug_InitDetail);
 // ---------------------------------------------------------------------------------------------
 // Level actors shown as radar markers (Radar_CollectBlips and Radar_PlaceBlip read them).
 #define g_RadarMarkerCount RE_GLOBAL(0x0064B9C0, s16)
-#define g_RadarMarkers     RE_ARRAY(0x0064B9E0, LevelActor*)   // [32]
+RE_VAR(0x0064B9E0, MarkerActor*[32], g_RadarMarkers);  // [32]
+RE_VAR_DEF(0x0064B9E0, 0x80, MarkerActor*[32], g_RadarMarkers);
 #define RADAR_MAX_MARKERS  0x20
-
-// Marker actor field this file resolves: +0x2c is first the offset (from the record) of the name
-// of a linked actor, and becomes that actor's record, or 0 when the name is "-" or unknown.
-#define MarkerLink(a) (*(intptr_t*)((u8*)(a) + 0x2c))
 
 // 0x00477981
 void __cdecl Radar_ClearMarkers(void)
@@ -210,23 +209,23 @@ void __cdecl Radar_ClearMarkers(void)
 RE_HOOK(0x00477981, Radar_ClearMarkers);
 
 // 0x0047798f: adds a level actor to the marker list (at most 32) and resolves its link.
-void __cdecl Radar_AddMarker(LevelActor* actor)
+void __cdecl Radar_AddMarker(MarkerActor* actor)
 {
     if (g_RadarMarkerCount >= RADAR_MAX_MARKERS)
         return;
     g_RadarMarkers[g_RadarMarkerCount] = actor;
     g_RadarMarkerCount++;
-    if (MarkerLink(actor) == 0)
+    if (actor->linkName == 0)
         return;
-    const char* name = (const char*)actor + MarkerLink(actor);
+    const char* name = (const char*)actor + actor->linkName;
     if (*name != '-') {
         LevelActor* linked = rad_ActorFind(name);
         if (linked != NULL) {
-            MarkerLink(actor) = (intptr_t)linked;
+            actor->link = Record_RefTo(actor, linked);
             return;
         }
     }
-    MarkerLink(actor) = 0;
+    actor->link = 0;
 }
 RE_HOOK(0x0047798F, Radar_AddMarker);
 
@@ -288,7 +287,7 @@ typedef struct Radar {
     u8 hasCockpitRim;       // +0xdb8 the cockpit has "ckp_ra"
     u8 pad_db9[3];
 } Radar;
-_Static_assert(sizeof(Radar) == 0xdbc, "Radar size");
+_Static_assert(sizeof(void*) != 4 || (sizeof(Radar) == 0xdbc), "Radar size");
 
 RE_FUNC(0x004D9D30, ObjFrame*, __cdecl, rad_PlayerFrame, (s32 player));    // Player_GetFrame
 RE_FUNC(0x004D9D43, ObjFrame*, __cdecl, rad_PlayerFrame2, (s32 player));   // Player_GetFrame2
@@ -301,18 +300,19 @@ u8 __cdecl Secondary_GetAmmo(void);         // xwing.c
 u8 __cdecl Secondary_IsType4Active(void);   // xwing.c
 f32 __stdcall Math_Atan2(f32 y, f32 x);
 
-#define g_Radar            RE_GLOBAL(0x0064B9D8, Radar*)
+RE_VAR(0x0064B9D8, Radar *, g_Radar);
+RE_VAR_DEF(0x0064B9D8, 0x4, Radar *, g_Radar);
 #define g_RadarLists       RE_ARRAY(0x005F9A38, u8)        // pairs {object list, colour}, 0xff-terminated
 #define g_RadarNearCounts  RE_ARRAY(0x0064B9C8, u16)       // per pair: objects within g_RadarNearDist
 #define g_RadarNearDist    RE_GLOBAL(0x005F9A30, f32)      // 0.25
-#define g_RadarAlpha       RE_GLOBAL(0x00704CC0, f32)      // HUD alpha outside the cockpit
+#define g_HudAlpha       RE_GLOBAL(0x00704CC0, f32)      // HUD alpha outside the cockpit
 #define g_ObjListIds       RE_ARRAY(0x007071A0, u16)
 #define g_GameFlags        RE_ARRAY(0x0070547F, u8)        // indexed 1..0x80
 #define g_GameCounters     RE_ARRAY(0x0070525C, s32)       // indexed 1..0x80
-#define g_TileMap          RE_GLOBAL(0x00703FA0, u16*)
-#define g_TileRecords      RE_GLOBAL(0x00703FA4, u8*)
-#define g_MapWidth         RE_GLOBAL(0x00703FD8, u16)
-#define g_MapHeight        RE_GLOBAL(0x00703FDA, u16)
+#define g_TileMap          g_WorldMap.tiles
+#define g_TileRecords      ((u8*)g_WorldMap.recs)
+#define g_MapWidth         g_WorldMap.width
+#define g_MapHeight        g_WorldMap.height
 
 void __cdecl Radar_FillColumn(Radar* r, s32 col);
 void __cdecl Radar_FillRow(Radar* r, s32 row);
@@ -524,18 +524,17 @@ void __cdecl Radar_MapTerrain(Radar* r, ObjFrame* player, f32 dirX, f32 dirZ, f3
 }
 RE_HOOK(0x0047666C, Radar_MapTerrain);
 
-// Whether a level marker is active: its game flag (+0x30) set, counter +0x34 at least +0x38,
-// flag +0x3c clear and counter +0x40 below +0x44 (each test skipped when its index is 0).
-static inline u8 Radar_MarkerActive(const u8* a)
+// Whether a level marker is active (each test is skipped when its index is 0).
+static inline u8 Radar_MarkerActive(const MarkerActor* a)
 {
     u8 on = 1;
-    if (*(s32*)(a + 0x30) > 0 && !g_GameFlags[*(s32*)(a + 0x30)])
+    if (a->onFlag > 0 && !g_GameFlags[a->onFlag])
         on = 0;
-    if (*(s32*)(a + 0x34) > 0 && g_GameCounters[*(s32*)(a + 0x34)] < *(s32*)(a + 0x38))
+    if (a->onCounter > 0 && g_GameCounters[a->onCounter] < a->onLimit)
         on = 0;
-    if (*(s32*)(a + 0x3c) > 0 && g_GameFlags[*(s32*)(a + 0x3c)])
+    if (a->offFlag > 0 && g_GameFlags[a->offFlag])
         on = 0;
-    if (*(s32*)(a + 0x40) > 0 && g_GameCounters[*(s32*)(a + 0x40)] >= *(s32*)(a + 0x44))
+    if (a->offCounter > 0 && g_GameCounters[a->offCounter] >= a->offLimit)
         on = 0;
     return on;
 }
@@ -550,22 +549,22 @@ void __cdecl Radar_UpdateMarker(Radar* r, HalVec3* pos, HalVec3* fwd, f32 alpha)
     s32 best = -1;
     f32 bestD;
     for (s32 i = 0; i < g_RadarMarkerCount; i++) {
-        LevelActor* a = g_RadarMarkers[i];
-        if (Radar_MarkerActive((const u8*)a)) {
-            if (MarkerLink(a) != 0) {
-                LevelActor* link = (LevelActor*)MarkerLink(a);
+        MarkerActor* a = g_RadarMarkers[i];
+        if (Radar_MarkerActive(a)) {
+            if (a->link != 0) {
+                LevelActor* link = Record_At(a, a->link);
                 if (link->objId != 0xffff) {
                     ObjFrame* f = Obj_GetFrame(link->objId);
                     if (f != NULL)
-                        a->pos = f->pos;
+                        a->hdr.pos = f->pos;
                     else
-                        a->pos = link->pos;
+                        a->hdr.pos = link->pos;
                 } else {
-                    a->pos = link->pos;
+                    a->hdr.pos = link->pos;
                 }
             }
-            f32 dx = a->pos.x - pos->x;
-            f32 dz = a->pos.z - pos->z;
+            f32 dx = a->hdr.pos.x - pos->x;
+            f32 dz = a->hdr.pos.z - pos->z;
             f32 d = dx * dx + dz * dz;
             if (best < 0 || d < bestD) {
                 best = i;
@@ -576,8 +575,8 @@ void __cdecl Radar_UpdateMarker(Radar* r, HalVec3* pos, HalVec3* fwd, f32 alpha)
         }
     }
     if (r->marker >= 0 && best != r->marker) {
-        f32 dx = g_RadarMarkers[r->marker]->pos.x - pos->x;
-        f32 dz = g_RadarMarkers[r->marker]->pos.z - pos->z;
+        f32 dx = g_RadarMarkers[r->marker]->hdr.pos.x - pos->x;
+        f32 dz = g_RadarMarkers[r->marker]->hdr.pos.z - pos->z;
         f32 d = (dx * dx + dz * dz) * 1.5625f;
         if (best >= 0 && bestD < d) {
             r->marker = (s16)best;
@@ -591,8 +590,8 @@ void __cdecl Radar_UpdateMarker(Radar* r, HalVec3* pos, HalVec3* fwd, f32 alpha)
         r->markerAlpha = 0.0f;
         return;
     }
-    f32 dx = g_RadarMarkers[r->marker]->pos.x - pos->x;
-    f32 dz = g_RadarMarkers[r->marker]->pos.z - pos->z;
+    f32 dx = g_RadarMarkers[r->marker]->hdr.pos.x - pos->x;
+    f32 dz = g_RadarMarkers[r->marker]->hdr.pos.z - pos->z;
     f32 dist = (f32)crt_sqrt(dx * dx + dz * dz);
     if (dist > 8.0f) {
         if (dist > 20.0f)
@@ -721,7 +720,7 @@ RE_HOOK(0x0047730A, Radar_DrawPointer);
 // 0x0047617b: scrolls the image one cell per frame toward the player's cell, then places the
 // object: in the cockpit view (camera mode 3, cheat bit 0x20, "ckp_ra" found) on the cockpit
 // screen, hidden (alpha 0) while the cockpit is hidden or the type-4 secondary has ammo;
-// otherwise on the HUD with g_RadarAlpha. Then the terrain fan, marker, pointer and blips.
+// otherwise on the HUD with g_HudAlpha. Then the terrain fan, marker, pointer and blips.
 void __cdecl Radar_Update(Radar* r, f32 dt)
 {
     (void)dt;
@@ -747,10 +746,10 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
     }
     f32 len = (f32)crt_sqrt(f->fwd.x * f->fwd.x + f->fwd.z * f->fwd.z);
     f32 alpha;
-    if (Viewport_Camera(0)[2] == 3 && (g_PlayerCtrlFlags[0] & 0x20) && r->hasCockpitRim) {
+    if (Viewport_Camera(0)->mode == 3 && (g_PlayerCtrlFlags[0] & CTRLF_COCKPIT) && r->hasCockpitRim) {
         Cockpit_GetMatrix(&r->node.local);
         r->obj.verts = r->ckpVerts;
-        if ((g_PlayerCtrlFlags[0] & 0x20) && !(Player_Craft(0)->statusFlags & CRAFTST_HIDDEN) &&
+        if ((g_PlayerCtrlFlags[0] & CTRLF_COCKPIT) && !(Player_Craft(0)->statusFlags & CRAFTST_HIDDEN) &&
             Cockpit_GetHideTimer() == 0.0f && (!Secondary_IsType4Active() || !Secondary_GetAmmo()))
             alpha = 1.0f;
         else
@@ -758,7 +757,7 @@ void __cdecl Radar_Update(Radar* r, f32 dt)
     } else {
         r->obj.verts = r->verts;
         r->node.local = r->screenMtx;
-        alpha = g_RadarAlpha;
+        alpha = g_HudAlpha;
     }
     Radar_MapTerrain(r, f, f->fwd.x / len, f->fwd.z / len, alpha);
     Radar_UpdateMarker(r, &f->pos, &f->fwd, alpha);
@@ -784,14 +783,14 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->cellX = 0;
     for (s32 i = 0; i < 0x20; i++)
         Radar_FillColumn(r, i);
-    r->matTmpl.flags = 1;
+    r->matTmpl.flags = HALMATF_TEXTURED;
     r->matTmpl.scaleU = 0.2f;
     r->matTmpl.scaleV = 1.0f;
     r->matTmpl.unk_0c = 0;
     r->matTmpl.unk_10 = 1;
     rad_strcpy(r->matTmpl.name, "radar_disp");
     r->tex.mip[0] = r->image;
-    r->tex.palette = (g_RadarLoopFlags & 0x200) ? g_RadarPaletteAlt : g_RadarPalette;
+    r->tex.palette = (g_RadarLoopFlags & LOOP_LEVEL10) ? g_RadarPaletteAlt : g_RadarPalette;
     r->tex.mipCount = 1;
     r->tex.height = 0x40;
     r->tex.width = 0x40;
@@ -801,12 +800,12 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->dirMaterial = rad_LoadTexture("ov/ov_rdir", NULL, 0);
 
     r->node.children = NULL;
-    r->node.unk_08 = 0;
+    r->node.parent = NULL;
     r->node.prev = NULL;
     r->node.next = NULL;
     r->node.objects = &r->obj;
     r->node.unk_14 = 0;
-    r->obj.unk_04 = 0;
+    r->obj.prev = NULL;
     r->obj.next = NULL;
     r->obj.source = NULL;
     r->obj.flags = 0x2770000;
@@ -818,17 +817,17 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->obj.verts = r->verts;
     r->obj.normals = NULL;
     rad_ClearObjectViewFlags(&r->obj);
-    r->mesh.unk_04 = 0;
+    r->mesh.prev = NULL;
     r->mesh.next = NULL;
     r->mesh.polys = (u32*)r->tris;
     r->mesh.numPolys = 8;
 
     RadarTri* t = r->tris;
     for (s32 i = 0; i < 0x10; i++, t++) {
-        t->flags = 4;
+        t->flags = HALPOLY_TEXTURED;
         t->offsets = 0x90c8005;
         *(u32*)&t->pad08 = 0;
-        t->flags |= 0x82;
+        t->flags |= HALPOLY_TRANSLUCENT | HALPOLY_ONE_SIDED;
         t->vtx[0] = 10;
         t->vtx[1] = (u16)(i % 8);
         t->vtx[2] = (u16)((i + 1) % 8);
@@ -861,16 +860,16 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     r->verts[10].y = 0;
     r->verts[10].z = 0;
 
-    HalObject** ckp = Cockpit_FindNamed("ckp_ra");
+    ModelNamedObj* ckp = Cockpit_FindNamed("ckp_ra");
     if (ckp == NULL) {
         r->hasCockpitRim = 0;
     } else {
         r->hasCockpitRim = 1;
-        if ((*ckp)->numVerts != 9)
+        if (ckp->obj->numVerts != 9)
             Assert_Fail("snode->fn->vertex_num==9", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\radar.c", 0x177);
         f32 cz = 0.0f, cy = cz, cx = cy;
         for (u32 i = 0; i < 9; i++) {
-            RadarVtx* v = (RadarVtx*)(*ckp)->verts;
+            RadarVtx* v = (RadarVtx*)ckp->obj->verts;
             cx = (f32)v[i].x + cx;
             cy = (f32)v[i].y + cy;
             cz = (f32)v[i].z + cz;
@@ -879,7 +878,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         cy = cy / 9.0f;
         cz = cz / 9.0f;
         // The vertex nearest the average is the centre.
-        RadarVtx* v = (RadarVtx*)(*ckp)->verts;
+        RadarVtx* v = (RadarVtx*)ckp->obj->verts;
         r->ckpVerts[10].x = v[0].x;
         r->ckpVerts[10].y = v[0].y;
         r->ckpVerts[10].z = v[0].z;
@@ -889,15 +888,15 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         f32 bestD = dx * dx + dy * dy + dz * dz;
         u32 centre = 0;
         for (u32 i = 1; i < 9; i++) {
-            dx = (f32)((RadarVtx*)(*ckp)->verts)[i].x - cx;
-            dy = (f32)((RadarVtx*)(*ckp)->verts)[i].y - cy;
-            dz = (f32)((RadarVtx*)(*ckp)->verts)[i].z - cz;
+            dx = (f32)((RadarVtx*)ckp->obj->verts)[i].x - cx;
+            dy = (f32)((RadarVtx*)ckp->obj->verts)[i].y - cy;
+            dz = (f32)((RadarVtx*)ckp->obj->verts)[i].z - cz;
             f32 d = dx * dx + dy * dy + dz * dz;
             if (d < bestD) {
                 bestD = d;
-                r->ckpVerts[10].x = ((RadarVtx*)(*ckp)->verts)[i].x;
-                r->ckpVerts[10].y = ((RadarVtx*)(*ckp)->verts)[i].y;
-                r->ckpVerts[10].z = ((RadarVtx*)(*ckp)->verts)[i].z;
+                r->ckpVerts[10].x = ((RadarVtx*)ckp->obj->verts)[i].x;
+                r->ckpVerts[10].y = ((RadarVtx*)ckp->obj->verts)[i].y;
+                r->ckpVerts[10].z = ((RadarVtx*)ckp->obj->verts)[i].z;
                 centre = i;
             }
         }
@@ -907,7 +906,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         for (u32 i = 0; i < 9; i++) {
             if (i == centre)
                 continue;
-            RadarVtx* vv = (RadarVtx*)(*ckp)->verts;
+            RadarVtx* vv = (RadarVtx*)ckp->obj->verts;
             HalVec3 d;
             d.x = (f32)(vv[i].x - vv[centre].x);
             d.y = (f32)(vv[i].y - vv[centre].y);
@@ -923,7 +922,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
                 r->ckpVerts[k] = r->ckpVerts[k - 1];
                 angles[k] = angles[k - 1];
             }
-            r->ckpVerts[at] = ((RadarVtx*)(*ckp)->verts)[i];
+            r->ckpVerts[at] = ((RadarVtx*)ckp->obj->verts)[i];
             angles[at] = a;
             count++;
         }
@@ -932,7 +931,7 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
         for (u32 i = count - 1; i != 0; i--)
             r->ckpVerts[i] = r->ckpVerts[i - 1];
         r->ckpVerts[0] = last;
-        HalMesh* mesh = (*ckp)->prims;
+        HalMesh* mesh = ckp->obj->prims;
         u32* p = mesh->polys;
         for (u32 i = 0; i < mesh->numPolys; i++) {
             *p |= 0x100;
@@ -949,3 +948,9 @@ Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx)
     return r;
 }
 RE_HOOK(0x00475533, Radar_Load);
+
+RE_VAR_DATA(0x005F9930, 0x4, u8*, g_ScreenshotKeys,
+(u8*)RE_ADDR(0x00704980));
+
+RE_VAR_DATA(0x005F9934, 0x4, u8*, g_DebugKeys,
+(u8*)RE_ADDR(0x00704980));

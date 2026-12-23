@@ -9,18 +9,27 @@
 #include "re/replay.h"
 #include "Libs/insane/source/ANIMATE/video.h"
 
-#define g_animPlayHost        RE_GLOBAL(0x00708678, LecShareHost *)
-#define g_animPlayHostParam   RE_GLOBAL(0x006B0F4C, void *)
-#define g_animPlayMemory      RE_GLOBAL(0x00708674, MemoryVtbl *)
-#define g_animPlayDebugOut    RE_GLOBAL(0x00708668, VirthercVtbl *)
-#define g_animPlayStreamer    RE_GLOBAL(0x00708670, StreamerVtbl *)
-#define g_animPlayFrame       RE_GLOBAL(0x0070866C, AnimFrameVtbl *)
-#define g_animPlayBitmapApi   RE_GLOBAL(0x006B0F3C, BitmapVtbl *)
-#define g_animPlayTimer       RE_GLOBAL(0x006B0F48, TimerVtbl *)
-#define g_animPlaySound       RE_GLOBAL(0x006B0F50, void **)
-#define g_animPlayModule      RE_GLOBAL(0x0062DAA0, LecModule)
-#define g_animPlayVtbl        RE_GLOBAL(0x0062DAB0, AnimPlayVtbl)
-#define g_animPlayDebug       RE_GLOBAL(0x0062DAE8, DebugVtbl)
+RE_VAR(0x00708678, LecShareHost *, g_animPlayHost);
+RE_VAR_DEF(0x00708678, 0x4, LecShareHost *, g_animPlayHost);
+RE_VAR(0x006B0F4C, void *, g_animPlayHostParam);
+RE_VAR_DEF(0x006B0F4C, 0x4, void *, g_animPlayHostParam);
+RE_VAR(0x00708674, MemoryVtbl *, g_animPlayMemory);
+RE_VAR_DEF(0x00708674, 0x4, MemoryVtbl *, g_animPlayMemory);
+RE_VAR(0x00708668, VirthercVtbl *, g_animPlayDebugOut);
+RE_VAR_DEF(0x00708668, 0x4, VirthercVtbl *, g_animPlayDebugOut);
+RE_VAR(0x00708670, StreamerVtbl *, g_animPlayStreamer);
+RE_VAR_DEF(0x00708670, 0x4, StreamerVtbl *, g_animPlayStreamer);
+RE_VAR(0x0070866C, AnimFrameVtbl *, g_animPlayFrame);
+RE_VAR_DEF(0x0070866C, 0x4, AnimFrameVtbl *, g_animPlayFrame);
+RE_VAR(0x006B0F3C, BitmapVtbl *, g_animPlayBitmapApi);
+RE_VAR_DEF(0x006B0F3C, 0x4, BitmapVtbl *, g_animPlayBitmapApi);
+RE_VAR(0x006B0F48, TimerVtbl *, g_animPlayTimer);
+RE_VAR_DEF(0x006B0F48, 0x4, TimerVtbl *, g_animPlayTimer);
+RE_VAR(0x006B0F50, void**, g_animPlaySound);
+RE_VAR_DEF(0x006B0F50, 0x4, void**, g_animPlaySound);
+RE_VAR(0x0062DAA0, LecModule, g_animPlayModule);
+RE_VAR(0x0062DAB0, AnimPlayVtbl, g_animPlayVtbl);
+RE_VAR(0x0062DAE8, DebugVtbl, g_animPlayDebug);
 #define g_animPlayDebugFlags  RE_GLOBAL(0x006B0F54, u32)
 #define g_animPlaySoundPaused RE_GLOBAL(0x006B0F58, s32)
 #define g_animPlayDefault40   RE_GLOBAL(0x006B0F40, s32)
@@ -460,7 +469,7 @@ RE_HOOK(0x0050A5DD, AnimPlay_Step);
 
 static u32 ReadBE32(const u8 *p) { return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3]; }
 
-static bool ChunkIs(const AnimPlayer *a, u32 sentinel) { return (u32)(uintptr_t)a->chunk == sentinel; }
+static bool ChunkIs(const AnimPlayer *a, u32 sentinel) { return (intptr_t)a->chunk == (s32)sentinel; }
 
 // @ 0x0050c7f0  AnimPlay_Rewind: reset the stream and the chunk state machine.
 s32 __cdecl AnimPlay_Rewind(AnimPlayer *anim)
@@ -747,3 +756,21 @@ s32 __cdecl AnimPlay_ReadStep(AnimPlayer *anim, InsaneBitmap *bm, InsaneRect *cl
     }
 }
 RE_HOOK(0x0050C869, AnimPlay_ReadStep);
+
+RE_VAR_DATA(0x0062DAA0, 0x10, LecModule, g_animPlayModule,
+{
+    (void*)AnimPlay_Register, (void*)AnimPlay_Unregister, (void*)AnimPlay_Startup, (void*)AnimPlay_Shutdown,
+});
+
+RE_VAR_DATA(0x0062DAB0, 0x34, AnimPlayVtbl, g_animPlayVtbl,
+{
+    (void*)AnimPlay_PlayFile, (void*)AnimPlay_Open, (void*)AnimPlay_GetFrameTimeMs, (void*)AnimPlay_Update,
+    (void*)AnimPlay_Present, (void*)AnimPlay_Close, (void*)AnimPlay_IsLoaded, (void*)AnimPlay_Abort,
+    (void*)AnimPlay_Seek, (void*)AnimPlay_SetPause, (void*)AnimPlay_SetRate, (void*)AnimPlay_ResetSync,
+    (void*)AnimPlay_IsFrameReady,
+});
+
+RE_VAR_DATA(0x0062DAE8, 0xc, DebugVtbl, g_animPlayDebug,
+{
+    (void*)AnimPlay_DebugDescribe, (void*)AnimPlay_DebugSetFlags, (void*)AnimPlay_DebugGetFlags,
+});

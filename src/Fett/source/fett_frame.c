@@ -10,7 +10,8 @@
 #define g_fettEditor RE_GLOBAL(0x00658DF4, s32)   // 1 when the loaded view has no objects (editor mode)
 #define g_fettNoObjUpdate RE_GLOBAL(0x00658DFC, s32)
 #define g_fettSkipObjects RE_GLOBAL(0x00658E04, s32)
-#define g_fettScreenBitmap RE_GLOBAL(0x00658E08, InsaneBitmap *)
+RE_VAR(0x00658E08, InsaneBitmap *, g_fettScreenBitmap);
+RE_VAR_DEF(0x00658E08, 0x4, InsaneBitmap *, g_fettScreenBitmap);
 #define g_fettUpdRect RE_GLOBAL(0x00658E0C, InsaneRect)   // pending update rectangle (gra_RefreshRect)
 #define g_fettFrameCounter RE_GLOBAL(0x00658E1C, s32)
 #define g_fettFrameTicks RE_GLOBAL(0x00658E20, s32)   // animation clock, 1/100000 s
@@ -24,14 +25,17 @@
 #define g_fettKey RE_GLOBAL(0x00658E40, s32)
 #define g_fettScanCode RE_GLOBAL(0x00658E44, s32)
 #define g_fettJoy RE_ARRAY(0x00658E48, s32)
-#define g_pendingView RE_GLOBAL(0x00658E6C, const char *)
-#define g_pendingTarget RE_GLOBAL(0x00658E70, const char *)
+RE_VAR(0x00658E6C, const char *, g_pendingView);
+RE_VAR_DEF(0x00658E6C, 0x4, const char *, g_pendingView);
+RE_VAR(0x00658E70, const char *, g_pendingTarget);
+RE_VAR_DEF(0x00658E70, 0x4, const char *, g_pendingTarget);
 #define g_pendingFlags RE_GLOBAL(0x00658E74, u32)
 #define g_fettFirstTick RE_GLOBAL(0x00708600, s32)   // set until Fett_Begin has run the first tick
-#define g_fettShell RE_GLOBAL(0x00708608, void **)  // TIMER service: slot 6 (+0x18) returns the PIT counter
-#define g_fettMouseSvc RE_GLOBAL(0x00708634, void **)   // MOUSE service: slot 6 (+0x18) polls x, y, buttons
-#define g_fettKeySvc RE_GLOBAL(0x0070864C, void **)     // KEYBOARD service: slot 0 returns the next key
-#define g_fettScript RE_GLOBAL(0x0070865C, void **)     // SCRIPT service
+RE_VAR(0x00708608, void* *, g_fettShell);  // TIMER service: slot 6 (+0x18) returns the PIT counter
+RE_VAR_DEF(0x00708608, 0x4, void* *, g_fettShell);
+RE_VAR(0x00708634, void* *, g_mouseSvc);  // MOUSE service: slot 6 (+0x18) polls x, y, buttons
+RE_VAR(0x0070864C, void* *, g_inputSvc_m);  // KEYBOARD service: slot 0 returns the next key
+RE_VAR(0x0070865C, void* *, g_fettScript);  // SCRIPT service
 
 RE_FUNC(0x005068A1, void, __cdecl, FettGui_Fn5068a1, (void));
 RE_FUNC(0x0050845F, void, __cdecl, FettGui_Fn50845f, (s32 editor));
@@ -66,10 +70,11 @@ s32 __cdecl Fett_Begin(void)
 }
 RE_HOOK(0x004EAC08, Fett_Begin);
 
-// Context handed to SCRIPT slot 12 (+0x30) each frame.
+// Context handed to SCRIPT slot 12 (+0x30) each frame. The drawing natives read its first two fields (FettDrawTarget,
+// fett_misc.c).
 typedef struct FettFrameCtx {
     InsaneBitmap *screen;
-    s32 zero;
+    InsaneRect *clip;
     s32 frame;
     s32 one;
     s32 mouseX;
@@ -90,7 +95,7 @@ s32 __cdecl Fett_RunFrame(u32 flags)
         ((Fn1)g_fettScript[0x28 / 4])(-1);
     FettFrameCtx ctx;
     ctx.screen = g_fettScreenBitmap;
-    ctx.zero = 0;
+    ctx.clip = 0;
     g_fettFrameCounter++;
     ctx.one = 1;
     ctx.frame = g_fettFrameCounter;
@@ -134,11 +139,11 @@ s32 __cdecl Fett_RunFrame(u32 flags)
         g_fettUpdRect.w = 0;
     }
     g_fettMousePrevButtons = g_fettMouseButtons;
-    ((MouseFn)g_fettMouseSvc[0x18 / 4])(&g_fettMouseX, &g_fettMouseY, &g_fettMouseButtons, 0);
+    ((MouseFn)g_mouseSvc[0x18 / 4])(&g_fettMouseX, &g_fettMouseY, &g_fettMouseButtons, 0);
     MouseMod_GetWheel(&g_fettMouseWheel, 0);
     JoyMod_GetFullState9(&g_fettJoy[0], &g_fettJoy[1], &g_fettJoy[2], &g_fettJoy[3], &g_fettJoy[4], &g_fettJoy[5],
                          &g_fettJoy[6], &g_fettJoy[7], 0);
-    g_fettKey = ((KeyFn)g_fettKeySvc[0])(0);
+    g_fettKey = ((KeyFn)g_inputSvc_m[0])(0);
     g_fettScanCode = KbdMod_GetScanCode(1);
     if ((flags & 1) == 0) {
         g_fettKey = g_fettGui->PostEvent(g_fettMouseX, g_fettMouseY, g_fettMouseButtons, g_fettKey);
@@ -193,10 +198,8 @@ RE_FUNC(0x004F05F6, s32, __cdecl, FettObject_DrawOne, (InsaneBitmap * dst, s32 u
 RE_FUNC(0x005507E3, s32, __cdecl, Rect_Intersect, (InsaneRect * out, const InsaneRect *a, const InsaneRect *b));
 RE_FUNC(0x00530830, void, __cdecl, Bitmap_FillRect, (InsaneBitmap * bm, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 color));
 #define g_fettInputBusy RE_GLOBAL(0x0065999C, s32)   // nonzero once HandleInput has run for the current view
-#define OBJ_HEAD ((LecNode *)RE_ADDR(0x007085F0))
-#define OBJ_TAIL ((LecNode *)RE_ADDR(0x007085F8))
-// Common object header extension: +0x1dc is nonzero once the object has been laid out.
-#define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
+#define OBJ_HEAD ((LecNode *)&g_fettObjList)
+#define OBJ_TAIL ((LecNode *)&g_fettObjList.last)
 
 // 004eed39: lays out every object that needs it (last to first), clips the dirty rectangles to the
 // bitmap (clearing them black in editor mode, dropping the ones that become empty), then draws every
@@ -208,9 +211,9 @@ void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 ed
         Fett_InputToObjects();
     for (LecNode *n = OBJ_TAIL->pred; n != OBJ_HEAD; n = n->pred) {
         FettObject *o = (FettObject *)n;
-        if ((o->flags & 0x100) == 0 || OBJ_LAID_OUT(o) != 0) {
-            FettObject_Relayout(o, ticks, OBJ_LAID_OUT(o) == 0, editorMode);
-            OBJ_LAID_OUT(o) = 1;
+        if ((o->flags & 0x100) == 0 || o->laidOut != 0) {
+            FettObject_Relayout(o, ticks, o->laidOut == 0, editorMode);
+            o->laidOut = 1;
         }
     }
     s32 count = FettDirty_GetCount();
@@ -237,7 +240,7 @@ void __cdecl FettObject_DrawAll(InsaneBitmap *dst, s32 unused, s32 ticks, s32 ed
         else if (o->flags & 0x10000)
             color = 0x640000;
         else
-            color = ((o->flags & 1) ? RE_ADDR(0x00639BCE) : 0) + 0xc832;
+            color = ((o->flags & 1) ? 0x639bceu : 0) + 0xc832;
         FettObject_DrawOne(dst, unused, o, color, editorMode);
     }
 }
@@ -264,7 +267,7 @@ s32 __cdecl Fett_RunFrameDrawFirst(void)
         ((Fn1)g_fettScript[0x28 / 4])(-1);
     FettFrameCtx ctx;
     ctx.screen = g_fettScreenBitmap;
-    ctx.zero = 0;
+    ctx.clip = 0;
     g_fettFrameCounter++;
     ctx.frame = g_fettFrameCounter;
     ctx.one = 1;
@@ -289,10 +292,9 @@ RE_HOOK(0x004EAF35, Fett_RunFrameDrawFirst);
 #define g_fettEditorMenu RE_GLOBAL(0x00658DF0, s32)  // the menu bar of the editor is wanted (cleared here)
 #define g_fettCursorFlag RE_GLOBAL(0x00658E00, s32)
 #define g_fettDiskNumber RE_GLOBAL(0x00658E68, s32)
-#define g_svcLanguage RE_GLOBAL(0x00708648, void **) // LANGUAGE service: slot 0 loads a table file
-#define g_svcVideoSize RE_GLOBAL(0x0070861C, void **) // VIDEO service: slot 0 returns the screen size
-#define g_svcBitmapNew RE_GLOBAL(0x0070860C, void **) // BITMAP service: slot 0 creates a bitmap
-#define g_fettMouseService RE_GLOBAL(0x00708634, void **)
+RE_VAR(0x00708648, void* *, g_svcLanguage);  // LANGUAGE service: slot 0 loads a table file
+RE_VAR(0x0070861C, void* *, g_videoSvc);  // VIDEO service: slot 0 returns the screen size
+RE_VAR(0x0070860C, void* *, g_bitmapSvc);  // BITMAP service: slot 0 creates a bitmap
 #define g_cdChecked RE_GLOBAL(0x0060DB10, s32)
 #define g_viewDirBuf ((char *)RE_ADDR(0x00658CD8))  // directory part of the view named on the command line
 #define g_viewNameBuf ((char *)RE_ADDR(0x00658DA8)) // file name part, extension appended
@@ -316,7 +318,7 @@ RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf_i, (const char *fmt, ...))
 // only the message is shown. Sets the first-tick flag in every case.
 void __cdecl Fett_Initialize(s32 argc, char **argv)
 {
-    typedef void(__cdecl * LoadFn)(s32, const char *);
+    typedef void(__cdecl * LoadFn)(void *, const char *);
     typedef void(__cdecl * SizeFn)(s32 *, s32 *);
     typedef s32(__cdecl * NewBitmapFn)(InsaneBitmap **, s32, s32, s32);
     typedef void(__cdecl * Fn0)(void);
@@ -327,7 +329,7 @@ void __cdecl Fett_Initialize(s32 argc, char **argv)
     if (argc > 1 && argv[1][0] != '/')
         viewPath = argv[1];
     ((LoadFn)g_svcLanguage[0])(0, ".\\language.tab");
-    ((SizeFn)g_svcVideoSize[0])(&w, &h);
+    ((SizeFn)g_videoSvc[0])(&w, &h);
     g_fettUpdRect.w = 0;
     g_pendingView = 0;
     g_pendingTarget = 0;
@@ -346,7 +348,7 @@ void __cdecl Fett_Initialize(s32 argc, char **argv)
     g_fettDiskNumber = wor_GetCurrentDisk_i();
     if (g_fettDiskNumber < 0)
         g_fettDiskNumber = 0;
-    if (((NewBitmapFn)g_svcBitmapNew[0])(&g_fettScreenBitmap, w, h, -1) == 0) {
+    if (((NewBitmapFn)g_bitmapSvc[0])(&g_fettScreenBitmap, w, h, -1) == 0) {
         Bitmap_Clear_i(g_fettScreenBitmap, 0);
         FettGui_BuildMenuBar_i(g_fettScreenBitmap, g_fettEditorMenu);
         FettDb_Startup_i();
@@ -356,7 +358,7 @@ void __cdecl Fett_Initialize(s32 argc, char **argv)
         FettGui_RunStartupScript_i((const char *)RE_ADDR(0x00659664), "startup.s");
         if (g_cdChecked != 0)
             g_cdChecked = 0;
-        ((Fn0)g_fettMouseService[0x10 / 4])();
+        ((Fn0)g_mouseSvc[0x10 / 4])();
         CD_VerifyDisc_i();
         if (viewPath != 0) {
             char drive[0x40], ext[0x40];

@@ -1,6 +1,11 @@
 // Fett/source/*: string compare natives of the database scripts, CSV row writer, animation player,
 // graphic list startup, object list reload. Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "fett_classio.h"
+#include "Fett/source/file_masks.h"
+RE_VAR(0x00708610, void* *, g_animSvc_d);
+RE_VAR(0x0070861C, void* *, g_videoSvc);
+RE_VAR(0x00708624, void* *, g_readSvc);
+RE_VAR(0x00708634, void* *, g_mouseSvc);
 
 RE_FUNC(0x005A17D0, s32, __cdecl, Crt_Tolower, (s32 c));
 RE_FUNC(0x005A2B90, s32, __cdecl, Crt_Toupper, (s32 c));
@@ -9,21 +14,21 @@ RE_FUNC(0x0059ED00, s32, __cdecl, Crt_Strlen_s3, (const char *s));
 RE_FUNC(0x005A2850, void *, __cdecl, Crt_Memmove_s3, (void *dst, const void *src, u32 n));
 RE_FUNC(0x0059E470, s32, __cdecl, Crt_Sprintf_s3, (char *dst, const char *fmt, ...));
 RE_FUNC(0x00504700, s32, __cdecl, dbs_RecordSeek, (void *db, s32 index, s32 mode));
-RE_FUNC(0x00504D91, s32, __cdecl, dbs_FieldGet, (s32 db, char *buf, s32 max, s32 field));
+RE_FUNC(0x00504D91, s32, __cdecl, dbs_FieldGet, (void *db, char *buf, s32 max, s32 field));
 RE_FUNC(0x0052C5E1, s32, __cdecl, Bl16_Config_s3, (s32 tag, ...));
 RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 ticks, s32 invalidate, s32 force));
 RE_FUNC(0x004F1A14, void, __cdecl, FettLink_FreeLists, (void));
 RE_FUNC(0x0050306E, void, __cdecl, FettDirty_AddXYWH, (s32 x, s32 y, s32 w, s32 h));
 
-#define OBJ_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_END   ((FettObject *)RE_ADDR(0x007085F8))
+#define OBJ_FIRST ((FettObject *)g_fettObjList.first)
+#define OBJ_END   ((FettObject *)&g_fettObjList.last)
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 #define g_fettClassCount RE_GLOBAL(0x00659988, s32)
-#define CLASS_VTBL(i) (RE_ARRAY(0x006596F0, FettScrObjVtbl *)[(i) * 3])
+#define CLASS_VTBL(i) (g_fettClasses[i].vtbl)
 
 // 004f1214: script native "ShowAutoHideObjects". After a view load: objects already shown
 // (0x8000) are refreshed; with reset == 0 hidden ones inside the visible area are shown;
-// with reset != 0 the shown ones lose 0x100 and their +0x1dc field.
+// with reset != 0 the shown ones lose 0x100 and are laid out again.
 void __cdecl FettApi_ShowAutoHideObjects(s32 reset)
 {
     for (FettObject *o = OBJ_FIRST; o != OBJ_END; o = OBJ_NEXT(o)) {
@@ -41,7 +46,7 @@ void __cdecl FettApi_ShowAutoHideObjects(s32 reset)
             }
         } else if (o->flags & 0x8000) {
             o->flags &= ~0x100u;
-            FIELD(o, 0x1dc) = 0;
+            o->laidOut = 0;
         }
     }
 }
@@ -135,7 +140,7 @@ void __cdecl FettDb_Fn5055c0(void *file, void *db, s32 record, s32 fields)
     #define g_csvBuf RE_ARRAY(0x006ABA08, char)
     dbs_RecordSeek(db, record, 0);
     for (s32 f = 0; f < fields; f++) {
-        dbs_FieldGet((s32)db, g_csvBuf, 9999, f);
+        dbs_FieldGet(db, g_csvBuf, 9999, f);
         for (s32 i = 0; g_csvBuf[i] != 0; i++) {
             if (g_csvBuf[i] == '"') {
                 Crt_Memmove_s3(g_csvBuf + i, g_csvBuf + i + 1, 9999 - i);
@@ -162,23 +167,23 @@ RE_HOOK(0x005055C0, FettDb_Fn5055c0);
 
 // 0050389a: script native "anm_AnimPlay": plays the animation "<a0><a1>" through the animation
 // service (slot 0) with the 16 bit blit hooks installed; negative a7 means "do not repaint".
-s32 __cdecl anm_AnimPlay(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6, s32 a7)
+s32 __cdecl anm_AnimPlay(const char *a0, const char *a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6, s32 a7)
 {
     char name[200];
-    Crt_Sprintf_s3(name, "%s%s", (char *)a0, (char *)a1);
-    void **mod = RE_GLOBAL(0x00708634, void **);
+    Crt_Sprintf_s3(name, "%s%s", a0, a1);
+    void **mod = g_mouseSvc;
     ((void(__cdecl *)(void))mod[0x10 / 4])();
     RE_GLOBAL(0x006A6AC0, s32) = a3;
     RE_GLOBAL(0x006A6AC4, s32) = a4;
-    Bl16_Config_s3(1, (s32)RE_CODE(0x00503A34), 0);
+    Bl16_Config_s3(1, (void *)RE_CODE(0x00503A34), 0);
     s32 abs7 = a7 < 0 ? -a7 : a7;
     typedef s32(__cdecl * PlayFn)(const char *, s32, s32, s32, s32, s32, s32, s32, s32, void *, s32, s32, s32);
-    s32 result = ((PlayFn)RE_GLOBAL(0x00708610, void **)[0])(name, a2, 0x400d, a3, a4, a5, a6, -1, 0, (void *)RE_CODE(0x005039A9),
+    s32 result = ((PlayFn)g_animSvc_d[0])(name, a2, 0x400d, a3, a4, a5, a6, -1, 0, (void *)RE_CODE(0x005039A9),
                                                              abs7, 1000000, 1000000);
-    Bl16_Config_s3(1, 0, 0);
+    Bl16_Config_s3(1, (void *)0, 0);
     ((void(__cdecl *)(void))mod[0x14 / 4])();
     if (a7 >= 0) {
-        InsaneBitmap *screen = ((InsaneBitmap * (__cdecl *)(void)) RE_GLOBAL(0x0070861C, void **)[1])();
+        InsaneBitmap *screen = ((InsaneBitmap * (__cdecl *)(void)) g_videoSvc[1])();
         if (screen)
             FettDirty_AddXYWH(0, 0, screen->width, screen->height);
     }
@@ -187,30 +192,31 @@ s32 __cdecl anm_AnimPlay(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6,
 RE_HOOK(0x0050389A, anm_AnimPlay);
 
 // 004ff257: fills the list of graphic file masks "*<ext>" (18 slots of 20 bytes at 0x6a5cb8,
-// pointer table at 0x618a50) from string ids 100.., then appends "*.*"; count at 0x618a48.
+// pointer table g_graphicMasks) from string ids 100.., then appends "*.*" and selects it.
 s32 __cdecl FettGraphic_Startup(void)
 {
-    #define g_maskCount RE_GLOBAL(0x00618A4C, s32)
     #define g_maskStore RE_ARRAY(0x006A5CB8, char)
-    #define g_maskPtrs RE_ARRAY(0x00618A50, char *)
     typedef char *(__cdecl * StrFn)(s32 id);
-    g_maskCount = 0;
-    while (g_maskCount < 0x13) {
-        char *ext = ((StrFn)RE_GLOBAL(0x00708624, void **)[0])(g_maskCount + 100);
+    g_graphicMasks.count = 0;
+    while (g_graphicMasks.count < 0x13) {
+        char *ext = ((StrFn)g_readSvc[0])(g_graphicMasks.count + 100);
         if (ext == 0 || *ext == 0)
             break;
-        Crt_Sprintf_s3(g_maskStore + g_maskCount * 0x14, "*%s", ext);
-        g_maskPtrs[g_maskCount] = g_maskStore + g_maskCount * 0x14;
-        g_maskCount++;
+        Crt_Sprintf_s3(g_maskStore + g_graphicMasks.count * 0x14, "*%s", ext);
+        g_graphicMasks.patterns[g_graphicMasks.count] = g_maskStore + g_graphicMasks.count * 0x14;
+        g_graphicMasks.count++;
     }
-    g_maskPtrs[g_maskCount] = g_maskStore + g_maskCount * 0x14;
-    char *last = g_maskStore + g_maskCount * 0x14;
-    g_maskCount++;
+    g_graphicMasks.patterns[g_graphicMasks.count] = g_maskStore + g_graphicMasks.count * 0x14;
+    char *last = g_maskStore + g_graphicMasks.count * 0x14;
+    g_graphicMasks.count++;
     Crt_Strcpy(last, "*.*");
-    RE_GLOBAL(0x00618A48, s32) = g_maskCount - 1;
+    g_graphicMasks.selected = g_graphicMasks.count - 1;
     return 0;
-    #undef g_maskCount
     #undef g_maskStore
-    #undef g_maskPtrs
 }
 RE_HOOK(0x004FF257, FettGraphic_Startup);
+
+RE_VAR_DATA(0x00618A48, 0x58, FettFileMasks, g_graphicMasks,
+{
+    0, 1, {""},
+});

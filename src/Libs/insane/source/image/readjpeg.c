@@ -60,23 +60,31 @@ typedef struct ImgJpegHandle {
     char name[200];             /* +0x1dc file name of the current frame */
     char nextName[204];         /* +0x2a4 name of the next file of the sequence */
 } ImgJpegHandle;
-_Static_assert(sizeof(JpegDecompress) == 0x1d0 && offsetof(JpegDecompress, output_scanline) == 0x8c, "cinfo layout");
-_Static_assert(sizeof(ImgJpegHandle) == 0x370 && offsetof(ImgJpegHandle, nextName) == 0x2a4, "handle layout");
+_Static_assert(sizeof(void*) != 4 || (sizeof(JpegDecompress) == 0x1d0 && offsetof(JpegDecompress, output_scanline) == 0x8c), "cinfo layout");
+_Static_assert(sizeof(void*) != 4 || (sizeof(ImgJpegHandle) == 0x370 && offsetof(ImgJpegHandle, nextName) == 0x2a4), "handle layout");
 
 RE_FUNC(0x0059EFB0, s32, __cdecl, Crt_Stricmp, (const char *a, const char *b));
 RE_FUNC(0x0053CEC0, s32, __cdecl, ImgAuto_CountChain, (void *fileSvc, const char *name));
 RE_FUNC(0x0053CF6F, s32, __cdecl, ImgAuto_ChainName, (char *dst, const char *src, s32 n));
 RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap * dst, void *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
 
-#define g_jpegMem RE_GLOBAL(0x006C52C8, MemoryVtbl *)       // MEMORY.workspace
-#define g_jpegFile RE_GLOBAL(0x006C5394, FilioVtbl *)       // FILE.io
-#define g_jpegBitmap RE_GLOBAL(0x006C5398, BitmapVtbl *)    // BITMAP.work
-#define g_jpegHost RE_GLOBAL(0x006C539C, LecShareHost *)
-#define g_jpegParam RE_GLOBAL(0x006C53A0, void *)
+RE_VAR(0x006C52C8, MemoryVtbl *, g_jpegMem);  // MEMORY.workspace
+RE_VAR_DEF(0x006C52C8, 0x4, MemoryVtbl *, g_jpegMem);
+RE_VAR(0x006C5394, FilioVtbl *, g_jpegFile);  // FILE.io
+RE_VAR_DEF(0x006C5394, 0x4, FilioVtbl *, g_jpegFile);
+RE_VAR(0x006C5398, BitmapVtbl *, g_jpegBitmap);  // BITMAP.work
+RE_VAR_DEF(0x006C5398, 0x4, BitmapVtbl *, g_jpegBitmap);
+RE_VAR(0x006C539C, LecShareHost *, g_jpegHost);
+RE_VAR_DEF(0x006C539C, 0x4, LecShareHost *, g_jpegHost);
+RE_VAR(0x006C53A0, void *, g_jpegParam);
+RE_VAR_DEF(0x006C53A0, 0x4, void *, g_jpegParam);
 #define g_jpegErrorMgr ((void *)RE_ADDR(0x006C52D0))                 // jpeg_error_mgr, filled by jpeg_std_error
 #define g_jpegEmptyText ((char *)RE_ADDR(0x006C53A4))                // returned for unknown GetText selectors
 
 #define JPEG_SOURCE "F:\\btm\\INSANE\\source\\image\\readjpeg.c"
+
+RE_VAR(0x006363B8, void *[4], g_jpegModule);  // LECMODULE=insane_readjpeg
+RE_VAR(0x006363C8, void *[7], g_jpegTable);   // READANIM=insane_jpeg
 
 s32 __cdecl ImgJpeg_Open(void **out, char *name);
 void __cdecl ImgJpeg_Close(void **handle);
@@ -88,8 +96,8 @@ s32 __cdecl ImgJpeg_Register(LecShareHost *host, void *param)
 {
     g_jpegHost = host;
     g_jpegParam = param;
-    g_jpegHost->Publish((char *)"LECMODULE=insane_readjpeg", (void *)RE_ADDR(0x006363B8));
-    g_jpegHost->Publish((char *)"READANIM=insane_jpeg", (void *)RE_ADDR(0x006363C8));
+    g_jpegHost->Publish((char *)"LECMODULE=insane_readjpeg", g_jpegModule);
+    g_jpegHost->Publish((char *)"READANIM=insane_jpeg", g_jpegTable);
     return 0;
 }
 RE_HOOK(0x00536D90, ImgJpeg_Register);
@@ -287,3 +295,14 @@ s32 __cdecl ImgJpeg_ReadImage(InsaneBitmap *dst, s32 unused, char *name)
     return rc;
 }
 RE_HOOK(0x00537455, ImgJpeg_ReadImage);
+
+RE_VAR_DATA(0x006363B8, 0x10, void *[4], g_jpegModule,
+{
+    (void*)ImgJpeg_Register, (void*)ImgJpeg_Unregister, (void*)ImgJpeg_Startup, (void*)ImgJpeg_Shutdown,
+});
+
+RE_VAR_DATA(0x006363C8, 0x1c, void *[7], g_jpegTable,
+{
+    (void*)ImgJpeg_GetText, (void*)ImgJpeg_Open, (void*)ImgJpeg_Close, (void*)ImgJpeg_GetInfo, (void*)ImgJpeg_GetFrame,
+    (void*)ImgJpeg_ReadImage, (void*)ImgJpeg_IsFile,
+});

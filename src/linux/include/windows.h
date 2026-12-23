@@ -14,8 +14,13 @@
 typedef int BOOL;
 typedef unsigned char BYTE;
 typedef uint16_t WORD, USHORT;
+#ifdef RE_64
+typedef unsigned int DWORD, ULONG;
+typedef int LONG, LSTATUS;
+#else
 typedef unsigned long DWORD, ULONG;   // 32 bits: this is a 32-bit build
 typedef long LONG, LSTATUS;
+#endif
 typedef unsigned int UINT;
 typedef long long LONGLONG;
 typedef unsigned long long ULONGLONG;
@@ -29,7 +34,7 @@ typedef WORD* LPWORD;
 typedef int(WINAPI* FARPROC)(void);
 typedef DWORD(WINAPI* LPTHREAD_START_ROUTINE)(LPVOID);
 typedef LRESULT(CALLBACK* WNDPROC)(HWND, UINT, WPARAM, LPARAM);
-_Static_assert(sizeof(DWORD) == 4, "the game is 32-bit");
+RE_CHECK_LAYOUT(sizeof(DWORD) == 4, "the game's are 32-bit");
 
 #define TRUE 1
 #define FALSE 0

@@ -17,14 +17,14 @@ typedef enum TowCableState TowCableState;
 typedef struct TowSegment TowSegment;
 struct TowSegment {
     HalVec3 pos;          // +0x00
-    f32 unk_0c;           // +0x0c 0 when placed
+    f32 fallSpeed;        // +0x0c down, units per second, once the cable is released
     HalMatrix mtx;        // +0x10 TowCable_SegmentMatrix; forward column = segment vector
-    u8 inst[0x9c];        // +0x40 ModelInst of "cable" (Model_CreateSingleInst)
+    SingleInst inst;      // +0x40 of "cable"
     u8 active;            // +0xdc placed (drawn, pulled)
     u8 settled;           // +0xdd
     u8 pad_de[2];
 };
-_Static_assert(sizeof(TowSegment) == 0xe0, "TowSegment size");
+RE_LAYOUT32(TowSegment, 0xe0);
 
 #define TOW_SEGMENTS 60
 
@@ -37,13 +37,13 @@ struct TowCable {
     f32 hook[12];         // +0x04 hook frame + velocity at attach time (0x30 bytes)
     HalVec3 anchor;       // +0x34 TowCable_Attach
     HalVec3 end;          // +0x40 TowCable_UpdateEnd: tip of the head segment
-    f32 unk_4c;           // +0x4c cleared by Release / Wrap
+    f32 endFallSpeed;     // +0x4c the same for `end`; cleared by Release / Wrap
     u32 serial;           // +0x50 attach counter (TowCable_GetSerial, TowCable_CheckTarget)
 };
-_Static_assert(sizeof(TowCable) == 0x54, "TowCable size");
+RE_CHECK_LAYOUT(sizeof(TowCable) == 0x54, "TowCable size");
 
 #define g_TowCable  RE_GLOBAL(0x00708100, TowCable)
-#define g_TowSegs   RE_GLOBAL(0x007080F8, TowSegment*)   // "tc_info"
+RE_VAR(0x007080F8, TowSegment *, g_TowSegs);  // "tc_info"
 
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
 

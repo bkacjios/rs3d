@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include "musyx/lib.h"
 
-#define g_macSampleInfo     RE_GLOBAL(0x006E1488, MUSYX_SAMPLE_INFO)
+RE_VAR(0x006E1488, MUSYX_SAMPLE_INFO, g_macSampleInfo);
+RE_VAR_DEF(0x006E1488, 0x1c, MUSYX_SAMPLE_INFO, g_macSampleInfo);
 #define g_hwChunkFrames     RE_GLOBAL(0x007CCBCC, u32)
 #define g_synthOutputRate   RE_GLOBAL(0x007DE90C, u32)
 
@@ -395,7 +396,7 @@ void __fastcall macHandle(SYNTH_VOICE* v)
         v->trapMacPC = NULL;
         v->sampleInfo = 0x4000ac44;
         v->curPitchWheel = 0x2000;
-        v->unk_be = 0;
+        v->outVolume = 0;
         v->flags &= 8;
     }
     if (v->trapMacPC != NULL && !(v->flags & 0x4000000) && (v->flags & 8)) {
@@ -675,7 +676,7 @@ void __cdecl synthHandleVoices(void)
         } else {
             reverb = 0;
         }
-        v->unk_be = (u16)(vol >> 8);
+        v->outVolume = (u16)(vol >> 8);
         hwSetVolume((u8)i, (u32)vol, (u32)pan, (u32)span, (u32)reverb);
     }
 

@@ -5,10 +5,12 @@
 #include "re/hook.h"
 #include "Libs/insane/source/FILE/file.h"
 
-#define g_stdioHost      RE_GLOBAL(0x006b90c0, LecShareHost *)
-#define g_stdioHostParam RE_GLOBAL(0x006b90c4, void *)
-#define g_stdioModule    RE_GLOBAL(0x00634fb8, LecModule)
-#define g_stdioFilioVtbl RE_GLOBAL(0x00634fc8, FilioCoreVtbl)
+RE_VAR(0x006B90C0, LecShareHost *, g_stdioHost);
+RE_VAR_DEF(0x006B90C0, 0x4, LecShareHost *, g_stdioHost);
+RE_VAR(0x006B90C4, void *, g_stdioHostParam);
+RE_VAR_DEF(0x006B90C4, 0x4, void *, g_stdioHostParam);
+RE_VAR(0x00634FB8, LecModule, g_stdioModule);
+RE_VAR(0x00634FC8, FilioCoreVtbl, g_stdioFilioVtbl);
 
 RE_FUNC(0x0059EBF0, void *, __cdecl, crt_fopen, (const char *name, const char *mode));
 RE_FUNC(0x0059E9A0, int, __cdecl, crt_fclose, (void *f));
@@ -79,3 +81,14 @@ RE_HOOK(0x00520B17, Stdio_Seek);
 // @ 0x00520b30  Stdio_Flush
 void __cdecl Stdio_Flush(void *f) { crt_fflush(f); }
 RE_HOOK(0x00520B30, Stdio_Flush);
+
+RE_VAR_DATA(0x00634FB8, 0x10, LecModule, g_stdioModule,
+{
+    (void*)Stdio_Register, (void*)Stdio_Unregister, (void*)Stdio_Startup, (void*)Stdio_Shutdown,
+});
+
+RE_VAR_DATA(0x00634FC8, 0x1c, FilioCoreVtbl, g_stdioFilioVtbl,
+{
+    (void*)Stdio_Open, (void*)Stdio_Close, (void*)Stdio_Read, (void*)Stdio_Write, (void*)Stdio_Tell,
+    (void*)Stdio_Seek, (void*)Stdio_Flush,
+});

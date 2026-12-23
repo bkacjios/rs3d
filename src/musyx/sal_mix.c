@@ -41,10 +41,12 @@
 #include <math.h>
 #include <stdint.h>
 
-#define g_salBusRight     RE_GLOBAL(0x007C1624, void*)
-#define g_salBusLeft      RE_GLOBAL(0x007C1628, void*)
-#define g_salBusSurround  RE_ARRAY(0x007C162C, void*)      // [2], double buffered
-#define g_salBusAux       RE_ARRAY(0x007C1634, void*)      // [64] ring
+RE_VAR(0x007C1624, void *, g_salBusRight);
+RE_VAR_DEF(0x007C1624, 0x4, void *, g_salBusRight);
+RE_VAR(0x007C1628, void *, g_salBusLeft);
+RE_VAR_DEF(0x007C1628, 0x4, void *, g_salBusLeft);
+RE_VAR(0x007C162C, void*[2], g_salBusSurround);  // [2], double buffered
+RE_VAR(0x007C1634, void*[64], g_salBusAux);  // [64] ring
 #define g_salSurroundToggle RE_GLOBAL(0x007C1738, uint8_t)
 #define g_salAuxRingIdx   RE_GLOBAL(0x007C1739, uint8_t)
 #define g_salDeclick      RE_ARRAY(0x007C1750, int32_t)    // [4]; s32 in MMX mode

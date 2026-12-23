@@ -31,7 +31,7 @@ RE_FUNC(0x0056EA70, u8, __fastcall, hal_SetBorderColor, (u8 r, u8 g, u8 b));
 RE_FUNC(0x0056EA90, u8, __fastcall, hal_SetBorderFlagA, (u8 on));
 RE_FUNC(0x0056EAA0, u8, __fastcall, hal_SetBorderFlagB, (u8 on));
 RE_FUNC(0x0056EAB0, u8, __fastcall, hal_SetBorderFlagC, (u8 on));
-RE_FUNC(0x0056DF70, u8, __fastcall, hal_SetClearRectList, (void* list));
+RE_FUNC(0x0056DF70, u8, __fastcall, hal_SetClearRectList, (ClearRectList* list));
 RE_FUNC(0x0056B490, u8, __cdecl, hal_IsAlphaTestSupported, (void));
 RE_FUNC(0x0056E320, u8, __cdecl, hal_ClearRectOff, (void));
 RE_FUNC(0x0056A080, void, __cdecl, hal_TimerReset, (void));
@@ -52,12 +52,11 @@ RE_FUNC(0x0056EBD0, void, __cdecl, hal_CreateRenderSemaphore, (void));
 #define g_halFrameStamp         RE_GLOBAL(0x00790814, u32)
 #define g_halDefaultRenderMode  RE_GLOBAL(0x007907f0, u32)   // written as a dword (original quirk)
 #define g_halAlphaTest          RE_GLOBAL(0x0079081a, u8)
-#define g_halMatrixPool0        RE_GLOBAL(0x0073d7d0, void*)
-#define g_halMatrixPool1        RE_GLOBAL(0x0073d7d4, void*)
-#define g_halSpritePool0        RE_GLOBAL(0x007905d0, void*)
-#define g_halSpritePool1        RE_GLOBAL(0x007905d4, void*)
-#define g_halUnk743168          RE_GLOBAL(0x00743168, u32)   // cleared with the mode, purpose not yet known
-#define g_halUnk74316c          RE_GLOBAL(0x0074316c, u32)
+RE_VAR(0x0073D7D0, HalMatrix *[2], g_halMatrixPool);  // by frame parity
+RE_VAR_DEF(0x0073D7D0, 0x8, HalMatrix *[2], g_halMatrixPool);
+RE_VAR(0x007905D0, f32 *[2], g_halSpritePool);  // vertex pools by frame parity (HAL_VTXBUF_SIZE vertices)
+RE_VAR_DEF(0x007905D0, 0x8, f32 *[2], g_halSpritePool);
+RE_VAR(0x00743168, HalDLBlock*[2], g_halFrameHead);  // frame DL chain heads by parity
 #define g_halMaterials          RE_ARRAY(0x0079ae80, HalMaterial)
 
 // 0056ec00 (fastcall, ecx width, edx height, stack bpp, borderTop, borderBottom, driver; ret 0x10): set the display
@@ -83,8 +82,8 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     g_halDriverType = (u8)driver;
     g_halFrameParity = 0;
     g_halModeChanged = 0;
-    g_halUnk743168 = 0;
-    g_halUnk74316c = 0;
+    g_halFrameHead[0] = NULL;
+    g_halFrameHead[1] = NULL;
     for (int i = 0; i < 0x800; i++)
         g_halMaterials[i].flags = 0;
 
@@ -95,25 +94,25 @@ u8 __fastcall hal_InitCommon(u16 width, u16 height, u32 bpp, u32 borderTop, u32 
     tmpl.flags = 2;
     if ((u16)hal_MaterialCreateAuto(&tmpl, NULL, 1) == 0xffff)
         return 0;
-    g_halMatrixPool0 = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);   // 0x6000 in the original; RE_FIXES: hal.h
-    if (!g_halMatrixPool0)
+    g_halMatrixPool[0] = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);   // 0x6000 in the original; RE_FIXES: hal.h
+    if (!g_halMatrixPool[0])
         return 0;
-    g_halMatrixPool1 = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);
-    if (!g_halMatrixPool1) {
-        gsys_free(g_halMatrixPool0);
-        return 0;
-    }
-    g_halSpritePool0 = gsys_malloc(0xc000, 0);
-    if (!g_halSpritePool0) {
-        gsys_free(g_halMatrixPool1);
-        gsys_free(g_halMatrixPool0);
+    g_halMatrixPool[1] = gsys_malloc(HAL_MATRIX_POOL_SIZE, 0);
+    if (!g_halMatrixPool[1]) {
+        gsys_free(g_halMatrixPool[0]);
         return 0;
     }
-    g_halSpritePool1 = gsys_malloc(0xc000, 0);
-    if (!g_halSpritePool1) {
-        gsys_free(g_halSpritePool0);
-        gsys_free(g_halMatrixPool1);
-        gsys_free(g_halMatrixPool0);
+    g_halSpritePool[0] = gsys_malloc(0xc000, 0);
+    if (!g_halSpritePool[0]) {
+        gsys_free(g_halMatrixPool[1]);
+        gsys_free(g_halMatrixPool[0]);
+        return 0;
+    }
+    g_halSpritePool[1] = gsys_malloc(0xc000, 0);
+    if (!g_halSpritePool[1]) {
+        gsys_free(g_halSpritePool[0]);
+        gsys_free(g_halMatrixPool[1]);
+        gsys_free(g_halMatrixPool[0]);
         return 0;
     }
     hal_TexInit();

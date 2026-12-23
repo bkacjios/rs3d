@@ -60,7 +60,7 @@ s32 __cdecl Mission_Bonus2_Update(f32 dt)
   f32 value2;
 
   value2 = Script_GetPlayerHeight();
-  if (((float)4.17232506e-08f <= value2) ||
+  if (!(value2 < -0.3) ||
      (flag1 = Script_GetFlag(100), flag1 != 0)) {
     flag1 = Script_GetFlag(10);
     if (flag1 == 1) {

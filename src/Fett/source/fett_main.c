@@ -32,8 +32,9 @@
 // ---- view history ------------------------------------------------------------------------------
 // Ring of 10 (view file, target) pairs. 'cur' is the displayed entry, 'end' the newest one,
 // 'floor' the oldest still reachable, 'alt' a second end marker used by ViewGetNext(flags & 1).
-#define g_pendingView   RE_GLOBAL(0x00658E6C, const char *)
-#define g_pendingTarget RE_GLOBAL(0x00658E70, const char *)
+RE_VAR(0x00658E6C, const char *, g_pendingView);
+RE_VAR(0x00658E70, const char *, g_pendingTarget);
+RE_VAR(0x00708634, void* *, g_mouseSvc);
 #define g_pendingFlags  RE_GLOBAL(0x00658E74, u32)
 #define g_histViews     RE_ARRAY(0x00658E78, char)      // 10 x 200
 #define g_histTargets   RE_ARRAY(0x00658A50, char)      // 10 x 64
@@ -80,7 +81,7 @@ RE_HOOK(0x004EBC6A, ctl_MouseGetB);
 s32 __cdecl ctl_MouseSetXY(s32 x, s32 y)
 {
     typedef void(__cdecl * MouseSetFn)(s32, s32, s32);
-    void **mouse = RE_GLOBAL(0x00708634, void **);
+    void **mouse = g_mouseSvc;
     ((MouseSetFn)mouse[0])(x, y, -1);
     return 0;
 }
@@ -95,7 +96,7 @@ RE_HOOK(0x004EBCA1, ctl_MouseDeselectOff);
 static s32 CallMouseSlot(int byteOffset)
 {
     typedef void(__cdecl * Fn)();
-    void **mouse = RE_GLOBAL(0x00708634, void **);
+    void **mouse = g_mouseSvc;
     ((Fn)mouse[byteOffset / 4])();
     return 0;
 }

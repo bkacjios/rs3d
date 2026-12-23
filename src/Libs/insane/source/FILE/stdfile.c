@@ -12,11 +12,14 @@
 #include "re/hook.h"
 #include "Libs/insane/source/FILE/file.h"
 
-#define g_stdfileHost      RE_GLOBAL(0x006b898c, LecShareHost *)
-#define g_stdfileHostParam RE_GLOBAL(0x006b8994, void *)
-#define g_stdfileFilio     RE_GLOBAL(0x006b8990, FilioCoreVtbl *)
-#define g_stdfileModule    RE_GLOBAL(0x00634168, LecModule)
-#define g_stdfileVtbl      RE_GLOBAL(0x00634178, StdFileVtbl)
+RE_VAR(0x006B898C, LecShareHost *, g_stdfileHost);
+RE_VAR_DEF(0x006B898C, 0x4, LecShareHost *, g_stdfileHost);
+RE_VAR(0x006B8994, void *, g_stdfileHostParam);
+RE_VAR_DEF(0x006B8994, 0x4, void *, g_stdfileHostParam);
+RE_VAR(0x006B8990, FilioCoreVtbl *, g_stdfileFilio);
+RE_VAR_DEF(0x006B8990, 0x4, FilioCoreVtbl *, g_stdfileFilio);
+RE_VAR(0x00634168, LecModule, g_stdfileModule);
+RE_VAR(0x00634178, StdFileVtbl, g_stdfileVtbl);
 
 // Game CRT vsprintf (the format may use MSVC-only conversions).
 RE_FUNC(0x005A2DD0, int, __cdecl, crt_vsprintf, (char *buf, const char *fmt, va_list args));
@@ -178,3 +181,15 @@ s32 __cdecl StdFile_Putc(void *f, s32 c)
     return c & 0xff;
 }
 RE_HOOK(0x0051D5AD, StdFile_Putc);
+
+RE_VAR_DATA(0x00634168, 0x10, LecModule, g_stdfileModule,
+{
+    (void*)StdFile_Register, (void*)StdFile_Unregister, (void*)StdFile_Startup, (void*)StdFile_Shutdown,
+});
+
+RE_VAR_DATA(0x00634178, 0x34, StdFileVtbl, g_stdfileVtbl,
+{
+    (void*)StdFile_Open, (void*)StdFile_Close, (void*)StdFile_Read, (void*)StdFile_Write, (void*)StdFile_Tell,
+    (void*)StdFile_Seek, (void*)StdFile_Flush, (void*)StdFile_Length, (void*)StdFile_Gets, (void*)StdFile_Eof,
+    (void*)StdFile_Printf, (void*)StdFile_Getc, (void*)StdFile_Putc,
+});

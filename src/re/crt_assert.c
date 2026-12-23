@@ -21,7 +21,7 @@ int __cdecl re_CrtMessageWindow(int reportType, const char* file, const char* li
     (void)module;
     void* frames[24];
     USHORT n = RtlCaptureStackBackTrace(1, 24, frames, NULL);
-    char buf[24 * 11 + 1];
+    char buf[24 * (2 * sizeof(void*) + 3) + 1];
     int len = 0;
     for (USHORT i = 0; i < n; i++)
         len += wsprintfA(buf + len, " %08lx", (unsigned long)(uintptr_t)frames[i]);
@@ -44,7 +44,7 @@ void __cdecl re_AssertFail(const char* expr, const char* file, int line)
     re_Log("ASSERT: %s(%d): %s", file ? file : "?", line, expr ? expr : "?");
     void* frames[24];
     USHORT n = RtlCaptureStackBackTrace(1, 24, frames, NULL);
-    char buf[24 * 11 + 1];
+    char buf[24 * (2 * sizeof(void*) + 3) + 1];
     int len = 0;
     for (USHORT i = 0; i < n; i++)
         len += wsprintfA(buf + len, " %08lx", (unsigned long)(uintptr_t)frames[i]);

@@ -166,8 +166,8 @@ typedef struct BundleFile {
 /* Disk swap callback: returns nonzero to give up. Default Bundle_AskInsertDisk. */
 typedef s32 (*BundleDiskSwapFn)(s32 bundleIndex, s32 attempt);
 
-_Static_assert(sizeof(BundleHeader) == 34, "BNHD header is 34 bytes");
-_Static_assert(sizeof(BundleDirEntry) == 252, "BNHD record is 252 bytes");
-_Static_assert(sizeof(BundleInfo) == 0x66, "BundleInfo header is 0x66 bytes");
-_Static_assert(sizeof(BundleFile) == 16, "BundleFile is 16 bytes");
-_Static_assert(sizeof(LecList) == 16, "LecList is 16 bytes");
+RE_CHECK_LAYOUT(sizeof(BundleHeader) == 34, "BNHD header is 34 bytes");
+RE_CHECK_LAYOUT(sizeof(BundleDirEntry) == 252, "BNHD record is 252 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(BundleInfo) == 0x66), "BundleInfo header is 0x66 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(BundleFile) == 16), "BundleFile is 16 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(LecList) == 16), "LecList is 16 bytes");

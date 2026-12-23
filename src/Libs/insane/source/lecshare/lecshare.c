@@ -15,14 +15,19 @@
 enum { kMaxEntries = 0x200 };
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_lecShareHost      RE_GLOBAL(0x00632950, LecShareHost)
+RE_VAR(0x00632950, LecShareHost, g_lecShareHost);
 #define g_lecReady          RE_GLOBAL(0x006B2FF0, s32)
-#define g_lecDefaultCfg     RE_GLOBAL(0x006B2FF4, const char *)
-#define g_lecOverrideCfg    RE_GLOBAL(0x006B2FF8, const char *)
-#define g_lecLastStarted    RE_GLOBAL(0x006B2FFC, LecShareEntry *)
+RE_VAR(0x006B2FF4, const char *, g_lecDefaultCfg);
+RE_VAR_DEF(0x006B2FF4, 0x4, const char *, g_lecDefaultCfg);
+RE_VAR(0x006B2FF8, const char *, g_lecOverrideCfg);
+RE_VAR_DEF(0x006B2FF8, 0x4, const char *, g_lecOverrideCfg);
+RE_VAR(0x006B2FFC, LecShareEntry *, g_lecLastStarted);
+RE_VAR_DEF(0x006B2FFC, 0x4, LecShareEntry *, g_lecLastStarted);
 #define g_lecCount          RE_GLOBAL(0x006B3000, u32)
-#define g_lecEntries        RE_ARRAY(0x006B3004, LecShareEntry)      // [0x200]
-#define g_lecEnumCursor     RE_GLOBAL(0x006B4804, LecShareEntry *)
+RE_VAR(0x006B3004, LecShareEntry[512], g_lecEntries);  // [0x200]
+RE_VAR_DEF(0x006B3004, 0x1800, LecShareEntry[512], g_lecEntries);
+RE_VAR(0x006B4804, LecShareEntry *, g_lecEnumCursor);
+RE_VAR_DEF(0x006B4804, 0x4, LecShareEntry *, g_lecEnumCursor);
 #define g_lecEnumIndex      RE_GLOBAL(0x006B4808, s32)
 #define g_lecEnumClass      RE_ARRAY(0x006B0F88, char)               // [100]
 #define g_lecCfgBuf         RE_ARRAY(0x006B0FF0, char)               // [0x2000]
@@ -187,7 +192,12 @@ RE_HOOK(0x0050BABD, LecShare_FreeLibraries);
 // @ 0x0050baec  LecShare_Reset
 void __cdecl LecShare_Reset(const char *defaultCfg, const char *overrideCfg)
 {
-    memset(&g_lecReady, 0, 0x1818); // g_lecReady .. g_lecEnumCursor
+    // one memset of 0x1818 bytes in the original
+    g_lecReady = 0;
+    g_lecLastStarted = NULL;
+    g_lecCount = 0;
+    memset(g_lecEntries, 0, sizeof g_lecEntries);
+    g_lecEnumCursor = NULL;
     g_lecDefaultCfg = defaultCfg;
     g_lecOverrideCfg = overrideCfg;
 }
@@ -553,3 +563,10 @@ s32 __cdecl LecShare_StrNICmp(const char *a, const char *b, s32 n)
     return diff;
 }
 RE_HOOK(0x0050C757, LecShare_StrNICmp);
+
+RE_VAR_DATA(0x00632950, 0x24, LecShareHost, g_lecShareHost,
+{
+    (void*)LecShare_Publish, (void*)LecShare_Unpublish, (void*)LecShare_Acquire, (void*)LecShare_Release,
+    (void*)LecShare_BatchSubscribe, (void*)LecShare_BatchUnsubscribe, (void*)LecShare_Enumerate,
+    (void*)LecShare_Count, (void*)LecShare_DefaultError,
+});

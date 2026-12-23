@@ -9,22 +9,9 @@
 /* ------------------------------------------------------------------ */
 /* fonts.c / layer_util.c: text is drawn as "layers" (an N64-era font system). A Font (12 of them,
  * g_Fonts at 005ef920) owns up to 20 FontLayers; each layer holds one laid-out string as parallel
- * arrays of glyph materials and (x,y) offsets. A LayerPool z-orders layers for drawing. */
-typedef struct FontLayer {          /* 0x30 bytes */
-    struct FontLayer *next;         /* +0x00 set by LayerPool_BuildDrawList */
-    struct FontLayer *prev;         /* +0x04 */
-    u16  numChars;                  /* +0x08 glyphs in the layer */
-    u16  unk_0a;                    /* +0x0a 1 */
-    u16 *materials;                 /* +0x0c material id per glyph */
-    s16 *offsets;                   /* +0x10 (x,y) s16 pair per glyph */
-    u32  flags;                     /* +0x14 bit0 hidden/solid mode, default 0x12 */
-    f32  x;                         /* +0x18 */
-    f32  y;                         /* +0x1c */
-    u32  unk_20;
-    f32  scaleX;                    /* +0x24 */
-    f32  scaleY;                    /* +0x28 */
-    u8   rgba[4];                   /* +0x2c colour; [3] (+0x2f) is the alpha, 0 = hidden */
-} FontLayer;
+ * arrays of glyph materials and (x,y) offsets. A LayerPool z-orders layers for drawing. All of it is portable: ordinary
+ * pointers, so the offsets and sizes are those of a 32-bit build, which shares these structures with the original. */
+typedef HalBitmap FontLayer;
 
 typedef struct LayerPoolItem {      /* 8 bytes */
     FontLayer *layer;
@@ -93,12 +80,7 @@ typedef struct FontFade {           /* 0x18 bytes, two layers cross-fading betwe
 } FontFade;
 
 typedef struct FontGlow {           /* 0x458 bytes: typewriter text with a glow trail (partial) */
-    u8   unk_00[0x14];
-    u32  flags;                     /* +0x14 */
-    u8   unk_18[0xc];
-    f32  scaleX;                    /* +0x24 */
-    f32  scaleY;                    /* +0x28 */
-    u8   unk_2c[4];
+    FontLayer header;               /* +0x00 the object is a layer of the pool itself: the revealed text's glow */
     f32  timer;                     /* +0x30 */
     f32  trailTimer;                /* +0x34 counts down the glow trail once all text is shown */
     f32  scale;                     /* +0x38 glyph scale (raw dword passed to FontGlow_Create) */
@@ -117,7 +99,7 @@ typedef struct FontGlow {           /* 0x458 bytes: typewriter text with a glow 
     FontLayer *glowLayer;           /* +0x44c */
     LayerPool *pool;                /* +0x450 */
     u8   erasing;                   /* +0x454 */
-    u8   unk_455;
+    u8   endReported;               /* +0x455 the update has returned its "all text shown" event */
     u8   started;                   /* +0x456 */
     u8   unk_457;
 } FontGlow;
@@ -129,8 +111,16 @@ typedef struct BackdropInfo {       /* 0x10 bytes */
     u16  unk_02;
     u16  tileW;                     /* +0x04 */
     u16  tileH;                     /* +0x06 */
-    u32  unk_08[2];
+    u32  unk_08[2];                 /* +0x08 the image data begins in the second word */
 } BackdropInfo;
+
+typedef struct ShadowInfo {         /* drop shadow of a layer */
+    FontLayer *layers[2];               /* +0x00 LR / TD shadow layers */
+    FontLayer *src;                     /* +0x08 the layer that casts the shadow */
+    f32  depth;                     /* +0x0c shadow offset/size */
+    u16  w;                         /* +0x10 */
+    u16  h;                         /* +0x12 */
+} ShadowInfo;
 
 typedef struct Backdrop {           /* 0x38 bytes */
     u16  tileW;                     /* +0x00 pixel width of one tile (64) */
@@ -138,38 +128,32 @@ typedef struct Backdrop {           /* 0x38 bytes */
     u16  mipCount;                  /* +0x04 1 */
     u8   unk_06[2];
     u32  numTiles;                  /* +0x08 */
-    FontLayer *layer;               /* +0x0c */
-    BackdropInfo *info;             /* +0x10 */
-    u16 *tileMaterials;             /* +0x14 */
+    FontLayer *layer;                   /* +0x0c */
+    BackdropInfo *info;                 /* +0x10 */
+    u16 *tileMaterials;                 /* +0x14 */
     u8   index;                     /* +0x18 value of g_BackdropCount when created (names the materials) */
     u8   unk_19[3];
     u32  flags;                     /* +0x1c bit1/2: second image (alpha) */
-    u8   unk_20[0x14];
-    u16  unk_34;
-    u16  unk_36;
+    ShadowInfo shadow;              /* +0x20 */
+    u16  offX;                      /* +0x34 Backdrop_CreateSub: origin of the sub-rectangle in the image (JpegInfo.offX) */
+    u16  offY;                      /* +0x36 */
 } Backdrop;
+/* Backdrop.flags: a second image, half as wide and high, holds the alpha */
+enum { BACKDROPF_ALPHA4 = 2, BACKDROPF_ALPHA8 = 4 };
 
-typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes */
+typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes in 32 bits */
     char matName[8];                /* +0x00 "P?___" material name template (byte 1 = 'A' + index) */
     char texName[8];                /* +0x08 "Q?___" texture name template */
     s32  curTile;                   /* +0x10 */
     HalMaterial mat;                /* +0x14 */
     HalTexInfo tex;                 /* +0x38 mip[0] = colour data, mip[1] = alpha data */
-    void *jpegDec;                  /* +0x6c */
-    void *alphaDec;                 /* +0x70 */
+    struct JpegDec *jpegDec;        /* +0x6c */
+    struct JpegDec *alphaDec;       /* +0x70 */
 } BackdropLoadState;
 
-typedef struct ShadowInfo {         /* 0x20 bytes at +0x20 of a Backdrop (only 0x14 are used) */
-    FontLayer *layers[2];           /* +0x00 LR / TD shadow layers */
-    FontLayer *src;                 /* +0x08 the layer that casts the shadow */
-    f32  depth;                     /* +0x0c shadow offset/size */
-    u16  w;                         /* +0x10 */
-    u16  h;                         /* +0x12 */
-    u8   unk_14[0xc];
-} ShadowInfo;
-
 /* ------------------------------------------------------------------ */
-/* jpeg.c / layer_util.c: the game's own baseline JPEG decoder */
+/* jpeg.c: the game's own baseline JPEG decoder. Portable: ordinary pointers, so the offsets and sizes are those of a
+ * 32-bit build, which shares these structures with the original. */
 typedef struct JpegInfo {           /* 0x30 bytes, copied into the decoder */
     u16  tileW;                     /* +0x00 output width of one strip (JpegDec_DecodeStrip) */
     u16  tileH;                     /* +0x02 output height */
@@ -301,25 +285,44 @@ typedef struct SpeechQueue {        /* 0x24 bytes */
  * HighScoreRecord (types/12_game.h). 00647804 holds 11 ProfileProgress, 00647af2 10 HighScoreRecord. */
 
 /* opaque UI objects (menus, hangar/bridge scenes, scroller, credits): layouts are in the sources */
+// A menu of the title screen, the one at 006492e8 (Menu_Build)
 typedef struct Menu {
-    u8   unk_00[0x100];
+    const char *title;              /* +0x00 */
+    u8   screen;                    /* +0x04 */
+    u8   back;                      /* +0x05 screen that "back" leads to */
+    u8   pad_06[2];
+    const char *items[8];           /* +0x08 texts (an empty one hides the item) */
+    u8   kind[8];                   /* +0x28 0 label, 1 button, 5 option, 0x19 "back" ... */
+    s16  pos[9][2];                 /* +0x30 offset (x, y) per item; [8] the title's */
+    f32  scale[8];                  /* +0x54 */
+    u32  value[8];                  /* +0x74 what the item returns; the MenuOptionDef of an option */
+    u8   selected;                  /* +0x94 */
+    u8   count;                     /* +0x95 */
+    s16  yBase;                     /* +0x96 offset of the whole list */
+    u16  mask;                      /* +0x98 items with a text */
+    u8   pad_9a[2];
+    f32  shadow;                    /* +0x9c distance of the selection's shadow, grows to 5 */
+    f32  phase;                     /* +0xa0 of the pulsing selection */
+    f32  messageTime;               /* +0xa4 1..0 while the message changes */
+    u32  unk_a8;
+    const char *message;            /* +0xac the next message */
+    f32  itemX[8];                  /* +0xb0 where the items slide to */
+    f32  itemY[8];                  /* +0xd0 */
+    f32  titleX, titleY;            /* +0xf0 */
 } Menu;
+RE_LAYOUT32(Menu, 0xf8);
 
-typedef struct Scroller {
-    u8   unk_00[0x30];
-} Scroller;
-
-_Static_assert(sizeof(FontLayer) == 0x30, "FontLayer");
-_Static_assert(sizeof(LayerPoolItem) == 8, "LayerPoolItem");
-_Static_assert(sizeof(LayerPool) == 8, "LayerPool");
-_Static_assert(sizeof(Font) == 0x104, "Font");
-_Static_assert(sizeof(FontFade) == 0x18, "FontFade");
-_Static_assert(sizeof(FontGlow) == 0x458, "FontGlow");
-_Static_assert(sizeof(BackdropInfo) == 0x10, "BackdropInfo");
-_Static_assert(sizeof(Backdrop) == 0x38, "Backdrop");
-_Static_assert(sizeof(JpegInfo) == 0x30, "JpegInfo");
-_Static_assert(sizeof(JpegDec) == 0x7f0, "JpegDec");
-_Static_assert(sizeof(MedalRequirement) == 12, "MedalRequirement");
-_Static_assert(sizeof(MissionStats) == 0x10, "MissionStats");
-_Static_assert(sizeof(SpeechQueue) == 0x24, "SpeechQueue");
-_Static_assert(sizeof(BackdropLoadState) == 0x74, "BackdropLoadState");
+RE_LAYOUT32(LayerPoolItem, 8);
+RE_LAYOUT32(LayerPool, 8);
+RE_LAYOUT32(Font, 0x104);
+RE_LAYOUT32(FontFade, 0x18);
+RE_LAYOUT32(FontGlow, 0x458);
+RE_LAYOUT(BackdropInfo, 0x10);
+RE_LAYOUT32(ShadowInfo, 0x14);
+RE_LAYOUT32(Backdrop, 0x38);
+RE_LAYOUT(JpegInfo, 0x30);
+RE_LAYOUT32(JpegDec, 0x7f0);
+RE_LAYOUT(MedalRequirement, 12);
+RE_LAYOUT(MissionStats, 0x10);
+RE_LAYOUT(SpeechQueue, 0x24);
+RE_LAYOUT32(BackdropLoadState, 0x74);

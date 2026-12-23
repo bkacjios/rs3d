@@ -30,6 +30,60 @@ cd <the game's folder> && <repo>/build-linux/rogue_squadron_re    # or name the 
 It starts borderless over the whole screen or as chosen on the video page, with `RE_WINDOWED=1` in a window; Alt+Enter or F11 switches. `-v vulkan` or `-v opengl` picks the renderer.
 What the Windows version keeps in the registry is in `rogue_re.ini` in the game's folder.
 
+### 64-bit
+
+The same program for 64 bits, with the ordinary 64-bit gcc and libraries (`-DRE_COMPILER=clang` for clang):
+
+```sh
+cmake -S . -B build-linux64 -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake
+cmake --build build-linux64    # -> build-linux64/rogue_squadron_re
+```
+
+Every structure and variable of the game has ordinary pointers of 8 bytes there, and the program and its memory can be at any address.
+Two things keep an address in 32 bits, and each has its own conversion:
+
+- script values: the scripts' `long` has 4 bytes, in their arrays, in saved data and in the functions that they call.
+  `Clami_ValueOfPointer` and `Clami_PointerOfValue` (`src/Libs/insane/source/clami/value.h`) convert. The table of the functions that
+  scripts can call says which arguments and results are addresses (`ClamiFunction.pointerArgs`, `formatArg`)
+- pointers in the original's own data: `tools/make_image.py` writes the distance from the start of the data, and `RE_IMAGE_PTR` makes
+  a pointer of it
+
+Rules for new code:
+
+- structures have ordinary pointers and `RE_LAYOUT32(type, size)` in place of `RE_LAYOUT`: the size is checked in 32-bit builds
+  only, where the hook DLL shares the structure with the original code
+- every access is by field, never by offset, and allocations, copies and clears use `sizeof`
+- constant tables are in the C source, not read from the original's data
+- a variable that holds pointers is not in the original's data any more: `RE_VAR` declares it and `RE_VAR_DEF` makes it
+  (`src/re/hook.h`). It is a C variable in the standalone builds and has the original's address in the hook DLL. No
+  `RE_GLOBAL`, `RE_ARRAY` or `RE_ADDR` may reach into it; `tools/make_image.py` stops the build if one does. Variables without
+  pointers can stay where they are
+- a table with starting values is made with `RE_VAR_DATA`: the values follow the name, as in C, and the hook DLL leaves them out.
+  An array has its length in its type (`RE_VAR(0x..., LevelFuncs[20], g_LevelFuncs)`), so the length must be right: look for the
+  next variable, for block clears that cover several, and for code that reads before the start
+- a function that the original calls through its import slot is called with `RE_IMPORT`
+- such a variable has one name and one type in all files. A file that reads it as something else uses a view, for example
+  `#define g_svcText_slots RE_VIEW(void**, g_svcText)`; a view as an integer does not compile where pointers have 8 bytes
+- a field of a structure is no variable of its own: before moving one, look for code that reaches it from the structure's start
+- what the EXE has in such a variable is read as a file format, with 32-bit fields where it has pointers (`RE_IMAGE`,
+  `RE_IMAGE_PTR`; `LoadFontRecords` in `fonts.c`)
+- a file whose structures have offsets for pointers is patched in place in 32-bit builds, as the original does it. Other builds make
+  the structures from the file, which stays as it is: `Hob_Build` in `src/main/object.c` does it for models. What has no pointers
+  (polygons, vertices, names) is used where it is in the file
+- the records of a level file have offsets from their own start, so they stay as they are in the file. `Level_Build` in
+  `src/world/l3d.c` makes only the tables; a field of a record that the original patches is a `RecordRef`, read with `Record_At`
+- the original's own tables with names are read with `RE_IMAGE`, their names with `RE_IMAGE_PTR` (test the word for 0 first)
+- look for other structures with the same layout before changing one: the compiler does not see them behind a `void*` or a
+  `u8 unk[0x4c]`. The blocks of `ObjMemPage` grow with the pointers, as what is in them does
+- a floating-point expression of several operations says `(double)` where the x87's precision shows in the result
+
+`tests/frontend/run_native.sh t_jpeg` compiles that file with the plain compiler of the machine, and compares its
+pictures with what the original code makes. `tests/frontend/run_fonts.sh` does the same for random calls of the font and layer
+functions, and also runs our code in place of the original's in 32 bits.
+
+`tools/same_code.py OLD_SRC BUILD_DIR` compares a change of notation with the source before it: it compiles both as the hook DLL
+is compiled and lists the functions whose machine code differs. There should be none, or only ones with a known reason.
+
 ### AppImage, for the Steam Deck
 
 ```sh

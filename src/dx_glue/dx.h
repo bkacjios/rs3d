@@ -54,7 +54,7 @@ typedef struct DDPIXELFORMAT {
 } DDPIXELFORMAT;
 
 typedef struct DDSURFACEDESC2 {
-    u32           dwSize;            /* +0x00 0x7c */
+    u32           dwSize;            /* +0x00 0x7c in 32 bits */
     u32           dwFlags;           /* +0x04 DDSD_* (0x1 CAPS, 0x2 HEIGHT, 0x4 WIDTH, 0x8 PITCH, 0x20 BACKBUFFERCOUNT, 0x1000 PIXELFORMAT) */
     u32           dwHeight;          /* +0x08 */
     u32           dwWidth;           /* +0x0c */

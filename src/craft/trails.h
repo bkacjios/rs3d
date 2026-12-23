@@ -4,17 +4,18 @@
 #pragma once
 #include "craft/craft_fn.h"
 
+// The trail tables are in the original's data, so their pointers are 32-bit addresses.
 // One trail of a craft's trail table (16 bytes).
 typedef struct TrailDef TrailDef;
 struct TrailDef {
-    const char* node;     // +0x00 model locator, e.g. "trl2"
+    u32 node;             // +0x00 model locator, e.g. "trl2" (RE_IMAGE_PTR)
     u8 sub;               // +0x04 locator index
     u8 flags;             // +0x05 TRAILF_*; high nibble: colour index
     u8 pad_06[2];
     f32 width;            // +0x08 scaled by 0.0035 (wing) or 0.008 (boost)
     f32 life;             // +0x0c scaled by 6/7 (wing) or 3 (boost) to the point count
 };
-_Static_assert(sizeof(TrailDef) == 0x10, "TrailDef size");
+RE_LAYOUT(TrailDef, 0x10);
 
 enum TrailFlags {
     TRAILF_WING  = 0x01,  // shown while the S-foil state (Craft_SetSFoil) is set
@@ -26,8 +27,9 @@ typedef struct TrailParams TrailParams;
 struct TrailParams {
     u8 count;             // +0x00
     u8 pad_01[3];
-    TrailDef* defs;       // +0x04
+    u32 defs;             // +0x04 RE_IMAGE_PTR
 };
+static inline const TrailDef* Trail_Defs(const TrailParams* p) { return RE_IMAGE_PTR(p->defs); }
 
 enum TrailState {
     TRAILST_IDLE = 0,     // no wing trails; created when sfoilSet becomes nonzero
@@ -39,7 +41,7 @@ enum TrailState {
 typedef struct TrailSet TrailSet;
 struct TrailSet {
     CraftVars* cv;        // +0x00
-    TrailParams* params;  // +0x04
+    const TrailParams* params;   // +0x04
     u16* loc[2];          // +0x08 trail object ids per def (0xffff = none): [0] wing, [1] boost
     u8 state;             // +0x10 TrailState
     u8 boostOn;           // +0x11 boost trails exist
@@ -47,7 +49,7 @@ struct TrailSet {
     u8 sfoil;             // +0x13 wing state the trails were made with (Craft_GetSFoil)
     f32 sfoilTime;        // +0x14 seconds until sfoilSet drops to 0 (0 = hold)
 };
-_Static_assert(sizeof(TrailSet) == 0x18, "TrailSet size");
+RE_LAYOUT32(TrailSet, 0x18);
 
 // A mesh vertex (8 bytes, s16 position).
 typedef struct TrailGlowVert TrailGlowVert;
@@ -58,11 +60,11 @@ struct TrailGlowVert {
 
 // Speed glow: up to 4 quads of the glw_a / glw_b meshes, scaled about their centre by speed.
 #define TRAIL_GLOW_QUADS 4
-#define g_Trails          RE_ARRAY(0x007080E0, TrailSet)
-#define g_TrailGlowEntry  RE_ARRAY(0x00707FE0, HalObject**)   // Model_FindNamed2C entries (glw_a, glw_b)
+RE_VAR(0x007080E0, TrailSet[1], g_Trails);
+RE_VAR(0x00707FE0, ModelNamedObj*[2], g_TrailGlowEntry);  // Model_FindNamed2C entries (glw_a, glw_b)
 #define g_TrailGlowCount  RE_GLOBAL(0x00707FF0, u8)
 #define g_TrailGlowQuads  RE_GLOBAL(0x00707FF1, u8)
-#define g_TrailGlowVerts  (*(TrailGlowVert* (*)[TRAIL_GLOW_QUADS][4])RE_ADDR(0x00707FF4))   // live vertices
+RE_VAR(0x00707FF4, TrailGlowVert*[TRAIL_GLOW_QUADS][4], g_TrailGlowVerts);  // live vertices
 #define g_TrailGlowRest   (*(TrailGlowVert (*)[TRAIL_GLOW_QUADS][4])RE_ADDR(0x00708034))    // vertices as loaded
 #define g_TrailGlowCenter (*(s16 (*)[TRAIL_GLOW_QUADS][4])RE_ADDR(0x007080B4))              // x, y, z, unused
 #define g_TrailPrevSpeed  RE_GLOBAL(0x007080D4, f32)
@@ -80,14 +82,14 @@ struct TrailGlowTuning {
     f32 shrinkRate;           // +0x1c scale per second toward a smaller target
     f32 maxAccel;             // +0x20 clamp of |dspeed/dt|
 };
-_Static_assert(sizeof(TrailGlowTuning) == 0x24, "TrailGlowTuning size");
+RE_CHECK_LAYOUT(sizeof(TrailGlowTuning) == 0x24, "TrailGlowTuning size");
 #define g_TrailGlowTuning RE_ARRAY(0x005E9FA0, TrailGlowTuning)
 
 void __cdecl Trails_KillAll(u8 player);
 void __cdecl Trails_KillPlayer(u8 player);
 void __cdecl Trails_Reset(u8 player);
 void __cdecl Trails_Clear(CraftVars* cv);
-void __cdecl Trails_Create(CraftVars* cv, u8 player, TrailParams* params);
+void __cdecl Trails_Create(CraftVars* cv, u8 player, const TrailParams* params);
 void __cdecl Trails_SetupGlow(CraftVars* cv);
 void __cdecl Trails_Free(u8 player);
 void __cdecl Craft_SetSFoil(u8 player, u8 state, f32 time);

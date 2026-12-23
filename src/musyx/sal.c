@@ -56,7 +56,7 @@ struct SalVoice {               // 0x70 bytes, g_salVoices @ 007bfa20 (64 voices
     uint32_t envTime;           // ms in 16.16 within the current phase
     uint32_t lastOut[8];        // float path: last sample*gain per bus (f32[4]); MMX: s16 data
 };
-_Static_assert(sizeof(SalVoice) == 0x70, "SalVoice");
+_Static_assert(sizeof(void*) != 4 || sizeof(SalVoice) == 0x70, "SalVoice");
 
 typedef struct HwSampleInfo HwSampleInfo;
 struct HwSampleInfo {           // sndStream / hw sample descriptor (HW_SAMPLEINFO)
@@ -69,12 +69,15 @@ struct HwSampleInfo {           // sndStream / hw sample descriptor (HW_SAMPLEIN
 };
 
 
-#define g_salVoices     RE_ARRAY(0x007BFA20, SalVoice)
+RE_VAR(0x007BFA20, SalVoice[64], g_salVoices);
+RE_VAR_DEF(0x007BFA20, 0x1c00, SalVoice[64], g_salVoices);
 #define g_salNumVoices  RE_GLOBAL(0x007C1620, uint32_t)
-#define g_salBusRight   RE_GLOBAL(0x007C1624, void*)
-#define g_salBusLeft    RE_GLOBAL(0x007C1628, void*)
-#define g_salBusSurround RE_ARRAY(0x007C162C, void*)     // [2], double buffered
-#define g_salBusAux     RE_ARRAY(0x007C1634, void*)      // [64] ring
+RE_VAR(0x007C1624, void *, g_salBusRight);
+RE_VAR(0x007C1628, void *, g_salBusLeft);
+RE_VAR(0x007C162C, void*[2], g_salBusSurround);  // [2], double buffered
+RE_VAR_DEF(0x007C162C, 0x8, void*[2], g_salBusSurround);
+RE_VAR(0x007C1634, void*[64], g_salBusAux);  // [64] ring
+RE_VAR_DEF(0x007C1634, 0x100, void*[64], g_salBusAux);
 #define g_salSurroundToggle RE_GLOBAL(0x007C1738, uint8_t)
 #define g_salAuxRingIdx RE_GLOBAL(0x007C1739, uint8_t)
 #define g_salAuxRingCount RE_GLOBAL(0x007C173A, uint8_t)
@@ -425,7 +428,8 @@ RE_HOOK(0x0059B193, salMix);
 // ---------------------------------------------------------------- init / exit
 
 #define g_hwChunkFramesInit RE_GLOBAL(0x007CCBCC, uint32_t)
-#define g_salBusMem         RE_GLOBAL(0x007C1734, void*)
+RE_VAR(0x007C1734, void *, g_salBusMem);
+RE_VAR_DEF(0x007C1734, 0x4, void *, g_salBusMem);
 #define g_salQualityMap     RE_ARRAY(0x00641974, uint8_t)
 #define g_salInterpTabQ15   RE_ARRAY(0x00641574, int16_t)
 #define g_salInterpTabF     RE_ARRAY(0x007BF220, float)

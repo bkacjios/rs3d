@@ -6,14 +6,16 @@
 #include <stdarg.h>
 #include "Fett/source/fett.h"
 #include "Fett/source/fett_frame.c"
+#define FettDirty_Add FettDirty_Add_objects   // both files declare it
 #include "Fett/source/fett_objects.c"
+#undef FettDirty_Add
 #include "Fett/source/fett_script.c"
 
 // FettObject_Select is defined in fett_link.c (not part of this test): call the original
 void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 invalidate) { ((void(__cdecl *)(FettObject *, FettObject *, s32, s32))0x4EF997)(a, b, force, invalidate); }
 
 // str_SkipTokens (fett_misc.c) is not part of this test: the original
-s32 __cdecl str_SkipTokens(s32 text, s32 n) { return ((s32(__cdecl *)(s32, s32))0x505307)(text, n); }
+char *__cdecl str_SkipTokens(const char *text, s32 n) { return ((char *(__cdecl *)(const char *, s32))0x505307)(text, n); }
 
 static uint64_t acc; static void mix(uint64_t v) { acc = (acc ^ v) * 0x100000001b3ull + 0x9e37; }
 static void mixp(const void *p) { u32 v = (u32)p; mix((v >= 0x400000 && v < 0x7f0000) || (v >= ARENA && v < ARENA + ARENA_SZ) ? v : 1); }
@@ -235,9 +237,9 @@ static uint64_t run_write(u32 seed) {
         o->vtbl = (void *)((u32 *)0x6596F0)[o->classIndex * 3];
         o->rect.x = i; o->rect.y = (s32)(rnd() % 2000) - 500; o->rect.w = rnd() % 640; o->rect.h = rnd() % 480;   // x is the id for the round trip
         for (int k = 0; k < 4; k++) { o->anchors[k][0] = rnd() % 5; o->anchors[k][1] = (s32)(rnd() % 400) - 100; }
-        o->unk_064 = (s32)(rnd() % 100) - 20; o->unk_068 = rnd() % 100; o->unk_06c = rnd(); o->color = rnd() % 3 ? rnd() | 0x80000000u : rnd() % 256; o->unk_074 = rnd();
+        o->borderWidth = (s32)(rnd() % 100) - 20; o->borderGap = rnd() % 100; o->borderColor = rnd(); o->color = rnd() % 3 ? rnd() | 0x80000000u : rnd() % 256; o->backColor = rnd();
         o->animStart = (s32)(rnd() % 2000) - 100; o->animLength = rnd() % 2000; o->animEaseIn = rnd() % 300; o->animEaseOut = rnd() % 300;
-        o->unk_088 = rnd() % 10; o->unk_08c = rnd() % 10; o->unk_090 = rnd() % 10; o->unk_094 = rnd() % 10;
+        o->sound = rnd() % 10; o->mode = rnd() % 10; o->unrolloverSound = rnd() % 10; o->cursor = rnd() % 10;
         o->flags = rnd() % 4 ? flagpool[rnd() % 10] | (rnd() % 3 == 0 ? rnd() & 0x7f00 : 0) : rnd();
         o->code = (void *)(rnd() % 2 ? 0x41000000 + i : 0);
         sprintf((char *)o + 0x1b0, "slave%d", rnd() % 9); sprintf(o->linkView, "view%d", rnd() % 9); sprintf(o->linkTarget, "tgt%d", rnd() % 9);
@@ -254,9 +256,9 @@ static uint64_t run_write(u32 seed) {
         ((FettObject * (__cdecl *)(void *, void *, s32))0x4ED304)((void *)0x31111111, (void *)0x32222222, 0);
         int found = 0;
         for (u32 *n = *(u32 **)0x7085F4; n != (u32 *)0x7085F8; n = (u32 *)n[1]) { FettObject *r = (FettObject *)n; if (r->rect.x < 0 || r->rect.x >= nobj) { rt_bad++; continue; } FettObject *o = objs[r->rect.x]; found++;
-            int ok = r->classIndex == o->classIndex && r->rect.y == o->rect.y && r->rect.w == o->rect.w && r->rect.h == o->rect.h && !memcmp(r->anchors, o->anchors, 32) && r->unk_064 == o->unk_064 && r->unk_068 == o->unk_068 && r->unk_06c == o->unk_06c
-                && r->color == o->color && r->unk_074 == o->unk_074 && r->animStart == o->animStart && r->animLength == o->animLength && r->animEaseIn == o->animEaseIn && r->animEaseOut == o->animEaseOut && r->unk_088 == o->unk_088 && r->unk_08c == o->unk_08c
-                && r->unk_090 == o->unk_090 && r->unk_094 == o->unk_094 && r->flags == o->flags; if (!ok) rt_bad++; rt_checked++; }
+            int ok = r->classIndex == o->classIndex && r->rect.y == o->rect.y && r->rect.w == o->rect.w && r->rect.h == o->rect.h && !memcmp(r->anchors, o->anchors, 32) && r->borderWidth == o->borderWidth && r->borderGap == o->borderGap && r->borderColor == o->borderColor
+                && r->color == o->color && r->backColor == o->backColor && r->animStart == o->animStart && r->animLength == o->animLength && r->animEaseIn == o->animEaseIn && r->animEaseOut == o->animEaseOut && r->sound == o->sound && r->mode == o->mode
+                && r->unrolloverSound == o->unrolloverSound && r->cursor == o->cursor && r->flags == o->flags; if (!ok) rt_bad++; rt_checked++; }
         if (found != nexp[0]) rt_bad++;
     }
     rt_objs += nexp[0];

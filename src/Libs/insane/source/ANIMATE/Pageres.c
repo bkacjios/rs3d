@@ -28,15 +28,21 @@ struct ReadAnimVtbl {
     void (*Read)(void *file, InsaneBitmap *bm, u32 *palette);                       // +0x10
 };
 
-#define g_pageResHost       RE_GLOBAL(0x006B0F70, LecShareHost *)
-#define g_pageResHostParam  RE_GLOBAL(0x006B0F7C, void *)
-#define g_pageResReader     RE_GLOBAL(0x006B0F74, ReadAnimVtbl *)
-#define g_pageResBitmapApi  RE_GLOBAL(0x006B0F6C, BitmapVtbl *)
-#define g_pageResMemory     RE_GLOBAL(0x006B0F60, MemoryVtbl *)
-#define g_pageResDefault    RE_GLOBAL(0x006B0F80, PageRes *)
+RE_VAR(0x006B0F70, LecShareHost *, g_pageResHost);
+RE_VAR_DEF(0x006B0F70, 0x4, LecShareHost *, g_pageResHost);
+RE_VAR(0x006B0F7C, void *, g_pageResHostParam);
+RE_VAR_DEF(0x006B0F7C, 0x4, void *, g_pageResHostParam);
+RE_VAR(0x006B0F74, ReadAnimVtbl *, g_pageResReader);
+RE_VAR_DEF(0x006B0F74, 0x4, ReadAnimVtbl *, g_pageResReader);
+RE_VAR(0x006B0F6C, BitmapVtbl *, g_pageResBitmapApi);
+RE_VAR_DEF(0x006B0F6C, 0x4, BitmapVtbl *, g_pageResBitmapApi);
+RE_VAR(0x006B0F60, MemoryVtbl *, g_pageResMemory);
+RE_VAR_DEF(0x006B0F60, 0x4, MemoryVtbl *, g_pageResMemory);
+RE_VAR(0x006B0F80, PageRes *, g_pageResDefault);
+RE_VAR_DEF(0x006B0F80, 0x4, PageRes *, g_pageResDefault);
 #define g_pageResBuiltin    RE_GLOBAL(0x0062DF68, PageResFile)
-#define g_pageResModule     RE_GLOBAL(0x00632770, LecModule)
-#define g_pageResVtbl       RE_GLOBAL(0x00632780, AnimResVtbl)
+RE_VAR(0x00632770, LecModule, g_pageResModule);
+RE_VAR(0x00632780, AnimResVtbl, g_pageResVtbl);
 #define g_pageScanX         RE_GLOBAL(0x006B0F78, u32)
 #define g_pageScanY         RE_GLOBAL(0x006B0F64, u32)
 #define g_pageBorderColor   RE_GLOBAL(0x006B0F68, u32)
@@ -130,7 +136,7 @@ s32 __cdecl PageRes_Load(PageRes **out, const char *name)
     if (err == 0) {
         g_pageResReader->Read(file, bm, palette);
         s32 cells = CountCells(bm);
-        PageRes *page = (PageRes *)g_pageResMemory->Alloc(cells * 0x10 + 0x818, kSrc, 0x93);
+        PageRes *page = (PageRes *)g_pageResMemory->Alloc(cells * sizeof(PageCell) + sizeof(PageRes), kSrc, 0x93);
         err = (page != 0) - 1;
         if (err == 0) {
             Mem_Copy(page->palette, palette, 0x400);
@@ -177,7 +183,7 @@ s32 __cdecl PageRes_LoadFromMemory(PageRes **out, const PageResFile *file)
         return err;
     Rle_Decode(bm->bits, (const u8 *)(file + 1), dataSize);
     s32 cells = CountCells(bm);
-    PageRes *page = (PageRes *)g_pageResMemory->Alloc(cells * 0x10 + 0x818, kSrc, 0xe0);
+    PageRes *page = (PageRes *)g_pageResMemory->Alloc(cells * sizeof(PageCell) + sizeof(PageRes), kSrc, 0xe0);
     err = (page != 0) - 1;
     if (err == 0) {
         Mem_Copy(page->palette, file->palette, 0x400);
@@ -336,3 +342,15 @@ s32 __cdecl PageRes_FindCell(InsaneBitmap *bm, s32 index, PageCell *out)
     return 0;
 }
 RE_HOOK(0x0050B3F3, PageRes_FindCell);
+
+RE_VAR_DATA(0x00632770, 0x10, LecModule, g_pageResModule,
+{
+    (void*)PageRes_Register, (void*)PageRes_Unregister, (void*)PageRes_Startup, (void*)PageRes_Shutdown,
+});
+
+RE_VAR_DATA(0x00632780, 0x20, AnimResVtbl, g_pageResVtbl,
+{
+    (void*)PageRes_Load, (void*)PageRes_Free, (void*)PageRes_Draw, (void*)PageRes_GetHotspotX,
+    (void*)PageRes_GetHotspotY, (void*)PageRes_GetCellWidth, (void*)PageRes_GetCellHeight,
+    (void*)PageRes_GetCellCount,
+});

@@ -71,7 +71,7 @@
 00406749	AiMove_SetSpeed	void __cdecl AiMove_SetSpeed(void *ai, f32 speed, f32 minSpeed, f32 blendTime, u8 relative)	
 00406830	AiMove_GetSpeed	f32 __cdecl AiMove_GetSpeed(void *ai)	path speed (mode 1), follow speed (mode 4)
 00406874	AiMove_Stop	void __cdecl AiMove_Stop(void *ai)	mode 0
-00406883	AiMove_SetVar40	f32 __cdecl AiMove_SetVar40(void *ai, f32 value)	AiPath.unk_38; returns the old value
+00406883	AiMove_SetVar40	f32 __cdecl AiMove_SetVar40(void *ai, f32 value)	AiPath.groundHeight; returns the old value
 004068b7	AiMove_StartRoam	u8 __cdecl AiMove_StartRoam(void *ai, void *area, f32 speed, f32 turnRate)	mode 2: roam in a sphere
 0040696b	AiMove_SetRoam	u8 __cdecl AiMove_SetRoam(void *ai, f32 period, f32 periodVar, f32 angle, f32 angleVar, f32 turnRate)	wander inside (mode 2)
 004069c9	AiMove_UpdateRoam	void __cdecl AiMove_UpdateRoam(void *ai, f32 dt)	mode 2
@@ -284,7 +284,7 @@
 00420d83	Vwing_Handler	s32 __cdecl Vwing_Handler(GameObj *obj, s16 msg, f32 *data)	
 004212a0	Secondary_Setup	u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)	type, ammo, HUD textures ov/ov_* and sprites; returns type
 004215a3	Secondary_ResetSlot	void __cdecl Secondary_ResetSlot(SecondarySlot *s)	idle state, lock dropped (3, 8); power 0 for the X-wing with closed S-foils
-0042165b	Secondary_SetupFromProfile	u8 __cdecl Secondary_SetupFromProfile(u8 slot)	type/ammo from g_Lives[2..3], upgrades from the cheat/progress bits; returns the weapon type
+0042165b	Secondary_SetupFromProfile	u8 __cdecl Secondary_SetupFromProfile(u8 slot)	type/ammo from g_ProfileSecondary and g_ProfileSecAmmo, upgrades from the cheat/progress bits; returns the weapon type
 0042171b	Secondary_FreeAll	void __cdecl Secondary_FreeAll(void)	
 00421821	Secondary_ResetAll	void __cdecl Secondary_ResetAll(void)	
 00421865	Secondary_RestoreAmmo	void __cdecl Secondary_RestoreAmmo(void)	ammo = initial ammo for both slots (on respawn)
@@ -512,7 +512,7 @@
 0043bde8	GameInfo_Reset	void __cdecl GameInfo_Reset(void)	
 0043be3b	Settings_ResetAll	void __cdecl Settings_ResetAll(void)	
 0043be4f	Settings_ClearSaved	void __cdecl Settings_ClearSaved(void)	clears the 0x414-byte settings block, default high scores
-0043be72	Craft_GetStartingLives	u8 __cdecl Craft_GetStartingLives(u8 craft, s8 level)	per-craft starting lives
+0043be72	Craft_GetSecondaryAmmo	u8 __cdecl Craft_GetSecondaryAmmo(u8 craft, s8 weapon)	ammo of the craft's secondary weapon, 0xff unlimited
 0043bf08	Cheat_SaveSessionFlags	void __cdecl Cheat_SaveSessionFlags(void)	g_SavedCheatFlags = cheatFlags & 0xfffc00
 0043bf1c	Cheat_RestoreSessionFlags	void __cdecl Cheat_RestoreSessionFlags(void)	
 0043bf5a	Cheat_NoteUnlock	void __cdecl Cheat_NoteUnlock(s8 craft)	craft 4 -> flag 0x2000, craft 9 -> 0x800
@@ -526,8 +526,8 @@
 0043cec8	Level_GetCraftMask	u32 __cdecl Level_GetCraftMask(u32 level)	bit mask of craft selectable for a level (cheats add more)
 0043d04a	Level_GetCraftMaskBasic	u32 __cdecl Level_GetCraftMaskBasic(s32 level)	
 0043d15c	Frontend_LevelToChapter	u32 __cdecl Frontend_LevelToChapter(u8 level)	0->0, 5->1, 10->2, 15->3
-0043d1bd	Frontend_NextState	u32 __cdecl Frontend_NextState(s8 result, s8 lastState, u32 idx)	maps a mission result to the next frontend state
-0043d2e0	Frontend_GetDifficulty	u32 __cdecl Frontend_GetDifficulty(u8 level)	4 for levels < 5, else 5
+0043d1bd	Craft_GetSecondaryWeapon	u32 __cdecl Craft_GetSecondaryWeapon(s8 level, s8 craft, u32 player)	type of the craft's secondary weapon, 0xff none; cheatFlags 0x1000, 0x4000, 0x8000 give the seeker version
+0043d2e0	Frontend_GetLastBiography	u32 __cdecl Frontend_GetLastBiography(u8 level)	index of the last pilot biography: 4 for levels < 5, else 5
 0043d2f8	Medals_UpdateCheatUnlocks	void __cdecl Medals_UpdateCheatUnlocks(u8 *medals19)	sets cheatFlags 0x200000/0x400000/0x800000 (all of missions 1-16 at >=bronze/silver/gold) and 0x40000..0x100000 for 17-19
 0043d4f4	Frontend_ReturnZero	u32 __cdecl Frontend_ReturnZero(void)	
 0043d4fb	Frontend_GetFrameDelta	f32 __cdecl Frontend_GetFrameDelta(void)	frame time with flip-time quantisation, clamped 1/60..1/6; increments g_RenderFrameCount
@@ -589,9 +589,9 @@
 00446f7d	Hangar_HandleInput	void __cdecl Hangar_HandleInput(void)	re-arms/starts the craft briefing speech queue
 004470b1	Hangar_SetCamera	void __cdecl Hangar_SetCamera(u32 *a, u32 *b)	
 00447102	Hangar_UpdateCamera	u8 __cdecl Hangar_UpdateCamera(f32 *posOut, f32 *targetOut, f32 dt)	advances both camera blends; 1 when both done
-0044720a	Hangar_CreateLabel	void __cdecl Hangar_CreateLabel(u8 a, u8 b)	
-00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 level, s8 variant, f32 dt)	
-004472c4	Bridge_FormatLevelName	char *__cdecl Bridge_FormatLevelName(u8 level, u8 variant)	"%s%s%s" mission name + subtitle
+0044720a	Hangar_CreateLabel	void __cdecl Hangar_CreateLabel(u8 level, u8 craft)	
+00447268	Hangar_SetLabel	void __cdecl Hangar_SetLabel(u8 level, s8 craft, f32 dt)	
+004472c4	Hangar_FormatSecondaryWeapon	char *__cdecl Hangar_FormatSecondaryWeapon(u8 level, u8 craft)	"%s%s%s" "SECONDARY WEAPON: ", "ADVANCED ", weapon name
 00447483	Bridge_ApplyTransform	void __cdecl Bridge_ApplyTransform(u8 *a, u8 *b, u8 *ta, u8 *tb, f32 roll)	matrices of two bridge models from their transform records
 00447680	Bridge_Init	void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)	loads "frontend/bridge", +bridge/-console/-steps models; asserts curr_level != 0xff
 00447f9f	Bridge_Run	s32 __cdecl Bridge_Run(void)	one frame; returns 0xffffff while running, 0xfffffe on back, else level
@@ -758,7 +758,7 @@
 00465feb	Object_RaySphereHit	f32 __cdecl Object_RaySphereHit(s32 *obj, f32 *origin, f32 *dir)	Ray against the object's bounding sphere; returns the hit parameter in units of |dir|, or the constant at 0x5c02f0 on a miss
 00466142	Object_GetCenter	void __cdecl Object_GetCenter(void *obj, f32 *out)	Thin wrapper of 00568950(out)
 00466160	ObjLists_Create	void __cdecl ObjLists_Create(void)	Creates the 32 object lists (g_ObjLists 7071a0) with 0046d35c(0)
-004661a0	Demo_RequestStop	void __cdecl Demo_RequestStop(void)	When a demo or attract run is active (GameInfo.flags & 0x60): saves flags to 0x64aec8, sets flags|1 and 0x704fe0 = 0x704ff4 = 1
+004661a0	Demo_UseHighRes	void __cdecl Demo_UseHighRes(void)	When a demo or attract run is active (GameInfo.flags & 0x60): saves flags to 0x64aec8, sets flags|1 and 0x704fe0 = 0x704ff4 = 1
 0046620c	Demo_RestoreSettings	void __cdecl Demo_RestoreSettings(void)	Undoes Demo_SaveSettings: restores cheatFlags, flags, GameInfo+5 and the three volumes, then 0043bd11
 0046625a	Demo_Start	void __cdecl Demo_Start(s32 index)	Loads "demo\%s.DEM" (level name table 0x5f8048) into 0x64aecc with Data_Load, saves settings, sets GameInfo.flags |= 0x20 (demo playback)
 004662c5	Demo_SaveSettings	void __cdecl Demo_SaveSettings(void)	Saves cheatFlags/volumes to 0x64aec0.., forces cheatFlags = 0x237 (keeps 0x2000000), flags = 0x11, volumes 0x7f, srand-like 0059dca0(1), rewinds the demo (frame 0, first frame time 1/30 s)
@@ -819,15 +819,15 @@
 0046c416	Texture_LoadSet	u16 * __cdecl Texture_LoadSet(char *resName, char *nameFmt, u16 *ids, u16 flags, s32 shareEvery)	Loads every bitmap of a packed set (records rounded to 4 bytes); names "%s%d" when nameFmt given; with shareEvery > 0 only every n-th is created and the others reuse it. Allocates ids (0xffff terminated) when ids is NULL
 0046c68d	Texture_LoadStrip	void __cdecl Texture_LoadStrip(char *resName, char *baseName, u16 frameHeight, u16 *ids, s32 maxFrames, u16 flags)	Cuts a tall bitmap into frames of frameHeight rows ("%s_%d"), creating one texture per frame
 0046c920	Main_Nop	void __cdecl Main_Nop(void)	empty
-0046c925	Level_GetParam04	u32 __cdecl Level_GetParam04(void)	g_LevelParams[level].unk_04, 0 for levels 6, 7, 13 when GameInfo.flags & 1
-0046c971	Level_GetParam04b	u32 __cdecl Level_GetParam04b(void)	same as Level_GetParam04 but only levels 6 and 13 are zeroed
-0046c9b0	Level_GetParam0C	u32 __cdecl Level_GetParam0C(void)	g_LevelParams[level].unk_0c
-0046c9c5	Level_GetParam10	u32 __cdecl Level_GetParam10(void)	g_LevelParams[level].unk_10
-0046c9da	Level_GetParam14	f32 __cdecl Level_GetParam14(void)	g_LevelParams[level].unk_14
-0046c9ef	Level_GetParam18	f32 __cdecl Level_GetParam18(void)	g_LevelParams[level].unk_18
-0046ca04	Level_GetRGB20	void __cdecl Level_GetRGB20(u8 *rgb)	copies g_LevelParams[level].rgb20
-0046ca4a	Level_GetColor1C	void __cdecl Level_GetColor1C(u32 *color)	g_LevelParams[level].color1C
-0046ca64	Level_GetParam24	s32 __cdecl Level_GetParam24(void)	g_LevelParams[level].unk_24 sign-extended
+0046c925	Level_GetFarTerrainFlags	u32 __cdecl Level_GetFarTerrainFlags(void)	g_LevelParams[level].terrainFlags, 0 for levels 6, 7, 13 when GameInfo.flags & 1
+0046c971	Level_GetNearTerrainFlags	u32 __cdecl Level_GetNearTerrainFlags(void)	same as Level_GetFarTerrainFlags but only levels 6 and 13 are zeroed
+0046c9b0	Level_GetSkyDomeFlags	u32 __cdecl Level_GetSkyDomeFlags(void)	g_LevelParams[level].skyDomeFlags
+0046c9c5	Level_GetSkyStripFlags	u32 __cdecl Level_GetSkyStripFlags(void)	g_LevelParams[level].skyStripFlags
+0046c9da	Level_GetSkyHeightOfs	f32 __cdecl Level_GetSkyHeightOfs(void)	g_LevelParams[level].skyHeightOfs
+0046c9ef	Level_GetSkyHeightDiv	f32 __cdecl Level_GetSkyHeightDiv(void)	g_LevelParams[level].skyHeightDiv
+0046ca04	Level_GetFogColor	void __cdecl Level_GetFogColor(u8 *rgb)	copies g_LevelParams[level].fogColor
+0046ca4a	Level_GetHorizonColor	void __cdecl Level_GetHorizonColor(u32 *color)	g_LevelParams[level].horizonColor
+0046ca64	Level_GetSkyStripDepth	s32 __cdecl Level_GetSkyStripDepth(void)	g_LevelParams[level].skyStripDepth sign-extended
 0046ca7a	App_GetScreenWidth	s16 __cdecl App_GetScreenWidth(void)	g_AppDescriptor.video.width (0x5f88aa)
 0046ca85	App_GetScreenHeight	s16 __cdecl App_GetScreenHeight(void)	g_AppDescriptor.video.height (0x5f88ac)
 0046ca90	Craft_IsFlag	s32 __cdecl Craft_IsFlag(s32 craft)	1 for crafts 1, 2, 5, else 0 [I]
@@ -1060,7 +1060,7 @@
 0048978b	SongMgr_EvictOldest	void __cdecl SongMgr_EvictOldest(void)	When all 8 cache entries are used, stops (sndSeqStop) the oldest and frees its entry.
 00489810	SongMgr_CacheCurrent	void __cdecl SongMgr_CacheCurrent(u8 muted)	Stores the current seq id in the cache (refreshes a matching entry, else takes a free one).
 00489933	SongMgr_ClearCacheEntry	void __cdecl SongMgr_ClearCacheEntry(SONGMGR_CACHE_ENTRY *e)	Frees a cache entry and decrements the used count.
-00489961	SongMgr_FadeOutAll	void __cdecl SongMgr_FadeOutAll(f32 timeMs)	Stops all cached seqs, fades the current (or crossfade target) to 0 with stop mode via sndSeqVolume, full reset.
+00489961	SongMgr_FadeOutAll	void __cdecl SongMgr_FadeOutAll(f32 seconds)	Stops all cached seqs, fades the current (or crossfade target) to 0 with stop mode via sndSeqVolume, full reset.
 00489a15	SongMgr_Update	void __cdecl SongMgr_Update(f32 dt)	Per frame: starts the level default song on the first call, polls crossfade completion (sndSeqCrossFadeDone) or plain-start validity, else runs SongMgr_UpdateLogic.
 00489b9f	SongMgr_UpdateLogic	void __cdecl SongMgr_UpdateLogic(f32 dt)	Delay timers, loop counting (sndSeqGetLoopCount [?]), end-of-song detection, choice conditions; triggers SongMgr_SelectNext and SongMgr_StartNext.
 00489da2	SongMgr_CheckChoice	u8 __cdecl SongMgr_CheckChoice(void)	Box choice condition: game flag byte 0070547f[n] == value and/or counter 0070525c[n] vs threshold (sign selects <=/>).
@@ -1463,7 +1463,7 @@
 004c359b	Flash_Spawn	void __cdecl Flash_Spawn(HalVec3 *pos, f32 size, u8 *rgba)	smoke-explosion sprite: grows 10 %/frame, rises, fades 512/s
 004c35f8	Flash_Handler	s32 __cdecl Flash_Handler(GameObj *obj, s16 msg, void *data)	
 004c38ca	Explosion_LoadTextures	void __cdecl Explosion_LoadTextures(void)	explo_tex, explh_tex, iexplo_tx, sexplo_tx, smkexp ... per level type
-004c3a70	Weapon_FindTargetAhead	u16 __cdecl Weapon_FindTargetAhead(ObjBody *src, f32 lead, u16 ignoreId, u16 list, WorldHit *out)	nearest object of list hit by the sweep pos..pos+vel*lead (unk_18 < 2); out = last hit tested
+004c3a70	Weapon_FindTargetAhead	u16 __cdecl Weapon_FindTargetAhead(ObjBody *src, f32 lead, u16 ignoreId, u16 list, WorldHit *out)	nearest object of list hit by the sweep pos..pos+vel*lead (frac < 2); out = last hit tested
 004c3b73	Weapon_FindTargetNear	u16 __cdecl Weapon_FindTargetNear(ObjBody *src, u16 selfId, f32 dt, u16 ignoreId, u16 list, WorldHit *out)	first object of list whose model the sweep pos..pos+vel*dt hits
 004c3c64	Shockwave_Spawn	void __cdecl Shockwave_Spawn(HalVec3 *pos)	dynamic light flash (DLight_Handler = DLIGHT): radius 6, palette 0..0xf at 20 entries per second
 004c3cc8	Shockwave_SpawnType	void __cdecl Shockwave_SpawnType(HalVec3 *pos, s8 type)	as Shockwave_Spawn with palette entries type, type+0x10
@@ -3916,7 +3916,7 @@
 0058df10	voiceBlock	s32 __fastcall voiceBlock(u8 prio)	reserves a voice (prio 0xff) for external use (stream 0059a014), kills its macro
 0058dfae	voiceUnblock	void __fastcall voiceUnblock(s32 voice)	releases reserved voice
 0058dfe8	synthGetPortamentoPitch	u32 __fastcall synthGetPortamentoPitch(SYNTH_VOICE* sv)	interpolates portStartPitch->curPitch while flag 0x800, advances portTime by dt
-0058e098	synthGetVoiceUnkBE	u16 __fastcall synthGetVoiceUnkBE(u32 vid)	[?] returns sv->unk_be of root voice (0 if not started); no static callers
+0058e098	synthGetVoiceVolume	u16 __fastcall synthGetVoiceVolume(u32 vid)	returns sv->outVolume of root voice (0 if not started); no static callers
 0058e100	synthTryLegato	s32 __fastcall synthTryLegato(u8 key, u8 midi, u8 midiSet)	if channel porta flag set, retunes existing voices instead of starting new; -1 otherwise
 0058e15e	synthLegatoRetune	s32 __fastcall synthLegatoRetune(u8 key, u8 midi, u8 midiSet)	[?] retunes legato-capable voices on channel to new key, starts portamento, relinks vids; returns new vid
 0058e3c4	macStart	u32 __fastcall macStart(u32 macroIdPrioMax, u16 allocId, u8 key, u8 vol, u8 pan, u8 midi, u8 midiSet, u16 step, u8 trackId, u8 newVid, u8 vGroup)	allocates voice, sets up SYNTH_VOICE for macro (key bit7 = FX), returns internal vid (or public vid if newVid)

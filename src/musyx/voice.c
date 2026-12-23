@@ -6,8 +6,11 @@
 #include <math.h>
 #include "musyx/lib.h"
 
-#define g_vidRoot          RE_GLOBAL(0x006E1480, VID_LIST*)
-#define g_vidFreeList      RE_GLOBAL(0x006E14A4, VID_LIST*)
+#define g_synthVolGroups     ((SYNTH_VOLGROUP*)RE_ADDR(0x007D7E80))
+RE_VAR(0x006E1480, VID_LIST *, g_vidRoot);
+RE_VAR_DEF(0x006E1480, 0x4, VID_LIST *, g_vidRoot);
+RE_VAR(0x006E14A4, VID_LIST *, g_vidFreeList);
+RE_VAR_DEF(0x006E14A4, 0x4, VID_LIST *, g_vidFreeList);
 #define g_vidCurrentId     RE_GLOBAL(0x006E14AC, u32)
 #define g_voiceAllocDisabled RE_GLOBAL(0x006E1924, u8)
 #define g_synthMaxSFXVoices  RE_GLOBAL(0x007CCBC8, u8)
@@ -187,14 +190,14 @@ u32 __fastcall synthGetPortamentoPitch(SYNTH_VOICE* sv)
 }
 RE_HOOK(0x0058DFE8, synthGetPortamentoPitch);
 
-// 0058e098: unk_be of the root voice of a public vid, 0 if the voice is gone or not yet started
-u16 __fastcall synthGetVoiceUnkBE(u32 vid)
+// 0058e098: outVolume of the root voice of a public vid, 0 if the voice is gone or not yet started
+u16 __fastcall synthGetVoiceVolume(u32 vid)
 {
     u32 id = vidGetInternalId(vid);
     if (id == 0xffffffff || g_synthVoice[id & 0xff].vid != id || (g_synthVoice[id & 0xff].flags & 2)) return 0;
-    return g_synthVoice[id & 0xff].unk_be;
+    return g_synthVoice[id & 0xff].outVolume;
 }
-RE_HOOK(0x0058E098, synthGetVoiceUnkBE);
+RE_HOOK(0x0058E098, synthGetVoiceVolume);
 
 // 0058e15e: retune every legato-capable voice of the channel to `key`, restart the portamento
 // slide and relink them into one new vid chain. Returns the new public vid or -1.
@@ -228,7 +231,13 @@ s32 __fastcall synthLegatoRetune(u8 key, u8 midi, u8 midiSet)
             }
         }
     }
+#ifdef RE_STANDALONE
+    // past the last of the 64 voices the original finds the volume groups there: the top byte of the second one's time2
+    if (newVid != 0xffffffff)
+        inpSetMidiLastNote(midi, i < 64 ? g_synthVoice[i].midiSet : (u8)((u32)g_synthVolGroups[1].time2 >> 24), key);
+#else
     if (newVid != 0xffffffff) inpSetMidiLastNote(midi, g_synthVoice[i].midiSet, key);
+#endif
     return (s32)newVid;
 }
 RE_HOOK(0x0058E15E, synthLegatoRetune);

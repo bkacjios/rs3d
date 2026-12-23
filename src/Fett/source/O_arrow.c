@@ -1,23 +1,24 @@
 // Fett/source/O_arrow.c (assert path): the ARROW class (0x1fc byte objects): Create, Destroy and the
-// script text reader/writer. Class data: +0x1e0 flag (1), +0x1e4 a, +0x1e8 b (255), +0x1ec c (255),
-// +0x1f0 d; the script line is "AROW" then "%ld %d %d" (d, flag, a) and "%d %d" (b, c).
+// script text reader/writer. Class data: FettArrow
+// (O_arrow.h); the script line is "AROW" then "%ld %d %d" (options, hasHead, shape) and "%d %d" (startOpacity, finalOpacity).
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include "fett_classio.h"
+#include "O_arrow.h"
 
 #define g_scriptLine RE_ARRAY(0x0066EDF8, char)
 
 // 004faf18
 s32 __cdecl FettArrow_Create(FettObject **out)
 {
-    s32 r = FettClassAlloc(out, 0x1fc, RE_ADDR(0x0061506C), 0xaf);
+    s32 r = FettClassAlloc(out, sizeof(FettArrow), RE_ADDR(0x0061506C), 0xaf);
     if (r != 0)
         return r;
-    FettObject *o = *out;
-    o->color = 0xffffffff;
-    o->flags |= 1;
-    FIELD(o, 0x1ec) = 0xff;
-    FIELD(o, 0x1e8) = 0xff;
-    FIELD(o, 0x1e0) = 1;
+    FettArrow *self = (FettArrow *)*out;
+    self->base.color = 0xffffffff;
+    self->base.flags |= 1;
+    self->finalOpacity = 0xff;
+    self->startOpacity = 0xff;
+    self->hasHead = 1;
     return 0;
 }
 RE_HOOK(0x004FAF18, FettArrow_Create);
@@ -40,12 +41,13 @@ RE_HOOK(0x004FAFBF, FettArrow_Destroy);
 // 004fb03a: two skipped lines, then "%ld %d %d" and "%d %d" lines.
 s32 __cdecl FettArrow_ReadScript(void *file, FettObject *obj)
 {
+    FettArrow *self = (FettArrow *)obj;
     g_fettFile->Gets(file, g_scriptLine, 0x4f);
     g_fettFile->Gets(file, g_scriptLine, 0xc7);
-    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x0061514C)), (s32 *)((u8 *)obj + 0x1f0), (s32 *)((u8 *)obj + 0x1e0),
-               (s32 *)((u8 *)obj + 0x1e4));
+    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x0061514C)), &self->options, &self->hasHead,
+               &self->shape);
     g_fettFile->Gets(file, g_scriptLine, 0x4f);
-    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x00615158)), (s32 *)((u8 *)obj + 0x1e8), (s32 *)((u8 *)obj + 0x1ec));
+    Crt_Sscanf(g_scriptLine, STR(RE_ADDR(0x00615158)), &self->startOpacity, &self->finalOpacity);
     g_fettFile->Gets(file, g_scriptLine, 0x4f);
     return 0;
 }
@@ -54,11 +56,12 @@ RE_HOOK(0x004FB03A, FettArrow_ReadScript);
 // 004fb0fd
 s32 __cdecl FettArrow_WriteScript(void *file, FettObject *obj, s32 indent)
 {
+    FettArrow *self = (FettArrow *)obj;
     char pad[80];
     FettClassIndent(pad, indent, STR(RE_ADDR(0x00615160)));
     g_fettFile->Printf(file, STR(RE_ADDR(0x00615164)), pad);
-    g_fettFile->Printf(file, STR(RE_ADDR(0x0061516C)), pad, FIELD(obj, 0x1f0), FIELD(obj, 0x1e0), FIELD(obj, 0x1e4));
-    g_fettFile->Printf(file, STR(RE_ADDR(0x0061517C)), pad, FIELD(obj, 0x1e8), FIELD(obj, 0x1ec));
+    g_fettFile->Printf(file, STR(RE_ADDR(0x0061516C)), pad, self->options, self->hasHead, self->shape);
+    g_fettFile->Printf(file, STR(RE_ADDR(0x0061517C)), pad, self->startOpacity, self->finalOpacity);
     g_fettFile->Printf(file, STR(RE_ADDR(0x00615188)), pad);
     return 0;
 }
@@ -73,16 +76,17 @@ static s32 ArrowClamp(s32 v, s32 hi)
 }
 
 // 004fb2b4: draws the corner arrows (editor frame decoration). The table at 0x614d60 gives one u16 mask per
-// style (+0x1e4): bits 1/2/4/8 select the horizontal strokes (bottom-left, top-left, bottom-right, top-right),
-// 0x10/0x20/0x40/0x80 the vertical ones, 0x100/0x400 and 0x200/0x800 the lengths taken from +0x1f8 (from the
-// near or the far side). Style 2 in +0x1f0 & 3 mirrors the mask. Strokes of the head are 5 and 3 long, the
-// shaft is `v` long, all in the colour at +0x70.
+// shape: bits 1/2/4/8 select the horizontal strokes (bottom-left, top-left, bottom-right, top-right),
+// 0x10/0x20/0x40/0x80 the vertical ones, 0x100/0x400 and 0x200/0x800 the lengths taken from `extent` (from the
+// near or the far side). Options & 3 == 2 mirrors the mask. Strokes of the head are 5 and 3 long, the
+// shaft is `v` long, all in the object's colour.
 s32 __cdecl FettArrow_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 a, s32 b)
 {
-    s32 mask = (s16)RE_ARRAY(0x00614D60, u16)[FIELD(obj, 0x1e4)];
-    s32 X = FIELD(obj, 0x34), Y = FIELD(obj, 0x38), W = FIELD(obj, 0x3c), H = FIELD(obj, 0x40);
-    u32 col = FIELD(obj, 0x70);
-    s32 len = FIELD(obj, 0x1f8);
+    FettArrow *self = (FettArrow *)obj;
+    s32 mask = (s16)RE_ARRAY(0x00614D60, u16)[self->shape];
+    s32 X = obj->rect.x, Y = obj->rect.y, W = obj->rect.w, H = obj->rect.h;
+    u32 col = obj->color;
+    s32 len = self->extent;
 #define HL(x, y, n) Bitmap_HLine_a(dst, 0, (x), (y), (n), col)
 #define VL(x, y, n) Bitmap_VLine_a(dst, 0, (x), (y), (n), col)
     // v4: vertical length (clamped to the height), v0c: horizontal length (clamped to the width)
@@ -91,8 +95,8 @@ s32 __cdecl FettArrow_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip,
     s32 v0c = (mask & 0x200) ? len : ((mask & 0x800) ? len - (H - 4) : 0);
     v0c = ArrowClamp(v0c, W - 4);
 
-    if (FIELD(obj, 0x1e0) != 0) {
-        if ((FIELD(obj, 0x1f0) & 3) == 2) {
+    if (self->hasHead != 0) {
+        if ((self->options & 3) == 2) {
             v4 = ((mask & 0x500) != 0 && len != 0) ? H - 4 : 0;
             v0c = ((mask & 0xa00) != 0 && len != 0) ? W - 4 : 0;
         }
@@ -134,7 +138,7 @@ s32 __cdecl FettArrow_Draw(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip,
         }
     }
 
-    if ((FIELD(obj, 0x1f0) & 3) == 2) {
+    if ((self->options & 3) == 2) {
         if (mask & 3)
             mask ^= 3;
         if (mask & 0xc)

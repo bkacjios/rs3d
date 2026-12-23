@@ -10,4 +10,4 @@ struct TextResHeader {          // *_TXT file header, little-endian, 0x1c bytes
     uint32_t langOffset[6];     // section start per language; section l ends at langOffset[l+1]
 };
 #pragma pack(pop)
-_Static_assert(sizeof(TextResHeader) == 0x1c, "TextResHeader");
+RE_CHECK_LAYOUT(sizeof(TextResHeader) == 0x1c, "TextResHeader");

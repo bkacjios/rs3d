@@ -11,51 +11,8 @@
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\SoundBoxes.c";
 
-// Level actor record of type 0x10 (names from the asserts: position / scaling are the box origin and extent).
-typedef struct SoundBoxActor SoundBoxActor;
-struct SoundBoxActor {
-    u16 type;            // +0x00 = 0x10
-    u16 field_02;
-    u16 boxId;           // +0x04 copied into the song parameters (+0x2c)
-    u16 objId;           // +0x06 written by Actor_Spawn
-    u8  pad_08[8];
-    f32 pos[3];          // +0x10 x, y, z of the lower corner
-    u8  pad_1c[0xc];
-    f32 scale[3];        // +0x28 extent along x, y, z
-    u8  pad_34[8];
-    s32 enterSong;       // +0x3c song table index + 2 (0 stop, 1 keep) played on entering
-    s32 choiceSong;      // +0x40
-    s32 fallbackSong;    // +0x44
-    s32 leaveSong;       // +0x48 played on leaving
-    f32 innerScale;      // +0x4c fraction of the box that forms the inner rectangle (when no inner link)
-    f32 enterFadeIn;     // +0x50 seconds
-    f32 enterFadeOut;    // +0x54
-    f32 leaveFadeIn;     // +0x58
-    f32 leaveFadeOut;    // +0x5c
-    f32 enterDelay;      // +0x60
-    s32 loops;           // +0x64
-    s32 maxLoops;        // +0x68
-    s32 leaveCountdown;  // +0x6c leaves left before the box is deleted (0 = unlimited)
-    f32 cooldown;        // +0x70 seconds before the box can trigger again (0 = none)
-    u8  interruptLoops;  // +0x74
-    u8  pad_75[3];
-    f32 choiceDelay;     // +0x78
-    u8  pad_7c[8];
-    s32 flag;            // +0x84 spawn/trigger gate: game flag index (0 = none)
-    s32 flagState;       // +0x88
-    s32 counter;         // +0x8c gate counter index (0 = none)
-    s32 counterMin;      // +0x90
-    s32 condFlag;        // +0x94 song condition passed on to the song manager
-    s32 condFlagValue;   // +0x98
-    s32 condCounter;     // +0x9c
-    s32 condCounterValue;// +0xa0
-    s32 numLinks;        // +0xa4 number of inner box links (0 or 1)
-    s32 linkOffset;      // +0xa8 offset of the link record from +0xa4
-};
-_Static_assert(__builtin_offsetof(SoundBoxActor, scale) == 0x28, "SoundBoxActor");
-_Static_assert(__builtin_offsetof(SoundBoxActor, leaveSong) == 0x48, "SoundBoxActor");
 _Static_assert(__builtin_offsetof(SoundBoxActor, flag) == 0x84, "SoundBoxActor");
-_Static_assert(__builtin_offsetof(SoundBoxActor, numLinks) == 0xa4, "SoundBoxActor");
+_Static_assert(__builtin_offsetof(SoundBoxActor, links) == 0xa4, "SoundBoxActor");
 
 // Object variables (GameObj.mem, 0x80 block).
 typedef struct SoundBoxVars SoundBoxVars;
@@ -73,8 +30,8 @@ struct SoundBoxVars {
     u8  inside;          // +0x4d the player is inside the box
     u8  hasInner;        // +0x4e inner rectangle comes from a linked box
 };
-_Static_assert(__builtin_offsetof(SoundBoxVars, innerMinX) == 0x38, "SoundBoxVars");
-_Static_assert(__builtin_offsetof(SoundBoxVars, timer) == 0x48, "SoundBoxVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SoundBoxVars, innerMinX) == 0x38), "SoundBoxVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SoundBoxVars, timer) == 0x48), "SoundBoxVars");
 
 // Parameter block of SongMgr_EnterBox (0x3c bytes, same layout as MusicBoxParams).
 typedef struct SoundBoxSongParams SoundBoxSongParams;
@@ -87,13 +44,13 @@ struct SoundBoxSongParams {
     u16 enterSong;       // +0x20
     u16 fallbackSong;    // +0x22
     u16 choiceSong;      // +0x24
-    u16 unk26;           // +0x26
+    u16 unk26;           // +0x26 always 1; not read
     u16 fadeIn;          // +0x28 ms
     u16 fadeOut;         // +0x2a ms
     u16 boxId;           // +0x2c
     u8  pushCurrent;     // +0x2e 1 = entering, 0 = leaving
     u8  stopOld;         // +0x2f
-    u8  unk30;           // +0x30
+    u8  unk30;           // +0x30 1 for entering, 0 for leaving; not read
     u8  interruptLoops;  // +0x31
     u8  startMuted;      // +0x32
     u8  condFlag;        // +0x33
@@ -109,29 +66,28 @@ RE_FUNC(0x0048A790, u32, __cdecl, SongMgr_EnterBox, (SoundBoxSongParams* box));
 void __cdecl SoundBox_InitLinks(SoundBoxVars* v)
 {
     SoundBoxActor* param = v->actor;
-    if (param->numLinks == 0) {
+    if (param->links.count == 0) {
         v->hasInner = 0;
         return;
     }
-    if (param->numLinks != 1)
+    if (param->links.count != 1)
         Assert_Fail("param->num_lnk_InnerBoxLinks == 1", kFile, 0x110);
-    // The link record is {u16 category, u16 actor index} at actor + 0xa4 + linkOffset.
-    const u16* lnk = ((const u16*)(((const u8*)(v->actor)) + v->actor->linkOffset + 0xa4));
-    if (lnk[0] != 6)   // L3D_CAT_TYPE_BOX
+    const ActorLink* lnk = ActorLinks_First(&v->actor->links);
+    if (lnk->category != ACTORCAT_AREA)
         Assert_Fail("lnk->Cat == L3D_CAT_TYPE_BOX", kFile, 0x112);
-    const SoundBoxActor* inner = ((const SoundBoxActor*)(g_LevelActors->actors[lnk[1]]));
+    const SoundBoxActor* inner = ((const SoundBoxActor*)(g_LevelActors->areas[lnk->actor]));
 
-    v->innerMinX = inner->pos[0];
-    if (v->innerMinX < param->pos[0])
+    v->innerMinX = inner->head.pos.x;
+    if (v->innerMinX < param->head.pos.x)
         Assert_Fail("soundbox->InnerLeft >= param->position.x", kFile, 0x115);
-    v->innerMinZ = inner->pos[2];
-    if (v->innerMinZ < param->pos[2])
+    v->innerMinZ = inner->head.pos.z;
+    if (v->innerMinZ < param->head.pos.z)
         Assert_Fail("soundbox->InnerBottom >= param->position.z", kFile, 0x117);
     v->innerMaxX = v->innerMinX + inner->scale[0];
-    if (param->pos[0] + param->scale[0] < v->innerMaxX)
+    if (param->head.pos.x + param->scale[0] < v->innerMaxX)
         Assert_Fail("soundbox->InnerRight <= param->position.x + param->scaling.x", kFile, 0x119);
     v->innerMaxZ = v->innerMinZ + inner->scale[2];
-    if (param->pos[2] + param->scale[2] < v->innerMaxZ)
+    if (param->head.pos.z + param->scale[2] < v->innerMaxZ)
         Assert_Fail("soundbox->InnerTop <= param->position.z + param->scaling.z", kFile, 0x11b);
     v->hasInner = 1;
 }
@@ -196,7 +152,7 @@ u8 __cdecl SoundBox_UpdateTrigger(SoundBoxVars* v, f32 dt)
             p.startMuted = 0;
             p.stopOld = 0;
             p.pushCurrent = 0;
-            p.boxId = a->boxId;
+            p.boxId = a->head.index;
             p.unused10[0] = p.unused10[1] = p.unused10[2] = p.unused10[3] = 0x7fffffff;
             FillCondition(&p, a);
             p.unk30 = 0;
@@ -243,7 +199,7 @@ u8 __cdecl SoundBox_UpdateTrigger(SoundBoxVars* v, f32 dt)
         p.startMuted = 0;
         p.stopOld = 0;
         p.pushCurrent = 1;
-        p.boxId = a->boxId;
+        p.boxId = a->head.index;
         FillCondition(&p, a);
         p.unk30 = 1;
         if ((SongMgr_EnterBox(&p) & 0xff) == 1)
@@ -262,9 +218,9 @@ s32 __cdecl SoundBox_Handler(GameObj* obj, s16 msg, void* data)
         SoundBoxActor* a = ((SoundBoxActor*)(data));
         obj->frame = v->pos;
         v->actor = a;
-        v->pos[0] = a->pos[0];
-        v->pos[1] = a->pos[1];
-        v->pos[2] = a->pos[2];
+        v->pos[0] = a->head.pos.x;
+        v->pos[1] = a->head.pos.y;
+        v->pos[2] = a->head.pos.z;
         v->inside = 0;
         v->timer = 0.0f;
         v->timerActive = 0;

@@ -8,6 +8,10 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "O_map.h"
+typedef struct FettObject FettObject;
+RE_VAR(0x0066C540, FettObject *, g_navmapObj);
+RE_VAR_DEF(0x0066C540, 0x4, FettObject *, g_navmapObj);
 
 // ---- originals still called by address ---------------------------------------------------------
 RE_FUNC(0x004E8D94, u8, __cdecl, KbdMod_GetKeyState, (s32 scan));
@@ -137,20 +141,25 @@ s32 __cdecl FettMapNode_ResizeQuery(FettObject *obj, s32 handle)
 }
 RE_HOOK(0x004F7642, FettMapNode_ResizeQuery);
 
-// 004f7620: i-th 0x32 byte entry of the map node table at (0x66c540) + 0x27c.
+// 004f7620: name of the i-th link of the map node of the chooser (0x66c540).
 void *__cdecl FettMapNode_Fn4f7620(s32 i)
 {
-    return (u8 *)RE_GLOBAL(0x0066C540, u8 *) + i * 0x32 + 0x27c;
+    return ((FettMapNode *)g_navmapObj)->linkNames[i];
 }
 RE_HOOK(0x004F7620, FettMapNode_Fn4f7620);
 
 // ---- module level helpers ----------------------------------------------------------------------
-#define g_objectHost RE_GLOBAL(0x006596E4, LecShareHost *)
-#define g_debugHost  RE_GLOBAL(0x00669A34, LecShareHost *)
+RE_VAR(0x006596E4, LecShareHost *, g_objectHost);
+RE_VAR(0x00669A34, LecShareHost *, g_dbgHost);
+typedef struct FettObject FettObject;
+RE_VAR(0x0065998C, FettObject *, g_lastCodeObject);
+RE_VAR(0x00659990, FettObject *, g_hilite);
+typedef struct GuiWindow GuiWindow;
+RE_VAR(0x0072B530, GuiWindow *, g_guiFocus);
 
 s32 __cdecl FettObject_Unregister(void) { return g_objectHost->Unpublish(RE_ARRAY(0x0060E32C, char)); }   // 004ec7bd
 RE_HOOK(0x004EC7BD, FettObject_Unregister);
-s32 __cdecl FettDebug_Unregister(void) { return g_debugHost->Unpublish(RE_ARRAY(0x0060EC6C, char)); }     // 004f26dd
+s32 __cdecl FettDebug_Unregister(void) { return g_dbgHost->Unpublish(RE_ARRAY(0x0060EC6C, char)); }     // 004f26dd
 RE_HOOK(0x004F26DD, FettDebug_Unregister);
 
 s32 __cdecl FettObject_Startup(void) { return FettObject_EnumerateClasses(); }   // 004ec7d2
@@ -164,9 +173,9 @@ void __cdecl FettLink_Shutdown(void)                                            
 }
 RE_HOOK(0x004F1476, FettLink_Shutdown);
 
-void *__cdecl obj_ObjectGetCurrent(void) { return RE_GLOBAL(0x0065998C, void *); }   // 004ef0b3
+void *__cdecl obj_ObjectGetCurrent(void) { return g_lastCodeObject; }   // 004ef0b3
 RE_HOOK(0x004EF0B3, obj_ObjectGetCurrent);
-void *__cdecl obj_ObjectGetHilite(void) { return RE_GLOBAL(0x00659990, void *); }    // 004ef0bd
+void *__cdecl obj_ObjectGetHilite(void) { return g_hilite; }    // 004ef0bd
 RE_HOOK(0x004EF0BD, obj_ObjectGetHilite);
 
 void __cdecl FettLink_DebugSetFlags(u32 flags) { RE_GLOBAL(0x00669A10, u32) = flags; }   // 004f2696
@@ -194,7 +203,9 @@ RE_HOOK(0x004F220A, FettObject_Fn4f220a);
 // ---- service forwarders ------------------------------------------------------------------------
 // GAME service (0x708638, the table): +0 start, +4 pause, +8 saved games, +0xc set saved game,
 // +0x10 high scores. FettApi_* are the script side wrappers.
-#define g_gameSvc RE_GLOBAL(0x00708638, void **)
+RE_VAR(0x00708638, void* *, g_gameSvc);
+RE_VAR_DEF(0x00708638, 0x4, void* *, g_gameSvc);
+RE_VAR(0x0070864C, void* *, g_inputSvc_m);
 typedef s32(__cdecl * SvcFn0)(void);
 typedef s32(__cdecl * SvcFn1)(s32);
 typedef s32(__cdecl * SvcFn2)(s32, s32);
@@ -211,10 +222,10 @@ RE_HOOK(0x00503677, FettApi_StartGame);
 s32 __cdecl FettApi_PauseGame(void) { ((SvcFn0)g_gameSvc[1])(); return 1; }                     // 00503688
 RE_HOOK(0x00503688, FettApi_PauseGame);
 
-// 005037a0 / 00503888: SCRIPT call context: field +8 = "sleep requested", +0xc = priority (s16).
-s32 __cdecl FettApi_Sleep(u8 *ctx) { *(s32 *)(ctx + 8) = 1; return 0; }
+// 005037a0 / 00503888: SCRIPT call context: sleep request and thread group.
+s32 __cdecl FettApi_Sleep(ClamiNativeCtx *ctx) { ctx->yield = 1; return 0; }
 RE_HOOK(0x005037A0, FettApi_Sleep);
-s32 __cdecl FettApi_Priority(u8 *ctx, s16 priority) { *(s16 *)(ctx + 0xc) = priority; return 0; }
+s32 __cdecl FettApi_Priority(ClamiNativeCtx *ctx, s16 priority) { ctx->group = priority; return 0; }
 RE_HOOK(0x00503888, FettApi_Priority);
 
 s32 __cdecl anm_AnimSetRate(void) { return 0; }              // 00503a5d (script native stub)
@@ -223,22 +234,27 @@ s32 __cdecl gra_XYPrintTres(void) { return -1; }             // 00503de5 (script
 RE_HOOK(0x00503DE5, gra_XYPrintTres);
 
 // KEYBOARD service (0x70864c) +4: key query.
-s32 __cdecl ctl_KeyboardQuery(s32 a) { return ((SvcFn1)RE_GLOBAL(0x0070864C, void **)[1])(a); }   // 00503a64
+s32 __cdecl ctl_KeyboardQuery(s32 a) { return ((SvcFn1)g_inputSvc_m[1])(a); }   // 00503a64
 RE_HOOK(0x00503A64, ctl_KeyboardQuery);
 s32 __cdecl ctl_KeyboardGetKeyState(s32 scan) { return KbdMod_GetKeyState(scan); }   // 004ec122
 RE_HOOK(0x004EC122, ctl_KeyboardGetKeyState);
 
 // REGISTRY service (0x708628): +4 read value, +8 write value, +0xc read data, +0x10 write data, +0x18 write string.
-#define g_registrySvc RE_GLOBAL(0x00708628, void **)
-s32 __cdecl reg_RegistryWriteValue(s32 a, s32 b) { return ((SvcFn2)g_registrySvc[2])(a, b); }       // 00503a99
+RE_VAR(0x00708628, void **, g_registrySvc);
+RE_VAR_DEF(0x00708628, 0x4, void **, g_registrySvc);
+typedef s32(__cdecl * RegValueFn)(const char *, s32);
+typedef s32(__cdecl * RegReadFn)(const char *);
+typedef s32(__cdecl * RegDataFn)(const char *, void *, s32);
+typedef s32(__cdecl * RegStringFn)(const char *, const char *);
+s32 __cdecl reg_RegistryWriteValue(const char *a, s32 b) { return ((RegValueFn)g_registrySvc[2])(a, b); }  // 00503a99
 RE_HOOK(0x00503A99, reg_RegistryWriteValue);
-s32 __cdecl reg_RegistryReadValue(s32 a) { return ((SvcFn1)g_registrySvc[1])(a); }                  // 00503ab2
+s32 __cdecl reg_RegistryReadValue(const char *a) { return ((RegReadFn)g_registrySvc[1])(a); }       // 00503ab2
 RE_HOOK(0x00503AB2, reg_RegistryReadValue);
-s32 __cdecl reg_RegistryWriteData(s32 a, s32 b, s32 c) { return ((SvcFn3)g_registrySvc[4])(a, b, c); }   // 00503ac7
+s32 __cdecl reg_RegistryWriteData(const char *a, void *b, s32 c) { return ((RegDataFn)g_registrySvc[4])(a, b, c); }   // 00503ac7
 RE_HOOK(0x00503AC7, reg_RegistryWriteData);
-s32 __cdecl reg_RegistryReadData(s32 a, s32 b, s32 c) { return ((SvcFn3)g_registrySvc[3])(a, b, c); }    // 00503ae3
+s32 __cdecl reg_RegistryReadData(const char *a, void *b, s32 c) { return ((RegDataFn)g_registrySvc[3])(a, b, c); }    // 00503ae3
 RE_HOOK(0x00503AE3, reg_RegistryReadData);
-s32 __cdecl reg_RegistryWriteString(s32 a, s32 b) { return ((SvcFn2)g_registrySvc[6])(a, b); }      // 00503aff
+s32 __cdecl reg_RegistryWriteString(const char *a, const char *b) { return ((RegStringFn)g_registrySvc[6])(a, b); }      // 00503aff
 RE_HOOK(0x00503AFF, reg_RegistryWriteString);
 
 s32 __cdecl FettGui_LoadViewByName(const char *dir, const char *file)   // 00506607
@@ -247,8 +263,8 @@ s32 __cdecl FettGui_LoadViewByName(const char *dir, const char *file)   // 00506
 }
 RE_HOOK(0x00506607, FettGui_LoadViewByName);
 
-// 005046e9: field +0x110 of a database record.
-s32 __cdecl dbs_RecordTell(u8 *rec) { return *(s32 *)(rec + 0x110); }
+// 005046e9: number of the current record of a database.
+s32 __cdecl dbs_RecordTell(FettDb *db) { return db->cursor; }
 RE_HOOK(0x005046E9, dbs_RecordTell);
 
 // ---- image writer stubs ------------------------------------------------------------------------
@@ -262,12 +278,12 @@ s32 __cdecl ImgWriteAuto_Accepts(const char *name, s32 pass) { (void)name; (void
 RE_HOOK(0x00536A8E, ImgWriteAuto_Accepts);
 
 // ---- GUI window stubs and default dialog procedures --------------------------------------------
-s32 __cdecl Win_GetFocus(void) { return RE_GLOBAL(0x0072B530, s32); }  // 005675f3
+GuiWindow *__cdecl Win_GetFocus(void) { return g_guiFocus; }  // 005675f3
 RE_HOOK(0x005675F3, Win_GetFocus);
 
 // 00567fec / 00568002: window procedures of modal "accept" dialogs: message 5 (key) sets *accepted
 // (arg 3); the Enter variant only for key 0x1e. Return 0.
-s32 __cdecl Gui_ProcAcceptDefault(s32 a0, s32 msg, s32 a2, s32 *accepted)
+s32 __cdecl Gui_ProcAcceptDefault(GuiWindow *a0, s32 msg, s32 a2, s32 *accepted)
 {
     (void)a0; (void)a2;
     if (msg == 5)
@@ -275,7 +291,7 @@ s32 __cdecl Gui_ProcAcceptDefault(s32 a0, s32 msg, s32 a2, s32 *accepted)
     return 0;
 }
 RE_HOOK(0x00567FEC, Gui_ProcAcceptDefault);
-s32 __cdecl Gui_ProcAcceptEnter(s32 a0, s32 msg, s32 key, s32 *accepted)
+s32 __cdecl Gui_ProcAcceptEnter(GuiWindow *a0, s32 msg, s32 key, s32 *accepted)
 {
     (void)a0;
     if (msg == 5 && key == 0x1e)

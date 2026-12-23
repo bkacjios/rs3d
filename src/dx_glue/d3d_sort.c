@@ -4,10 +4,10 @@
 #include "re/hook.h"
 #include "dx_glue/d3d.h"
 
-#define g_d3d          RE_GLOBAL(0x0073a500, D3DState)
+RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
 #define g_hmapGridN    RE_GLOBAL(0x0072b574, u16)   // grid side (vertices per row), set by hmap_BuildGrid
-#define g_hmapColors   RE_GLOBAL(0x0072b564, f32*)  // [n*n][4] r,g,b,a (0..255) per grid vertex
-#define g_hmapVerts    RE_GLOBAL(0x0072b56c, f32*)  // [n*n][3] x,y,z per grid vertex
+RE_VAR(0x0072B564, f32 *, g_hmapBufB);  // [n*n][4] r,g,b,a (0..255) per grid vertex
+RE_VAR(0x0072B56C, f32 *, g_hmapBufC);  // [n*n][3] x,y,z per grid vertex
 
 // Sorted triangle list: doubly linked, 0x18-byte nodes in a static array. Inserting starts the search at the
 // node inserted last (head hint) and walks next or prev depending on the sort direction.
@@ -39,7 +39,7 @@ s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz);
 // C0 flag.
 void __fastcall d3d_SortInsert(u32 i0, u32 i1, u32 i2, u8 textured)
 {
-    const u8* clip = g_d3d.clipVerts;
+    const u8* clip = g_menuScaleD3D.clipVerts;
 #define CZ(i) (*(const f32*)(clip + (i) * 0x28 + 8))
     f32 depth = ((CZ(i0) + CZ(i1)) + CZ(i2)) * (1.0f / 3.0f);
 #undef CZ
@@ -108,31 +108,28 @@ void __fastcall d3d_SortInsert(u32 i0, u32 i1, u32 i2, u8 textured)
 }
 RE_HOOK(0x0057B1E0, d3d_SortInsert);
 
-// 0057ad80 DLOP_HEIGHTMAP (ECX = command body at +4, EDX = textured): builds an n x n vertex grid
+// 0057ad80 DLOP_HEIGHTMAP: builds an n x n vertex grid
 // (hmap_BuildGrid / hmap_GenerateGrid fill the g_hmap* buffers from the 8-bit height data), transforms it,
 // writes the vertex colours (and raw uv for textured), then queues the grid triangles plus edge "skirt"
 // triangles in the sorted list and draws them back to front. With the cull flag (0x4) the skirt triangles
 // (textured = 1 in the list) are drawn with culling off.
-void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured)
+void __fastcall d3d_DrawHeightmap(const HeightPatch* c, u8 textured)
 {
-    u8* c = (u8*)cmd;
     f32 scales[5];
-    const u16* sp = (const u16*)(c + 0x16);
     for (int i = 0; i < 5; i++)
-        scales[i] = (f32)sp[i] * (1.0f / 65536.0f);   // 0x5e2ebc
-    hmap_BuildGrid(*(const s8**)(c + 0x24), *(const u8**)(c + 0x28), c + 0x10, scales, c[0x15], *(u16*)(c + 0x20));
+        scales[i] = (f32)c->morph[i] * (1.0f / 65536.0f);   // 0x5e2ebc
+    hmap_BuildGrid(c->heights, c->colors, &c->lod, scales, c->unk_15, c->unk_20);
     const f32 k = (1.0f / 256.0f);   // 0x5e2ea0
-    s32 count = hmap_GenerateGrid(*(s16*)(c + 0x22), *(s16*)(c + 8) * k, *(s16*)(c + 0xa) * k,
-                                  *(s16*)(c + 0xc) * k);
-    d3d_TransformVertices(g_hmapVerts, count, 1);
+    s32 count = hmap_GenerateGrid((s16)c->unk_22, c->x * k, c->y * k, c->z * k);
+    d3d_TransformVertices(g_hmapBufC, count, 1);
 
     s32 n = g_hmapGridN;
-    D3DTLVERTEX* tl = g_d3d.tlVerts;
-    u8* clip = g_d3d.clipVerts;
+    D3DTLVERTEX* tl = g_menuScaleD3D.tlVerts;
+    u8* clip = g_menuScaleD3D.clipVerts;
     s32 v = 0;
     for (s32 j = n - 1; j >= 0; j--) {
         for (s32 i = 0; i < n; i++, v++) {
-            const f32* col = g_hmapColors + v * 4;
+            const f32* col = g_hmapBufB + v * 4;
             u8* cb = (u8*)&tl[v].color;
             cb[3] = (u8)lrintf(col[3]);
             cb[0] = (u8)lrintf(col[2]);
@@ -140,14 +137,14 @@ void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured)
             cb[2] = (u8)lrintf(col[0]);
             if (textured) {
                 f32* uv = (f32*)(clip + v * 0x28 + 0x10);
-                uv[0] = ((f32)i / (f32)(n - 1) + g_d3d.uOffset) * g_d3d.uScale;
-                uv[1] = ((f32)j / (f32)(n - 1) + g_d3d.vOffset) * g_d3d.vScale;
+                uv[0] = ((f32)i / (f32)(n - 1) + g_menuScaleD3D.uOffset) * g_menuScaleD3D.uScale;
+                uv[1] = ((f32)j / (f32)(n - 1) + g_menuScaleD3D.vOffset) * g_menuScaleD3D.vScale;
             }
         }
     }
 
     g_sortHead = -1;
-    g_sortDir = (u8)(~c[0x2e] & 1);
+    g_sortDir = (u8)(~c->unk_2e & 1);
     g_sortCount = 0;
     for (s32 y = 0; y < n - 1; y++) {
         for (s32 x = 0; x < n - 1; x++) {
@@ -156,24 +153,24 @@ void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured)
             d3d_SortInsert(s, n + s + 1, n + s, 0);
         }
     }
-    u8 sel = c[0x10];
-    if (sel != c[0x13]) {
+    u8 sel = c->lod;
+    if (sel != c->edgeLod[2]) {
         for (s32 s = 1; s < n - 1; s += 2)
             d3d_SortInsert(s - 1, s + 1, s, 1);
     }
-    if (sel != c[0x14]) {
+    if (sel != c->edgeLod[3]) {
         if (n - 1 > 1) {
             s32 s = (n - 1) * n + 1;
             for (s32 e = 1; e < n - 1; e += 2, s += 2)
                 d3d_SortInsert(s, s + 1, s - 1, 1);
         }
     }
-    if (sel != c[0x11]) {
+    if (sel != c->edgeLod[0]) {
         s32 s = n;
         for (s32 e = 1; e < n - 1; e += 2, s += 2 * n)
             d3d_SortInsert(s - n, s, s + n, 1);
     }
-    if (sel != c[0x12]) {
+    if (sel != c->edgeLod[1]) {
         s32 s = 2 * n - 1;
         for (s32 e = 1; e < n - 1; e += 2, s += 2 * n)
             d3d_SortInsert(s, s + n, s - n, 1);
@@ -181,24 +178,24 @@ void __fastcall d3d_DrawHeightmap(u32* cmd, u8 textured)
 
     g_sortHead = g_sortTail;
     SortNode* nodes = g_sortNodes;
-    if (g_d3d.flags & 4) {
+    if (g_menuScaleD3D.flags & 4) {
         u8 culling = 1;
         do {
             SortNode* nd = &nodes[g_sortHead];
             if (nd->textured) {
                 if (culling) {
-                    g_d3d.device->lpVtbl->SetRenderState(g_d3d.device, D3DRS_CULLMODE, 1);
+                    g_menuScaleD3D.device->lpVtbl->SetRenderState(g_menuScaleD3D.device, D3DRS_CULLMODE, 1);
                     culling = 0;
                 }
             } else if (!culling) {
-                g_d3d.device->lpVtbl->SetRenderState(g_d3d.device, D3DRS_CULLMODE, 2);
+                g_menuScaleD3D.device->lpVtbl->SetRenderState(g_menuScaleD3D.device, D3DRS_CULLMODE, 2);
                 culling = 1;
             }
             d3d_DrawTriangle(nd->i0, nd->i1, nd->i2, textured, 1);
             g_sortHead = nodes[g_sortHead].prev;
         } while (g_sortHead != -1);
         if (!culling)
-            g_d3d.device->lpVtbl->SetRenderState(g_d3d.device, D3DRS_CULLMODE, 2);
+            g_menuScaleD3D.device->lpVtbl->SetRenderState(g_menuScaleD3D.device, D3DRS_CULLMODE, 2);
     } else {
         do {
             SortNode* nd = &nodes[g_sortHead];

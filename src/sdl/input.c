@@ -22,6 +22,7 @@ typedef int64_t s64;
 
 #include <SDL3/SDL.h>
 
+#include "gsys/input.h"
 #include "sdl/input.h"
 
 #ifndef _WIN32
@@ -120,11 +121,11 @@ static s32 __stdcall GetCapabilities(Device* d, u32* caps)   // DIDEVCAPS
     return DI_OK_;
 }
 
-static s32 __stdcall GetDeviceInfo(Device* d, u8* info)      // DIDEVICEINSTANCEA
+static s32 __stdcall GetDeviceInfo(Device* d, DiDeviceInstance* info)
 {
-    const u32 size = *(u32*)info;
+    const u32 size = info->size;
     memset(info, 0, size);
-    *(u32*)info = size;
+    info->size = size;
     u32 type = d->kind == MOUSE ? 0x202 : 0x403;             // traditional mouse, enhanced keyboard
     const char* name = d->kind == MOUSE ? "Mouse" : "Keyboard";
     if (d->kind == JOYSTICK) {
@@ -133,9 +134,9 @@ static s32 __stdcall GetDeviceInfo(Device* d, u8* info)      // DIDEVICEINSTANCE
                t == SDL_JOYSTICK_TYPE_FLIGHT_STICK ? 0x304 : 0x204;
         name = SDL_GetJoystickName(d->joystick);
     }
-    *(u32*)(info + 0x24) = type;
-    snprintf((char*)info + 0x28, 260, "%s", name ? name : "Joystick");
-    snprintf((char*)info + 0x12c, 260, "%s", name ? name : "Joystick");
+    info->devType = type;
+    snprintf(info->instanceName, sizeof info->instanceName, "%s", name ? name : "Joystick");
+    snprintf(info->productName, sizeof info->productName, "%s", name ? name : "Joystick");
     return DI_OK_;
 }
 
@@ -156,9 +157,9 @@ static s32 __stdcall SetProperty(Device* d, uintptr_t property, const u32* p)   
 }
 
 static s32 __stdcall Ok0(Device* d) { (void)d; return DI_OK_; }                    // Acquire, Unacquire
-static s32 __stdcall Ok1(Device* d, u32 a) { (void)d, (void)a; return DI_OK_; }    // SetDataFormat
-static s32 __stdcall Ok2(Device* d, u32 a, u32 b) { (void)d, (void)a, (void)b; return DI_OK_; }   // SetCooperativeLevel
-static s32 __stdcall DevEnumObjects(Device* d, u32 callback, u32 ref, u32 flags)
+static s32 __stdcall Ok1(Device* d, const void* a) { (void)d, (void)a; return DI_OK_; }    // SetDataFormat
+static s32 __stdcall Ok2(Device* d, void* a, u32 b) { (void)d, (void)a, (void)b; return DI_OK_; }   // SetCooperativeLevel
+static s32 __stdcall DevEnumObjects(Device* d, const void* callback, void* ref, u32 flags)
 {
     (void)d, (void)callback, (void)ref, (void)flags;
     return DI_FAIL;                // only asked for to set up force feedback
@@ -305,10 +306,10 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
     for (int i = 0; i < 2 * n; i++) {                        // pads first: the game takes the first one
         if ((i < n) != SDL_IsGamepad(ids[i % n]))
             continue;
-        u8 instance[0x23c] = {0};  // DIDEVICEINSTANCEA; SDL's number stands in for the GUID
-        *(u32*)instance = sizeof instance;
-        *(u32*)(instance + 4) = ids[i % n];
-        if (!callback(instance, ref))
+        DiDeviceInstance instance = {0};  // SDL's number stands in for the GUID
+        instance.size = sizeof instance;
+        memcpy(instance.guidInstance, &ids[i % n], sizeof ids[0]);
+        if (!callback((u8*)&instance, ref))
             break;
     }
     SDL_free(ids);

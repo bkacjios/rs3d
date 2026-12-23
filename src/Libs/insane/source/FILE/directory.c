@@ -11,11 +11,14 @@
 #include "re/hook.h"
 #include "Libs/insane/source/FILE/file.h"
 
-#define g_directoryHost      RE_GLOBAL(0x006b90cc, LecShareHost *)
-#define g_directoryHostParam RE_GLOBAL(0x006b90d0, void *)
-#define g_directoryFile      RE_GLOBAL(0x006b90c8, StdFileVtbl *)
-#define g_directoryModule    RE_GLOBAL(0x00635040, LecModule)
-#define g_directoryVtbl      RE_GLOBAL(0x00635050, DirectoryVtbl)
+RE_VAR(0x006B90CC, LecShareHost *, g_directoryHost);
+RE_VAR_DEF(0x006B90CC, 0x4, LecShareHost *, g_directoryHost);
+RE_VAR(0x006B90D0, void *, g_directoryHostParam);
+RE_VAR_DEF(0x006B90D0, 0x4, void *, g_directoryHostParam);
+RE_VAR(0x006B90C8, StdFileVtbl *, g_directoryFile);
+RE_VAR_DEF(0x006B90C8, 0x4, StdFileVtbl *, g_directoryFile);
+RE_VAR(0x00635040, LecModule, g_directoryModule);
+RE_VAR(0x00635050, DirectoryVtbl, g_directoryVtbl);
 
 RE_FUNC(0x005A32C0, int, __cdecl, crt_chdrive, (int drive));
 RE_FUNC(0x005A3260, int, __cdecl, crt_getdrive, (void));
@@ -252,3 +255,14 @@ s32 __cdecl Dos_GetFileTime(void *handle, u16 *date, u16 *time)
     return ok;
 }
 RE_HOOK(0x0052118E, Dos_GetFileTime);
+
+RE_VAR_DATA(0x00635040, 0x10, LecModule, g_directoryModule,
+{
+    (void*)Directory_Register, (void*)Directory_Unregister, (void*)Directory_Startup, (void*)Directory_Shutdown,
+});
+
+RE_VAR_DATA(0x00635050, 0x20, DirectoryVtbl, g_directoryVtbl,
+{
+    (void*)Directory_List, (void*)Directory_GetCwd, (void*)Directory_ParentDir, (void*)Directory_MakePath,
+    (void*)Directory_ListDrives, (void*)Directory_Exists, (void*)Directory_Rename, (void*)Directory_Remove,
+});

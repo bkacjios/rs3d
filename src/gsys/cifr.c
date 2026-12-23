@@ -3,6 +3,7 @@
 #include "re/hook.h"
 #include "gsys/base.h"
 #include "gsys/input.h"
+#include "main/game_flags.h"
 
 #include <string.h>
 #ifdef RE_SDL
@@ -10,13 +11,16 @@
 #endif
 
 #define g_FFDisabled     RE_GLOBAL(0x007ACFA8, u8)
-#define g_Joysticks      RE_ARRAY(0x007ACFAC, GsysJoystick)
-#define g_CifrDevice     RE_GLOBAL(0x00653130, void*)         // IDirectInputDevice2 of joystick 0
-#define g_CifrDevice1    RE_GLOBAL(0x00653134, void*)         // IDirectInputDevice of joystick 0
-#define g_CifrProject    RE_GLOBAL(0x00653158, CifrProject)
+RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
+RE_VAR(0x00653130, void *, g_CifrDevice);  // IDirectInputDevice2 of joystick 0
+RE_VAR_DEF(0x00653130, 0x4, void *, g_CifrDevice);
+RE_VAR(0x00653134, void *, g_CifrDevice1);  // IDirectInputDevice of joystick 0
+RE_VAR_DEF(0x00653134, 0x4, void *, g_CifrDevice1);
+RE_VAR(0x00653158, CifrProject, g_CifrProject);
+RE_VAR_DEF(0x00653158, 0x900, CifrProject, g_CifrProject);
 #define g_FFEffectPlaying RE_ARRAY(0x00653140, u8)            // 19 effect ids
 #define g_CifrLoadedSet  RE_GLOBAL(0x006090E0, u8)            // 9 = none
-#define g_CifrEffectNames RE_ARRAY(0x00608F58, const char*)   // 19 names
+RE_VAR(0x00608F58, const char*[20], g_CifrEffectNames);  // 19 names
 #define g_CifrGroupEnds  RE_ARRAY(0x00608FA8, s32)            // 6 entries
 #define g_GameFlags      RE_GLOBAL(0x00704240, u32)
 #define g_CtrlRumble     RE_ARRAY(0x007068C0, f32)            // [0] left/primary, [1] right/secondary
@@ -25,10 +29,10 @@ typedef void** (__stdcall *IfCreateEffectsFn)(void* project, const char* name, v
 typedef u8     (__stdcall *IfReleaseEffectsFn)(void* project, void** effects);
 typedef void   (__stdcall *IfReleaseProjectFn)(void* project);
 typedef void*  (__stdcall *IfLoadProjectFileFn)(const char* path, void* device);
-#define IF_CreateEffects   RE_GLOBAL(0x005BF04C, IfCreateEffectsFn)
-#define IF_ReleaseEffects  RE_GLOBAL(0x005BF050, IfReleaseEffectsFn)
-#define IF_ReleaseProject  RE_GLOBAL(0x005BF054, IfReleaseProjectFn)
-#define IF_LoadProjectFile RE_GLOBAL(0x005BF058, IfLoadProjectFileFn)
+#define IF_CreateEffects   RE_IMPORT(0x005BF04C, IfCreateEffectsFn, _IFCreateEffects, 12)
+#define IF_ReleaseEffects  RE_IMPORT(0x005BF050, IfReleaseEffectsFn, _IFReleaseEffects, 8)
+#define IF_ReleaseProject  RE_IMPORT(0x005BF054, IfReleaseProjectFn, _IFReleaseProject, 4)
+#define IF_LoadProjectFile RE_IMPORT(0x005BF058, IfLoadProjectFileFn, _IFLoadProjectFile, 8)
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void,  __stdcall, gsys_free, (void* ptr));
@@ -54,8 +58,8 @@ u32 __cdecl Cifr_GetDuration(CifrEffect* e);
 // 004de035: reset the DIEFFECT header (size 0x34, flags 0x21, 32 axes) and free the type buffer.
 void __cdecl Cifr_InitEffectParams(CifrEffect* e)
 {
-    memset(&e->diSize, 0, 0x34);
-    e->diSize = 0x34;
+    memset(&e->diSize, 0, CIFR_DIEFFECT_SIZE);
+    e->diSize = CIFR_DIEFFECT_SIZE;
     e->diFlags = 0x21;
     e->axisCount = 0x20;
     e->directionPtr = e->direction;
@@ -452,8 +456,8 @@ RE_HOOK(0x004DE0E0, Cifr_LoadEffectSet);
 #define g_StickWin       RE_ARRAY(0x006090E4, f32)   // [0..3] x: A,B (hard), C,D (soft); [4..7] y: E,F,G,H
 #define g_OptIdfEnabled  RE_GLOBAL(0x005F8874, u8)
 #define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
+#define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
 #define g_RumbleLast     RE_ARRAY(0x00653138, f32)   // [0],[1] last rumble value seen per motor
-#define JOY_AXIS(sel, n) (*((s16*)(RE_ADDR(0x007048C4) + (u32)(sel) * 0x1c + (n) * 2)))
 
 // clamp(cur, lo, hi) exactly as the original: cur < lo ? lo : (cur <= hi ? cur : hi)
 static f32 ClampWin(s16 cur, f32 lo, f32 hi)
@@ -467,7 +471,7 @@ static f32 ClampWin(s16 cur, f32 lo, f32 hi)
 // mode 1 = right-hand effect window, 2 = left-hand; mask bit0/bit1 = motor that just started.
 void __cdecl FF_ApplyStickRumble(u32 mask, s32 mode)
 {
-    if (g_FFDisabled != 0 || g_OptIdfEnabled == 0 || (g_GameFlags & 0x20) || (g_GameFlags & 0x40))
+    if (g_FFDisabled != 0 || g_OptIdfEnabled == 0 || (g_GameFlags & GAMEF_DEMO) || (g_GameFlags & 0x40))
         return;
     if (g_CifrLoadedSet < 9 && mode > -1) {
         const s32* t = ((const s32*)(RE_ADDR(0x00608FC0) + (u32)g_CifrLoadedSet * 0x20));
@@ -495,7 +499,7 @@ void __cdecl FF_ApplyStickRumble(u32 mask, s32 mode)
             continue;
         f32 saved = g_RumbleLast[m];
         double scaled = (double)saved * 0.6;
-        s16* axis = &JOY_AXIS(g_SelectedJoystick, m);
+        s16* axis = &(&g_JoystickStates[g_SelectedJoystick].x)[m];
         f32* w = &g_StickWin[m * 4];
         // m == 0 uses A,B / C,D (x); m == 1 uses E,F / G,H (y)
         if (scaled <= (double)rumble && !(rumble > saved)) {
@@ -512,7 +516,7 @@ RE_HOOK(0x004DE6DE, FF_ApplyStickRumble);
 u8 __cdecl FF_PlayEffect(u32 effectId, s32 gain, s32 direction, s32 durationMs, u8 rumbleMask)
 {
     CifrEffect* e = &g_CifrProject.slots[Cifr_FindSlot(effectId)];
-    if (g_FFDisabled != 0 || (g_GameFlags & 0x20) || (g_GameFlags & 0x40))
+    if (g_FFDisabled != 0 || (g_GameFlags & GAMEF_DEMO) || (g_GameFlags & 0x40))
         return 1;                                        // skipped during demo/attract
 #ifdef RE_SDL
     (void)e, (void)direction, (void)rumbleMask;
@@ -609,3 +613,10 @@ u8 __cdecl FF_SetEffectLevel(u32 effectId, s32 level)
     return r;
 }
 RE_HOOK(0x004DE601, FF_SetEffectLevel);
+
+RE_VAR_DATA(0x00608F58, 0x50, const char*[20], g_CifrEffectNames,
+{
+    "GForce", "Acceleration2", "Acceleration2", "StartSpecial", "EndSpecial", "Special_Y", "StartSpecial_V",
+    "EndSpecial_V", "PrimaryWeapon", "SecondaryWeapon", "ActivateTow", "ReleaseTow", "EnemyFire2", "GndCollision",
+    "ObjCollision", "DevSuck", "Shockwave", "Crashing", "Exploding",
+});

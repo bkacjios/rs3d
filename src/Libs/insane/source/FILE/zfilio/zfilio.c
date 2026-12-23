@@ -18,16 +18,23 @@
 static const char kSrcFile[] = "D:\\Scoundrel\\Libs\\insane\\source\\FILE\\zfilio\\zfilio.c";
 enum { kMaxExts = 50 };
 
-#define g_zfilioHost       RE_GLOBAL(0x006b89b0, LecShareHost *)
-#define g_zfilioHostParam  RE_GLOBAL(0x006b89b8, void *)
-#define g_zfilioFilio      RE_GLOBAL(0x00708690, FilioCoreVtbl *)
-#define g_zfilioMemory     RE_GLOBAL(0x006b89ac, MemoryVtbl *)
-#define g_zfilioDebugOut   RE_GLOBAL(0x006b89b4, VirthercVtbl *)
+RE_VAR(0x006B89B0, LecShareHost *, g_zfilioHost);
+RE_VAR_DEF(0x006B89B0, 0x4, LecShareHost *, g_zfilioHost);
+RE_VAR(0x006B89B8, void *, g_zfilioHostParam);
+RE_VAR_DEF(0x006B89B8, 0x4, void *, g_zfilioHostParam);
+typedef struct GameFile GameFile;
+RE_VAR(0x00708690, GameFile *, g_zfilioFilio);
+RE_VAR_DEF(0x00708690, 0x4, GameFile *, g_zfilioFilio);
+#define g_zfilioFilio_FilioCoreVtbl RE_VIEW(FilioCoreVtbl *, g_zfilioFilio)
+RE_VAR(0x006B89AC, MemoryVtbl *, g_zfilioMemory);
+RE_VAR_DEF(0x006B89AC, 0x4, MemoryVtbl *, g_zfilioMemory);
+RE_VAR(0x006B89B4, VirthercVtbl *, g_zfilioDebugOut);
+RE_VAR_DEF(0x006B89B4, 0x4, VirthercVtbl *, g_zfilioDebugOut);
 #define g_zfilioExtCount   RE_GLOBAL(0x00634498, s32)
-#define g_zfilioExts       RE_ARRAY(0x006344a0, const char *)
+RE_VAR(0x006344A0, const char *[50], g_zfilioExts);
 #define g_zfilioDebugFlags RE_GLOBAL(0x00634568, u32)
-#define g_zfilioModule     RE_GLOBAL(0x00634570, LecModule)
-#define g_zfilioFilioVtbl  RE_GLOBAL(0x00634580, FilioCoreVtbl)
+RE_VAR(0x00634570, LecModule, g_zfilioModule);
+RE_VAR(0x00634580, FilioCoreVtbl, g_zfilioFilioVtbl);
 
 // zlib 1.0.9 (vendor) and game CRT.
 RE_FUNC(0x005211E4, void *, __cdecl, gzopen, (const char *path, const char *mode));
@@ -87,10 +94,10 @@ RE_HOOK(0x0051E0F6, Zfilio_Unregister);
 s32 __cdecl Zfilio_Startup(void)
 {
     const char *cfg = (const char *)g_zfilioHostParam;
-    g_zfilioFilio = (FilioCoreVtbl *)g_zfilioHost->Acquire("FILIO.chainto", cfg);
+    g_zfilioFilio_FilioCoreVtbl = (FilioCoreVtbl *)g_zfilioHost->Acquire("FILIO.chainto", cfg);
     g_zfilioMemory = (MemoryVtbl *)g_zfilioHost->Acquire("MEMORY.buffers", cfg);
     g_zfilioDebugOut = (VirthercVtbl *)g_zfilioHost->Acquire("VIRTHERC.debug", cfg);
-    if (g_zfilioFilio == 0) {
+    if (g_zfilioFilio_FilioCoreVtbl == 0) {
         g_zfilioHost->Error("Zfile Module: Cannot allocate filio services.");
         return -1;
     }
@@ -139,18 +146,18 @@ ZFile *__cdecl Zfilio_Open(const char *name, const char *mode)
                     f->pos = 0;
                     // gzip ISIZE: last 4 bytes, little endian. Quirk: the chained open is not checked.
                     s32 size;
-                    void *raw = g_zfilioFilio->Open(name, mode);
-                    g_zfilioFilio->Seek(raw, -4, 2);
-                    g_zfilioFilio->Read(raw, &size, 4);
+                    void *raw = g_zfilioFilio_FilioCoreVtbl->Open(name, mode);
+                    g_zfilioFilio_FilioCoreVtbl->Seek(raw, -4, 2);
+                    g_zfilioFilio_FilioCoreVtbl->Read(raw, &size, 4);
                     f->size = size;
-                    g_zfilioFilio->Close(raw);
+                    g_zfilioFilio_FilioCoreVtbl->Close(raw);
                     return f;
                 }
                 break; // gzopen failed: fall back to the chain
             }
         }
     }
-    f->h = g_zfilioFilio->Open(name, mode);
+    f->h = g_zfilioFilio_FilioCoreVtbl->Open(name, mode);
     if (f->h == 0) {
         g_zfilioMemory->Free(f, kSrcFile, 0x10a);
         return 0;
@@ -164,7 +171,7 @@ void __cdecl Zfilio_Close(ZFile *f)
 {
     if (f->h != 0) {
         if (f->isGz == 0)
-            g_zfilioFilio->Close(f->h);
+            g_zfilioFilio_FilioCoreVtbl->Close(f->h);
         else
             gzclose(f->h);
     }
@@ -180,7 +187,7 @@ s32 __cdecl Zfilio_Read(ZFile *f, void *buf, s32 len)
     s32 got = 0;
     if (f->h != 0) {
         if (f->isGz == 0) {
-            got = g_zfilioFilio->Read(f->h, buf, len);
+            got = g_zfilioFilio_FilioCoreVtbl->Read(f->h, buf, len);
         } else {
             if (f->gzPos != f->pos) {
                 gzseek(f->h, f->pos, 0);
@@ -201,7 +208,7 @@ s32 __cdecl Zfilio_Write(ZFile *f, const void *buf, s32 len)
     s32 put = 0;
     if (f->h != 0) {
         if (f->isGz == 0) {
-            put = g_zfilioFilio->Write(f->h, buf, len);
+            put = g_zfilioFilio_FilioCoreVtbl->Write(f->h, buf, len);
         } else {
             put = gzwrite(f->h, buf, (unsigned)len);
             f->gzPos += len;
@@ -218,7 +225,7 @@ s32 __cdecl Zfilio_Tell(ZFile *f)
     if (f->h == 0)
         return 0;
     if (f->isGz == 0)
-        return g_zfilioFilio->Tell(f->h);
+        return g_zfilioFilio_FilioCoreVtbl->Tell(f->h);
     return f->pos;
 }
 RE_HOOK(0x0051E596, Zfilio_Tell);
@@ -230,7 +237,7 @@ void __cdecl Zfilio_Seek(ZFile *f, s32 off, s32 whence)
     if (f->h == 0)
         return;
     if (f->isGz == 0)
-        g_zfilioFilio->Seek(f->h, off, whence);
+        g_zfilioFilio_FilioCoreVtbl->Seek(f->h, off, whence);
     else if (whence == 0)
         f->pos = off;
     else if (whence == 1)
@@ -246,8 +253,24 @@ void __cdecl Zfilio_Flush(ZFile *f)
     if (f->h == 0)
         return;
     if (f->isGz == 0)
-        g_zfilioFilio->Flush(f->h);
+        g_zfilioFilio_FilioCoreVtbl->Flush(f->h);
     else
         gzflush(f->h, 4); // Z_FINISH
 }
 RE_HOOK(0x0051E665, Zfilio_Flush);
+
+RE_VAR_DATA(0x006344A0, 0xc8, const char *[50], g_zfilioExts,
+{
+    ".gz",
+});
+
+RE_VAR_DATA(0x00634570, 0x10, LecModule, g_zfilioModule,
+{
+    (void*)Zfilio_Register, (void*)Zfilio_Unregister, (void*)Zfilio_Startup, (void*)Zfilio_Shutdown,
+});
+
+RE_VAR_DATA(0x00634580, 0x1c, FilioCoreVtbl, g_zfilioFilioVtbl,
+{
+    (void*)Zfilio_Open, (void*)Zfilio_Close, (void*)Zfilio_Read, (void*)Zfilio_Write, (void*)Zfilio_Tell,
+    (void*)Zfilio_Seek, (void*)Zfilio_Flush,
+});

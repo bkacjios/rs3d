@@ -4,13 +4,11 @@
 #include "frontend/common.h"
 #include <math.h>
 
-// Menu key bits returned by Input_ReadDevices / found in g_MenuKeys
-//   0x000001 select (space)      0x004000 cancel (esc / right mouse)    0x008000 confirm (enter / left mouse)
-//   0x100000 up                  0x200000 down                          0x400000 right   0x800000 left
-// (keyboard Down/Up map to 0x100000/0x200000 respectively, joystick and mouse up/down the other way round)
+// Menu key bits returned by Input_ReadDevices / found in g_MenuKeys: MENUKEY_ (menu_keys.h).
+// Joystick and mouse up/down are the other way round than on the keyboard.
 
 typedef u32 (__stdcall* TimeGetTimeFn)(void);
-#define game_timeGetTime RE_GLOBAL(0x005BF29C, TimeGetTimeFn)   // WINMM import slot of the EXE
+#define game_timeGetTime RE_IMPORT(0x005BF29C, TimeGetTimeFn, timeGetTime, 0)   // WINMM import slot of the EXE
 
 #define g_JoystickStates RE_ARRAY(0x007048C0, GsysJoystickState)
 #define g_SelectedJoystick RE_GLOBAL(0x0064AED4, u8)
@@ -41,7 +39,7 @@ void __cdecl Input_ClearMenuKeys(void)
 RE_HOOK(0x0043E3D0, Input_ClearMenuKeys);
 
 #ifdef RE_ENHANCEMENTS
-// The menus still know the bits of the N64 pad: Start 0x1000, D-pad up 0x800, down 0x400, left 0x200, right 0x100.
+// The menus still know the bits of the N64 pad: MENUKEY_START and MENUKEY_PAD_.
 // In the pause menu Start goes back to the game, as Escape does. Up is up, not down as with the original's flight stick.
 static u32 PadKeys(const GsysJoystickState* joy)
 {
@@ -50,15 +48,15 @@ static u32 PadKeys(const GsysJoystickState* joy)
     for (u32 i = 0; i < 8; i++)
         if (joy->buttons & ~PAD_RSTICK & g_JoyButtonMap[i].buttonMask)
             keys |= g_JoyButtonMap[i].menuKey;
-    if (joy->buttons & PAD_START) keys |= g_LoopMode == 5 ? 0x4000 : 0x1000;
-    if (pov == PAD_UP) keys |= 0x800;
-    if (pov == PAD_DOWN) keys |= 0x400;
-    if (pov == PAD_LEFT) keys |= 0x200;
-    if (pov == PAD_RIGHT) keys |= 0x100;
-    if (joy->x < -512) keys |= 0x800000;
-    if (joy->x > 512) keys |= 0x400000;
-    if (joy->y < -512) keys |= 0x200000;
-    if (joy->y > 512) keys |= 0x100000;
+    if (joy->buttons & PAD_START) keys |= g_LoopMode == 5 ? MENUKEY_CANCEL : MENUKEY_START;
+    if (pov == PAD_UP) keys |= MENUKEY_PAD_UP;
+    if (pov == PAD_DOWN) keys |= MENUKEY_PAD_DOWN;
+    if (pov == PAD_LEFT) keys |= MENUKEY_PAD_LEFT;
+    if (pov == PAD_RIGHT) keys |= MENUKEY_PAD_RIGHT;
+    if (joy->x < -512) keys |= MENUKEY_LEFT;
+    if (joy->x > 512) keys |= MENUKEY_RIGHT;
+    if (joy->y < -512) keys |= MENUKEY_UP;
+    if (joy->y > 512) keys |= MENUKEY_DOWN;
     return keys;
 }
 #endif
@@ -78,25 +76,25 @@ u32 __cdecl Input_ReadDevices(u8 /*player*/)
         for (u32 i = 0; i < 8; i++)
             if ((*joy).buttons & g_JoyButtonMap[i].buttonMask)
                 keys |= g_JoyButtonMap[i].menuKey;
-        if ((double)(int)(*joy).x < -256.0) keys |= 0x800000;
-        if (256.0 < (double)(int)(*joy).x) keys |= 0x400000;
-        if ((double)(int)(*joy).y < -256.0) keys |= 0x100000;
-        if (256.0 < (double)(int)(*joy).y) keys |= 0x200000;
+        if ((double)(int)(*joy).x < -256.0) keys |= MENUKEY_LEFT;
+        if (256.0 < (double)(int)(*joy).x) keys |= MENUKEY_RIGHT;
+        if ((double)(int)(*joy).y < -256.0) keys |= MENUKEY_DOWN;
+        if (256.0 < (double)(int)(*joy).y) keys |= MENUKEY_UP;
     }
     const GsysKeyboardState* kb = &g_KeyboardState;
     if ((*kb).valid == 1) {
-        if ((*kb).keys[0x1c] || (*kb).keys[0x9c]) keys |= 0x8000;   // enter, keypad enter
-        if ((*kb).keys[0x01]) keys |= 0x4000;                    // escape
-        if ((*kb).keys[0x39]) keys |= 1;                         // space
-        if ((*kb).keys[0xcb]) keys |= 0x800000;                  // left
-        if ((*kb).keys[0xcd]) keys |= 0x400000;                  // right
-        if ((*kb).keys[0xd0]) keys |= 0x100000;                  // down
-        if ((*kb).keys[0xc8]) keys |= 0x200000;                  // up
+        if ((*kb).keys[0x1c] || (*kb).keys[0x9c]) keys |= MENUKEY_CONFIRM;   // enter, keypad enter
+        if ((*kb).keys[0x01]) keys |= MENUKEY_CANCEL;            // escape
+        if ((*kb).keys[0x39]) keys |= MENUKEY_SPACE;             // space
+        if ((*kb).keys[0xcb]) keys |= MENUKEY_LEFT;              // left
+        if ((*kb).keys[0xcd]) keys |= MENUKEY_RIGHT;             // right
+        if ((*kb).keys[0xd0]) keys |= MENUKEY_DOWN;              // down
+        if ((*kb).keys[0xc8]) keys |= MENUKEY_UP;                // up
     }
     const GsysMouseState* mouse = &g_MouseState;
     if ((*mouse).valid == 1) {
-        if ((*mouse).buttons & 1) keys |= 0x8000;
-        if ((*mouse).buttons & 2) keys |= 0x4000;
+        if ((*mouse).buttons & 1) keys |= MENUKEY_CONFIRM;
+        if ((*mouse).buttons & 2) keys |= MENUKEY_CANCEL;
         if (g_MouseMoveTimeX != 0 && fabs((double)(game_timeGetTime() - g_MouseMoveTimeX)) > 500.0)
             g_MouseMoveTimeX = 0;
         if (g_MouseMoveTimeY != 0 && fabs((double)(game_timeGetTime() - g_MouseMoveTimeY)) > 500.0)
@@ -104,16 +102,16 @@ u32 __cdecl Input_ReadDevices(u8 /*player*/)
         if (fabs((double)(*mouse).dx) > 30.0 && g_MouseMoveTimeX == 0) {
             g_MouseMoveTimeX = game_timeGetTime();
             if ((*mouse).dx < -30)
-                keys |= 0x800000;
+                keys |= MENUKEY_LEFT;
             else if ((*mouse).dx > 30)
-                keys |= 0x400000;
+                keys |= MENUKEY_RIGHT;
         }
         if (fabs((double)(*mouse).dy) > 30.0 && g_MouseMoveTimeY == 0) {
             g_MouseMoveTimeY = game_timeGetTime();
             if ((*mouse).dy < -30)
-                keys |= 0x100000;
+                keys |= MENUKEY_DOWN;
             if ((*mouse).dy > 30)
-                keys |= 0x200000;
+                keys |= MENUKEY_UP;
         }
     }
     return keys;
@@ -238,18 +236,17 @@ RE_HOOK(0x0043E41D, Input_GetEnabled);
 // 0043e932 / 0043e969: x / y of the selected joystick's first axis pair, scaled by 1/1024. The
 // argument is ignored (overwritten with g_SelectedJoystick); the result is left in st0 and no
 // caller reads it.
-#define JOY_AXIS(sel, n) (*((s16*)(RE_ADDR(0x007048C4) + (u32)(sel) * 0x1c + (n) * 2)))
 f32 __cdecl Input_ReadAxisXImpl(u8 player)
 {
     (void)player;
-    return (f32)JOY_AXIS(g_SelectedJoystick, 0) / 1024.0;
+    return (f32)g_JoystickStates[g_SelectedJoystick].x / 1024.0;
 }
 RE_HOOK(0x0043E932, Input_ReadAxisXImpl);
 
 f32 __cdecl Input_ReadAxisYImpl(u8 player)
 {
     (void)player;
-    return (f32)JOY_AXIS(g_SelectedJoystick, 1) / 1024.0;
+    return (f32)g_JoystickStates[g_SelectedJoystick].y / 1024.0;
 }
 RE_HOOK(0x0043E969, Input_ReadAxisYImpl);
 

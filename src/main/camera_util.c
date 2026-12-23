@@ -12,13 +12,14 @@ static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\cam
 #define g_ListenerPrevPos  RE_GLOBAL(0x0064ADE0, HalVec3)   // Camera_UpdateListener: last position
 #define g_ListenerPos      RE_GLOBAL(0x00707A80, HalVec3)
 #define g_DrawPlayerList   RE_GLOBAL(0x007051F8, s32)      // 1: draw into g_AltViewport
-#define g_AltViewport      RE_GLOBAL(0x007064A8, u8*)      // viewport-like record used instead
+RE_VAR(0x007064A8, Viewport *, g_AltViewport);  // viewport-like record used instead
+RE_VAR_DEF(0x007064A8, 0x4, Viewport *, g_AltViewport);
 #define g_CurrentLevelId   RE_GLOBAL(0x00704264, u32)
 #define g_LoopModeCam      RE_GLOBAL(0x00704D28, u32)
 #define g_LoopEventsCam    RE_GLOBAL(0x00704D38, u32)
-#define g_CutsceneCamName  RE_GLOBAL(0x0064AF08, const char*)
-#define g_TowCutsceneName  RE_GLOBAL(0x005F7834, const char*)   // "@cable_cam"
-#define g_CraftCameraTables RE_ARRAY(0x005F7810, void*)        // [craft type] Camera_SetupForCraft table
+RE_VAR(0x0064AF08, const char *, g_CutsceneCameraName);
+RE_VAR(0x005F7834, const char*, g_CableCamName);  // "@cable_cam"
+RE_VAR(0x005F7810, void*[9], g_CraftCameraTables);  // [craft type] Camera_SetupForCraft table
 // Two records per viewport, only written (Camera_InitSlots); see CameraSlot.
 #define g_CameraSlots      RE_ARRAY(0x00705140, CameraSlot)
 
@@ -109,10 +110,10 @@ void __cdecl Camera_HandOff(s32 vp, Camera* src, Camera* dst, HalMatrix* m, f32 
     hand->blendDelay = delay;
     hand->target = m;
     if (g_DrawPlayerList == 1) {
-        *(Camera**)(g_AltViewport + 4) = hand;
-        *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = hand;
+        g_AltViewport->camera = hand;
+        g_Viewports[vp].camera = hand;
     } else {
-        *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = hand;
+        g_Viewports[vp].camera = hand;
     }
     hand->view = src->view;
     hand->pos = src->pos;
@@ -125,7 +126,7 @@ void __cdecl Camera_HandOff(s32 vp, Camera* src, Camera* dst, HalMatrix* m, f32 
     dst->pos = dst->view.t;
     dst->speed = dst->baseSpeed;
     dst->maxSpeed = dst->baseSpeed;
-    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = hand;
+    g_Viewports[vp].camera = hand;
     Camera_SaveListenerPos();
 }
 RE_HOOK(0x0045D8F0, Camera_HandOff);
@@ -147,7 +148,7 @@ void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView)
         old->blendB->flags &= ~CAMF_ENABLED;
     }
     Camera_ReleaseTarget(old);
-    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = cam;
+    g_Viewports[vp].camera = cam;
     cam->flags |= CAMF_ENABLED;
     if (keepView) {
         cam->view = old->view;
@@ -156,7 +157,7 @@ void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView)
     cam->speed = cam->baseSpeed;
     cam->maxSpeed = cam->baseSpeed;
     Camera_UpdateChase(cam, 1.0f / 30.0f);
-    Camera_Update((void*)(RE_ADDR(0x00705000) + cam->viewport * 0x12C), cam, 1.0f / 30.0f);
+    Camera_Update(&g_Viewports[cam->viewport], cam, 1.0f / 30.0f);
     Camera_SaveListenerPos();
     if (Viewport_ActiveCamera(vp)->mode == 3 && Player_Craft(vp)->cockpitId != 0xffff) {
         f32 dt = 1.0f / 30.0f;
@@ -165,18 +166,17 @@ void __cdecl Camera_SetMode(s32 vp, s32 mode, u8 keepView)
 }
 RE_HOOK(0x0045DE4D, Camera_SetMode);
 
-// 0x0045daf0: make cam the viewport's camera and build the view matrix from it. view is the
-// viewport record + 8 (as Camera_Frame passes it), so the matrix written at
-// view + 0x2c is Viewport + 0x34, after fov (+0x28), near (+0x2c) and far (+0x30).
+// 0x0045daf0: make cam the viewport's camera and build the view matrix from it. viewport is
+// a ViewportView (Camera_Frame passes the viewport's).
 void __cdecl Camera_ApplyView(void* viewport, Camera* cam)
 {
     if (cam == NULL)
         Assert_Fail("cam != NULL", k_cameraFile, 0x499);
     if (g_DrawPlayerList == 1)
-        *(Camera**)(g_AltViewport + 4) = cam;
+        g_AltViewport->camera = cam;
     else
-        *(Camera**)(RE_ADDR(0x00705004) + cam->viewport * 0x12C) = cam;
-    hal_MtxInverse((HalMatrix*)((u8*)viewport + 0x2c), &cam->view);
+        g_Viewports[cam->viewport].camera = cam;
+    hal_MtxInverse(&((ViewportView*)viewport)->matrix, &cam->view);
 }
 RE_HOOK(0x0045DAF0, Camera_ApplyView);
 
@@ -317,8 +317,8 @@ void __cdecl Camera_RestoreMode(s32 vp)
 {
     Camera* cam = &g_Cameras[vp][13];
     cam->flags |= CAMF_NO_SNAP2;
-    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = cam;
-    Camera_Update((void*)(RE_ADDR(0x00705000) + vp * 0x12C), cam, 0.0f);
+    g_Viewports[vp].camera = cam;
+    Camera_Update(&g_Viewports[vp], cam, 0.0f);
     Camera* to = &g_Cameras[vp][Player_Craft(vp)->cameraMode];
 #ifndef RE_V10
     if (Player_Craft(to->viewport)->craftType == 8)
@@ -351,8 +351,8 @@ void __cdecl Camera_StartTowCutscene(s32 vp)
     if ((cam->flags & CAMF_NO_SNAP) && cam->slot != 3)
         return;
     g_CameraTracking = 1;
-    g_CutsceneCamName = g_TowCutsceneName;
-    g_LoopEventsCam |= 0x40;
+    g_CutsceneCameraName = g_CableCamName;
+    g_LoopEventsCam |= LOOPEV_CUTSCENE;
 }
 RE_HOOK(0x00463A47, Camera_StartTowCutscene);
 
@@ -370,25 +370,25 @@ RE_HOOK(0x0046444D, Camera_OnRespawn);
 void __cdecl Camera_ResetDrawList(void)
 {
     if (g_DrawPlayerList == 1) {
-        u8* v = g_AltViewport;
-        *(u32*)(v + 0x08) = 0;
-        *(u32*)(v + 0x14) = 0;
-        *(u32*)(v + 0x10) = 0;
-        *(u32*)(v + 0x70) = 0;
-        *(u32*)(v + 0x6c) = 0;
-        *(u32*)(v + 0x68) = 0;
-        *(u32*)(v + 0x64) = 0;
+        Viewport* v = g_AltViewport;
+        v->view.hal.root = NULL;
+        v->view.hal.backBitmaps = NULL;
+        v->view.hal.bitmaps = NULL;
+        v->drawList[VPLIST_SCREEN] = NULL;
+        v->drawList[VPLIST_COCKPIT] = NULL;
+        v->drawList[VPLIST_SECOND] = NULL;
+        v->drawList[VPLIST_FIRST] = NULL;
         return;
     }
     for (s32 i = 0; i < 1; i++) {
-        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
-        *(u32*)(v + 0x08) = 0;
-        *(u32*)(v + 0x14) = 0;
-        *(u32*)(v + 0x10) = 0;
-        *(u32*)(v + 0x70) = 0;
-        *(u32*)(v + 0x6c) = 0;
-        *(u32*)(v + 0x68) = 0;
-        *(u32*)(v + 0x64) = 0;
+        Viewport* v = &g_Viewports[i];
+        v->view.hal.root = NULL;
+        v->view.hal.backBitmaps = NULL;
+        v->view.hal.bitmaps = NULL;
+        v->drawList[VPLIST_SCREEN] = NULL;
+        v->drawList[VPLIST_COCKPIT] = NULL;
+        v->drawList[VPLIST_SECOND] = NULL;
+        v->drawList[VPLIST_FIRST] = NULL;
     }
 }
 RE_HOOK(0x004644C2, Camera_ResetDrawList);
@@ -406,7 +406,7 @@ RE_FUNC(0x0059E470, int, __cdecl, cam_sprintf, (char* dst, const char* fmt, ...)
 s32 __cdecl Camera_SetupAtstPlayer(s32 vp)
 {
     u32 slot0 = (u32)g_Cameras[vp][0].slot;
-    if (!(g_GameInfoFlags3 & 0x8000))
+    if (!(g_ProgressFlags & CHEAT_BIT(CHEAT_HEAD_9_ATST)))
         return slot0 & 0x100;
     if (g_CurrentLevelId == 10 || g_CurrentLevelId == 0xf || g_CurrentLevelId == 0x11)
         return slot0 & 0x10;
@@ -417,10 +417,10 @@ s32 __cdecl Camera_SetupAtstPlayer(s32 vp)
     cam_sprintf(path, "imp_stuff/atst_hi");
     cam_LoadPackage(path, NULL, 0, 0);
     params[0] = 0;
-    Obj_Create(PlayerAtst_Handler, params, 2, 100);
+    Obj_Create(PlayerAtst_Handler, params, OBJF_EXT_MEM, 100);
     cam_sprintf(path, "pl_crafts/c_xwg");
     cam_LoadPackage(path, NULL, 0, 0);
-    cv->cockpitId = Obj_Create(Cockpit_HandlerFn, params, 4, 100);
+    cv->cockpitId = Obj_Create(Cockpit_HandlerFn, params, OBJF_NO_MEM, 100);
     return (g_Cameras[vp][0].slot & 8) == 0;
 }
 RE_HOOK(0x00462421, Camera_SetupAtstPlayer);
@@ -429,11 +429,14 @@ RE_HOOK(0x00462421, Camera_SetupAtstPlayer);
 #define g_TowCamObj       RE_GLOBAL(0x005F7838, u16)
 #define g_CamCutsceneMtx  RE_GLOBAL(0x0064AE78, HalMatrix)
 
+RE_VAR_DEF(0x00705520, 0xf80, Camera[1][16], g_Cameras);
+RE_VAR_DEF(0x007064C0, 0x3e0, Camera[1][4], g_TrackCameras);
+
 // 0x0046253d: reset the 16 cameras and the 4 tracking cameras of a viewport; slot 2 becomes
 // the active camera.
 void __cdecl Camera_ResetViewport(s32 vp)
 {
-    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = &g_Cameras[vp][2];   // 0x705710 = slot 2
+    g_Viewports[vp].camera = &g_Cameras[vp][2];   // 0x705710 = slot 2
     for (s32 i = 0; i < 16; i++) {
         Camera* cam = &g_Cameras[vp][i];
         cam->slot = i;
@@ -494,7 +497,7 @@ void __cdecl Camera_ResetState(Camera* cam)
     cam->unk_b0 = 10.0f;
     cam->respawnTimer = 0.0f;
     cam->targetRef = 0xffff;
-    cam->respawnRef = 0;
+    cam->respawnRef = NULL;
     cam->blockedTimer = 0.0f;
     cam->groundClearance = 0.3515625f;
 }
@@ -621,7 +624,7 @@ void __cdecl Camera_UpdateLook(Camera* cam, f32 dt)
         cam->lookPitchMin = -45.0f;
         cam->lookPitchMax = 45.0f;
     }
-    if ((cam->flags & CAMF_NO_SNAP) || g_PlayerDying || !(cv->statusFlags & 1))
+    if ((cam->flags & CAMF_NO_SNAP) || g_PlayerDying || !(cv->statusFlags & CRAFTST_PLAYER))
         return;
     if (g_LoopMode == 0) {
         if (cam->mode > 0 && cam->mode <= 3) {
@@ -667,7 +670,7 @@ void __cdecl Camera_UpdateLook(Camera* cam, f32 dt)
             }
             if (cam->lookPitch > cam->lookPitchMax)
                 cam->lookPitch = cam->lookPitchMax;
-            if ((g_PlayerCtrlFlags[vp] & 0x200) || Viewport_ActiveCamera(vp)->mode != 3) {
+            if ((g_PlayerCtrlFlags[vp] & CTRLF_LOOK_CENTRE) || Viewport_ActiveCamera(vp)->mode != 3) {
                 if ((!Ctrl_IsActionDown(vp, 3) || g_CtrlAxes[vp][1] == 0.0f) &&
                     !Ctrl_IsActionDown(0, 0x16) && !Ctrl_IsActionDown(0, 0x17) &&
                     !Ctrl_IsAxisActive(0, 4) && !Ctrl_IsAxisActive(1, 4)) {
@@ -725,23 +728,21 @@ void __cdecl Camera_UpdateLook(Camera* cam, f32 dt)
 }
 RE_HOOK(0x0046078C, Camera_UpdateLook);
 
-#define g_LoopFlagsCam   RE_GLOBAL(0x00704D24, u32)   // g_LoopFlags; 0x100: rear view held
-#define LOOP_REAR_VIEW   0x100
-#define g_PlayerActive(vp) (*(u8*)(RE_ADDR(0x00704D40) + (vp) * 0x2A0))   // PlayerState.active
+#define g_LoopFlagsCam   RE_GLOBAL(0x00704D24, u32)   // g_LoopFlags; LOOP_NO_HUD: rear view held
 void __cdecl Ctrl_SetActionHeldTime(s32 unused, s32 action, s32 seconds);   // controller.c
 
 static void Camera_PickMode(s32 vp, CraftVars* cv, s32 mode)
 {
     Camera_SetMode(vp, mode, 0);
     cv->cameraMode = mode;
-    g_LoopFlagsCam &= ~LOOP_REAR_VIEW;
+    g_LoopFlagsCam &= ~LOOP_NO_HUD;
 }
 
 static void Camera_PickHandOff(s32 vp, CraftVars* cv, Camera* from, s32 slot)
 {
     Camera_HandOff(vp, from, &g_Cameras[vp][slot], &cv->orient, 0.75f, 0.0f);
     cv->cameraMode = slot;
-    g_LoopFlagsCam &= ~LOOP_REAR_VIEW;
+    g_LoopFlagsCam &= ~LOOP_NO_HUD;
 }
 
 // 0x004618b5: view keys of the player. Not while paused, dying, or with the craft inactive or
@@ -756,9 +757,8 @@ static void Camera_PickHandOff(s32 vp, CraftVars* cv, Camera* from, s32 slot)
 //   action 0x1d: slot 9.
 // The debug code at the end is constant false in the original (if (0)): a pause turns into the free-look
 // camera (tracking camera 1 at the craft), and a second step goes back to the craft's own camera.
-void __cdecl Camera_Control(f32 dt)
+void __cdecl Camera_Control(void)
 {
-    (void)dt;
     for (s32 vp = 0; vp < 1; vp++) {
         CraftVars* cv = Player_Craft(vp);
         if (cv == NULL)
@@ -767,8 +767,8 @@ void __cdecl Camera_Control(f32 dt)
         if ((from->flags & CAMF_NO_SNAP) &&
             !((from->flags & CAMF_NO_SNAP) && from->slot == 3 && !(from->flags & CAMF_RESPAWN)))
             continue;
-        if (!g_PlayerActive(vp) || (cv->statusFlags & 2) || g_PauseActive || g_PlayerDying ||
-            !(cv->statusFlags & 1))
+        if (!g_Players[vp].active || (cv->statusFlags & CRAFTST_OUT_OF_BOUNDS) || g_PauseActive || g_PlayerDying ||
+            !(cv->statusFlags & CRAFTST_PLAYER))
             continue;
         if (Ctrl_IsActionDown(vp, 2)) {
             Camera* rear = &g_Cameras[vp][13];
@@ -777,13 +777,13 @@ void __cdecl Camera_Control(f32 dt)
             rear->view = cv->orient;
             if (from != rear) {
                 Camera_SetMode(vp, rear->slot, 0);
-                g_LoopFlagsCam |= LOOP_REAR_VIEW;
+                g_LoopFlagsCam |= LOOP_NO_HUD;
             }
             Camera_SaveListenerPos();
             Ctrl_SetActionHeldTime(vp, 2, 0);
         } else if (Ctrl_IsActionDown(vp, 1)) {
             if (from->mode == 0)
-                g_LoopFlagsCam &= ~LOOP_REAR_VIEW;
+                g_LoopFlagsCam &= ~LOOP_NO_HUD;
             if (from->flags & CAMF_NO_SNAP) {
                 if (from->slot == 3)
                     Camera_SetMode(vp, g_Cameras[vp][cv->cameraMode].slot, 1);
@@ -816,7 +816,7 @@ void __cdecl Camera_Control(f32 dt)
 #endif
                 Camera_HandOff(vp, from, to, &cv->orient, 0.75f, 0.0f);
             cv->cameraMode = 2;
-            g_LoopFlagsCam &= ~LOOP_REAR_VIEW;
+            g_LoopFlagsCam &= ~LOOP_NO_HUD;
         } else if (Ctrl_IsActionDown(vp, 0x1e)) {
             Camera_PickMode(vp, cv, 11);
         } else if (Ctrl_IsActionDown(vp, 0x1f)) {
@@ -850,7 +850,7 @@ void __cdecl Camera_Control(f32 dt)
                 cam->mode = 0;
                 cam->pos = Player_Craft(0)->orient.t;
                 cam->view = Player_Craft(0)->orient;
-                *(Camera**)RE_ADDR(0x00705004) = cam;
+                g_Viewports[0].camera = cam;
                 cam->blendTime = 0.0f;
                 cam->blendDelay = 0.0f;
                 g_PlayerDying = 1;
@@ -899,7 +899,7 @@ void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView)
         old->blendB->flags &= ~CAMF_ENABLED;
     }
     Camera_ReleaseTarget(old);
-    *(Camera**)(RE_ADDR(0x00705004) + vp * 0x12C) = cam;
+    g_Viewports[vp].camera = cam;
     cam->flags |= CAMF_ENABLED;
     if (!(cam->flags & CAMF_RESPAWN) && keepView) {
         cam->view = old->view;
@@ -908,7 +908,7 @@ void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView)
         cam->maxSpeed = cam->baseSpeed;
     }
     Camera_UpdateChase(cam, 1.0f / 30.0f);
-    Camera_Update((void*)(RE_ADDR(0x00705000) + cam->viewport * 0x12C), cam, 1.0f / 30.0f);
+    Camera_Update(&g_Viewports[cam->viewport], cam, 1.0f / 30.0f);
     Camera_SaveListenerPos();
 }
 RE_HOOK(0x0046227F, Camera_Switch);
@@ -936,7 +936,7 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
     HalMatrix* orient = &Player_Craft(vp)->orient;
     Camera* cam = &g_TrackCameras[vp][1];
     Camera_ResetState(cam);
-    cam->flags |= CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | 0x40;
+    cam->flags |= CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_TRACKING;
     cam->restDist = 1.0f;
     cam->groundClearance = 1.5f;
     u16 kind = (u16)(crt_rand() & 3);
@@ -966,7 +966,7 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
         cam->restDist = (f32)((cam_fabs(Camera_RandSpread(6.4f)) + 10.0) * 0.25);
         cam->orbitDistRate = 0.0f;
         cam->rollRate = 0.075f;
-        cam->flags |= 0x40;
+        cam->flags |= CAMF_TRACKING;
         cam->lookYaw = (f32)cam_fabs(Camera_RandSpread(0.17777778f));
         cam->orbitYawRate = 0.0f;
         if (cam_fabs(Camera_RandSpread(64.0f)) < 0.5)
@@ -991,7 +991,7 @@ void __cdecl Camera_StartDeathView(CraftVars* craft)
     default: {
         cam->type = CAMTYPE_EULER;
         cam->mode = 0;
-        cam->flags |= CAMF_LEASH | 0x40;
+        cam->flags |= CAMF_LEASH | CAMF_TRACKING;
         cam->view = *orient;
         cam->targetOffset = (HalVec3){0.0f, 0.0f, 0.0f};
         dir.y = 0.0f;
@@ -1035,7 +1035,7 @@ RE_HOOK(0x0046314F, Camera_StartDeathView);
 // the ground clearance.
 void __cdecl Camera_ClipToWorld(Camera* cam)
 {
-    u8* v = (u8*)(RE_ADDR(0x00705000) + cam->viewport * 0x12C);
+    Viewport* v = &g_Viewports[cam->viewport];
     if (g_CurrentLevelId == 10 || Viewport_ActiveCamera(cam->viewport)->mode == 3)
         return;
     if ((cam->flags & CAMF_RESPAWN) || (cam->flags & CAMF_LOOK_ANGLES)) {
@@ -1043,16 +1043,16 @@ void __cdecl Camera_ClipToWorld(Camera* cam)
         return;
     }
     if (cam == Viewport_ActiveCamera(cam->viewport)) {
-        s32 w = *(s32*)(v + 0x18);
-        s32 h = *(s32*)(v + 0x1c);
-        f32 fov = *(f32*)(v + 0x28);
+        s32 w = v->view.hal.width;
+        s32 h = v->view.hal.height;
+        f32 fov = v->view.hal.fovDeg;
         HalVec3 c;
         c.x = (f32)((double)(-w) / 2.0 * (240.0 / (double)h));
         c.y = (f32)((double)(-h) / 2.0 * (240.0 / (double)h));
         f32 a = (fov + 2.0f) / 2.0f * 3.1415927f / 180.0f;
         f32 t = (f32)(crt_sin(a) / crt_cos(a));
         c.z = 120.0f / t;
-        f32 d = *(f32*)(v + 0x2c) * 2.0f;   // Viewport near distance (0.1171875)
+        f32 d = v->view.hal.zNear * 2.0f;   // 0.1171875
         hal_VecNormalize(&c);
         c.x = c.x * d;
         c.y = c.y * d;
@@ -1159,7 +1159,7 @@ void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt)
             pitch = -45.0f * dt;
         if (Ctrl_IsActionDown(0, 0x19))
             pitch = 45.0f * dt;
-    } else if (Ctrl_IsActionDown(0, 0x10) && ((g_PlayerCtrlFlags[0] & 1) || g_PlayerDying)) {
+    } else if (Ctrl_IsActionDown(0, 0x10) && ((g_PlayerCtrlFlags[0] & CTRLF_ALT_MODE) || g_PlayerDying)) {
         if (cam_fabs(g_CtrlAxes[0][1]) > 0.1)
             roll = g_CtrlAxes[0][1] * -90.0f * dt;
     } else {
@@ -1197,17 +1197,17 @@ void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);         // cock
 // where to go on: actor type 1 = the craft's start, type 2 = copy the
 // actor position into the craft body, type 0x26 = a cutscene camera (loop event 0x40). Every
 // other case raises loop event 0x80 (respawn).
-void __cdecl Camera_Respawn(s32 vp, s32 ref)
+void __cdecl Camera_Respawn(s32 vp, const char* ref)
 {
     CraftVars* cv = Player_Craft(vp);
     const char* name = NULL;
     Camera_ReleaseTarget(Viewport_ActiveCamera(vp));
-    if (ref != 0) {
-        CutsceneCamActor* actor = cam_ActorFind((const char*)ref);
+    if (ref != NULL) {
+        CutsceneCamActor* actor = cam_ActorFind(ref);
         name = (const char*)actor + actor->nextOfs;
     }
-    if (ref == 0 || *name == '-' || *name == '\0') {
-        g_LoopEventsResp |= 0x80;
+    if (ref == NULL || *name == '-' || *name == '\0') {
+        g_LoopEventsResp |= LOOPEV_RESPAWN;
         return;
     }
     LevelActor* gp = cam_ActorFind(name);
@@ -1215,22 +1215,22 @@ void __cdecl Camera_Respawn(s32 vp, s32 ref)
         Assert_Fail("gp != NULL", k_cameraFile, 0x106f);
     switch (gp->type) {
     case 2:
-        *(f32*)((u8*)cv + 4) = gp->pos.x;
-        *(f32*)((u8*)cv + 8) = gp->pos.y;
-        *(f32*)((u8*)cv + 0xc) = gp->pos.z;
-        g_LoopEventsResp |= 0x80;
+        cv->body.frame.pos.x = gp->pos.x;
+        cv->body.frame.pos.y = gp->pos.y;
+        cv->body.frame.pos.z = gp->pos.z;
+        g_LoopEventsResp |= LOOPEV_RESPAWN;
         break;
     case 1:
         Trails_KillAll(0);
         Craft_PlaceAtStart(cv, NULL);
-        g_LoopEventsResp |= 0x80;
+        g_LoopEventsResp |= LOOPEV_RESPAWN;
         break;
     case 0x26:
-        g_CutsceneCamName = name;
-        g_LoopEventsResp |= 0x40;
+        g_CutsceneCameraName = name;
+        g_LoopEventsResp |= LOOPEV_CUTSCENE;
         break;
     default:
-        g_LoopEventsResp |= 0x80;
+        g_LoopEventsResp |= LOOPEV_RESPAWN;
         break;
     }
 }
@@ -1262,8 +1262,8 @@ static void Camera_UpdateOne(void* viewport, Camera* cam, f32 dt)
 void __cdecl Camera_UpdateAll(f32 dt)
 {
     for (s32 i = 0; i < 1; i++) {
-        u8* viewport = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
-        if (viewport[0]) {
+        Viewport* viewport = &g_Viewports[i];
+        if (viewport->active) {
             if (g_LoopModeCam == 5) {
                 Camera_CheckTarget(Viewport_ActiveCamera(i));
                 Camera_UpdateChase(Viewport_ActiveCamera(i), dt);
@@ -1282,7 +1282,7 @@ void __cdecl Camera_UpdateAll(f32 dt)
             }
         }
         Camera_UpdateLook(Viewport_ActiveCamera(i), dt);
-        if (Viewport_ActiveCamera(i)->flags & 0x40)
+        if (Viewport_ActiveCamera(i)->flags & CAMF_TRACKING)
             Camera_UpdateTracking(Viewport_ActiveCamera(i), dt);
     }
 }
@@ -1294,7 +1294,7 @@ u16 __cdecl Camera_FindVisibleObject(HalVec3* from, HalVec3* delta, s32 player, 
 {
     if (g_LoopModeCam == 5)
         return 0xffff;
-    u16 self = *(u16*)(RE_ADDR(0x00704D42) + player * 0x2A0);   // PlayerState.objId
+    u16 self = g_Players[player].objId;
     ObjListIter it;
     for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
         GameObj* obj = Obj_Get(id);
@@ -1371,9 +1371,9 @@ void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatri
             cam->restDist = camDist;
             cam->maxSpeed = zoom * cam->baseSpeed;
         }
-        if ((g_PlayerCtrlFlags[player] & 0x2000000) && Ctrl_IsActionDown(player, 0x10) &&
-            ((g_PlayerCtrlFlags[player] & 1) || g_PlayerDying) &&
-            !(Player_Craft(player)->statusFlags & 2) && !(Viewport_ActiveCamera(player)->flags & CAMF_NO_SNAP)) {
+        if ((g_PlayerCtrlFlags[player] & CTRLF_ROLL_BUTTON) && Ctrl_IsActionDown(player, 0x10) &&
+            ((g_PlayerCtrlFlags[player] & CTRLF_ALT_MODE) || g_PlayerDying) &&
+            !(Player_Craft(player)->statusFlags & CRAFTST_OUT_OF_BOUNDS) && !(Viewport_ActiveCamera(player)->flags & CAMF_NO_SNAP)) {
             cam->blendTimer = cam->blendTimer + dt;
             if (cam->blendTimer > 1.0f)
                 cam->blendTimer = 1.0f;
@@ -1384,7 +1384,7 @@ void __cdecl Camera_UpdateCraft(s32 player, f32 camDist, f32 camHeight, HalMatri
         }
         if (Player_Craft(cam->viewport)->craftType == 8 && cam->slot < 2 &&
             Ctrl_IsActionDown(cam->viewport, 0x10) &&
-            ((g_PlayerCtrlFlags[cam->viewport] & 1) || g_PlayerDying)) {
+            ((g_PlayerCtrlFlags[cam->viewport] & CTRLF_ALT_MODE) || g_PlayerDying)) {
             cam->restDist = camHeight / 2.0f;
             if (Ctrl_IsActionDown(cam->viewport, 0xa) || Ctrl_IsActionDown(cam->viewport, 0xb))
                 cam->restDist = camHeight;
@@ -1409,34 +1409,34 @@ void __cdecl Camera_Init(void)
     g_DrawPlayerList = 1;
     for (s32 i = 0; i < 1; i++) {
         Camera_ResetViewport(i);
-        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
-        v[0] = 0;
-        *(Camera**)(v + 4) = &g_Cameras[i][0];
-        u8* r = v + 8;
-        *(u32*)(r + 0x0) = 0;
-        *(u32*)(r + 0x4) = 0;
-        *(u32*)(r + 0xc) = 0;
-        *(u32*)(r + 0x8) = 0;
-        *(s32*)(r + 0x10) = g_ViewportRects[i * 4 + 0];
-        *(s32*)(r + 0x14) = g_ViewportRects[i * 4 + 1];
-        *(s32*)(r + 0x18) = g_ViewportRects[i * 4 + 2];
-        *(s32*)(r + 0x1c) = g_ViewportRects[i * 4 + 3];
-        *(f32*)(r + 0x20) = 65.0f;
-        *(f32*)(r + 0x24) = 0.1171875f;
-        *(f32*)(r + 0x28) = 93.75f;
-        hal_MtxIdentity((HalMatrix*)(r + 0x2c));
+        Viewport* v = &g_Viewports[i];
+        v->active = 0;
+        v->camera = &g_Cameras[i][0];
+        HalView* r = &v->view.hal;
+        r->root = NULL;
+        r->lights = NULL;
+        r->backBitmaps = NULL;
+        r->bitmaps = NULL;
+        r->width = g_ViewportRects[i * 4 + 0];
+        r->height = g_ViewportRects[i * 4 + 1];
+        r->centerX = g_ViewportRects[i * 4 + 2];
+        r->centerY = g_ViewportRects[i * 4 + 3];
+        r->fovDeg = 65.0f;
+        r->zNear = 0.1171875f;
+        r->zFar = 93.75f;
+        hal_MtxIdentity(&v->view.matrix);
     }
-    g_AltViewport = (u8*)RE_ADDR(0x00705000);
+    g_AltViewport = &g_Viewports[0];
     if (g_DrawPlayerList == 1) {
-        g_AltViewport[0] = 1;
-        u8* r = g_AltViewport + 8;
-        *(s32*)(r + 0x10) = (u16)App_GetScreenWidth();
-        *(s32*)(r + 0x14) = (u16)App_GetScreenHeight();
-        *(s32*)(r + 0x18) = *(s32*)(r + 0x10) / 2;
-        *(s32*)(r + 0x1c) = *(s32*)(r + 0x14) / 2;
+        g_AltViewport->active = 1;
+        HalView* r = &g_AltViewport->view.hal;
+        r->width = (u16)App_GetScreenWidth();
+        r->height = (u16)App_GetScreenHeight();
+        r->centerX = r->width / 2;
+        r->centerY = r->height / 2;
     } else {
         for (s32 i = 0; i < 1; i++)
-            *(u8*)(RE_ADDR(0x00705000) + i * 0x12C) = 1;
+            g_Viewports[i].active = 1;
     }
 }
 RE_HOOK(0x00461711, Camera_Init);
@@ -1449,7 +1449,7 @@ void __cdecl Camera_StartExplodeView(CraftVars* craft)
     HalMatrix* orient = &Player_Craft(vp)->orient;
     Camera* cam = &g_TrackCameras[vp][1];
     Camera_ResetState(cam);
-    cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | 0x40;
+    cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_TRACKING;
     cam->restDist = 1.0f;
     cam->groundClearance = 1.5f;
     cam->type = CAMTYPE_EULER;
@@ -1520,12 +1520,12 @@ void __cdecl Camera_TrackObject(s32 vp, u16 target)
     GameObj* obj = Obj_Get(target);
     if (obj == NULL)
         Assert_Fail("obj != NULL", k_cameraFile, 0xf19);
-    u8* inst = obj->inst;
+    ModelInst* inst = obj->inst;
     if (inst == NULL)
         return;
     cam->targetRef = Obj_MakeRef(0xffff, target);
     cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP;
-    cam->target = (HalMatrix*)(inst + 0x28);
+    cam->target = &inst->nodes[0].local;
     cam->follow = &g_CamCutsceneMtx;
     cam->offset = (HalVec3){0.0f, 0.0f, 0.0f};
     cam->offsetAlt = cam->offset;
@@ -1598,11 +1598,11 @@ void __cdecl Camera_UpdateCutscene(s32 vp, Camera* cam)
     }
     if (g_TowCamObj == 0xffff)
         return;
-    u8* inst = Obj_Get(g_TowCamObj)->inst;
+    ModelInst* inst = Obj_Get(g_TowCamObj)->inst;
     if (inst == NULL)
         return;
     cam->flags = CAMF_ENABLED | CAMF_NO_ROLL | CAMF_NO_SNAP | CAMF_RESPAWN;
-    cam->target = (HalMatrix*)(inst + 0x28);
+    cam->target = &inst->nodes[0].local;
     hal_MtxTransformPoint(cam->target, &local, &cam->pos);
     cam->lerpFrom = cam->targetOffset;
     cam->follow = NULL;
@@ -1647,9 +1647,9 @@ void __cdecl Camera_StartCutscene(s32 vp, const char* name)
             if (look != NULL) {
                 u16 id = look->objId;
                 if (id != 0xffff) {
-                    u8* inst = Obj_Get(id)->inst;
+                    ModelInst* inst = Obj_Get(id)->inst;
                     if (inst != NULL) {
-                        cam->target = (HalMatrix*)(inst + 0x28);
+                        cam->target = &inst->nodes[0].local;
                         cam->offset = (HalVec3){0.0f, 0.0f, 0.0f};
                         cam->targetOffset = (HalVec3){0.0f, 0.0f, 0.0f};
                         cam->lerpFrom = (HalVec3){0.0f, 0.0f, 0.0f};
@@ -1664,7 +1664,7 @@ void __cdecl Camera_StartCutscene(s32 vp, const char* name)
         Camera_UpdateCutscene(vp, cam);
     }
     Camera_Switch(vp, 2, 0);
-    cam->respawnRef = (s32)(intptr_t)name;
+    cam->respawnRef = name;
 }
 RE_HOOK(0x00463D33, Camera_StartCutscene);
 
@@ -1673,9 +1673,9 @@ void __cdecl Camera_Frame(f32 dt)
 {
     Camera_UpdateAll(dt);
     for (s32 i = 0; i < 1; i++) {
-        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
-        if (v[0])
-            Camera_ApplyView(v + 8, *(Camera**)(v + 4));
+        Viewport* v = &g_Viewports[i];
+        if (v->active)
+            Camera_ApplyView(&v->view, v->camera);
     }
 }
 RE_HOOK(0x004645A1, Camera_Frame);
@@ -1683,7 +1683,7 @@ RE_HOOK(0x004645A1, Camera_Frame);
 // hal, hooked in src/hal.
 s32 hal_GetVendorQuirk(void);
 u8 hal_FinishView(void);
-u8 __fastcall hal_SetClearRectList(void* list);
+u8 __fastcall hal_SetClearRectList(ClearRectList* list);
 u8 __fastcall hal_SetBorderFlagA(u8 on);
 u8 __fastcall hal_SetBorderFlagB(u8 on);
 u8 __fastcall hal_SetBorderFlagC(u8 on);
@@ -1691,25 +1691,25 @@ u8 __fastcall hal_RenderView(HalView* view);
 void __cdecl Cockpit_GetClipRange(f32* nearZ, f32* farZ);   // cockpit.c
 
 // 0x00464604: draw each active viewport. The view's root takes each of the viewport's draw
-// lists (+0x64..+0x70) in turn: list 0 and list 1 (bitmaps off; clear flag A off after each),
+// lists in turn: list 0 and list 1 (bitmaps off; clear flag A off after each),
 // then the root the view had before (bitmaps on), then list 2 if set (with the cockpit's
 // near/far planes from Cockpit_GetClipRange, flags A and B on, C off), then list 3 with an
-// identity view matrix. Before list 0 the clear rectangles are list 4 (+0x74); on level 7, or
+// identity view matrix. Before list 0 the viewport's rectangles are cleared; on level 7, or
 // with vendor quirk bits 0-1, the whole screen is cleared; on level 10 nothing is cleared.
 void __cdecl Camera_RenderViews(void)
 {
     for (s32 i = 0; i < 1; i++) {
-        u8* v = (u8*)(RE_ADDR(0x00705000) + i * 0x12C);
-        if (!v[0])
+        Viewport* v = &g_Viewports[i];
+        if (!v->active)
             continue;
-        HalView* view = (HalView*)(v + 8);
-        void** lists = (void**)(v + 0x64);
+        HalView* view = &v->view.hal;
+        HalNode** lists = v->drawList;
         if (hal_GetVendorQuirk() & 3) {
             hal_SetClearRectList(NULL);
             hal_SetBorderFlagA(1);
         } else if (g_CurrentLevelId == 10) {
             hal_SetBorderFlagA(0);
-        } else if (lists[4] == NULL) {
+        } else if (v->clear.count == 0) {
             if (g_CurrentLevelId == 7) {
                 hal_SetClearRectList(NULL);
                 hal_SetBorderFlagA(1);
@@ -1717,20 +1717,20 @@ void __cdecl Camera_RenderViews(void)
                 hal_SetBorderFlagA(0);
             }
         } else {
-            hal_SetClearRectList(&lists[4]);
+            hal_SetClearRectList(&v->clear);
             hal_SetBorderFlagA(1);
         }
-        void* overlay = view->root;
+        HalNode* overlay = view->root;
         view->root = lists[0];
-        void* bitmaps = view->bitmaps;
-        u32 unk0c = view->unk_0c;
-        view->unk_0c = 0;
+        HalBitmap* bitmaps = view->bitmaps;
+        HalBitmap* backBitmaps = view->backBitmaps;
+        view->backBitmaps = NULL;
         view->bitmaps = NULL;
         hal_RenderView(view);
         hal_FinishView();
         hal_SetBorderFlagA(0);
         view->root = lists[1];
-        view->unk_0c = 0;
+        view->backBitmaps = NULL;
         view->bitmaps = NULL;
         hal_RenderView(view);
         hal_FinishView();
@@ -1755,9 +1755,9 @@ void __cdecl Camera_RenderViews(void)
         }
         hal_FinishView();
         view->bitmaps = bitmaps;
-        view->unk_0c = unk0c;
+        view->backBitmaps = backBitmaps;
         view->root = lists[3];
-        HalMatrix* m = (HalMatrix*)(v + 0x34);
+        HalMatrix* m = &v->view.matrix;
         HalMatrix saved = *m;
         hal_MtxIdentity(m);
         hal_RenderView(view);
@@ -1907,7 +1907,7 @@ static s32 Mdl_RayBox(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3* del
         mdl_VecNormalizeTo(&out->normal, delta);
         out->pos = *origin;
         out->dist = 0.0f;   // set again below
-        out->unk_18 = 0.0f;
+        out->frac = 0.0f;
     } else {
         // Normal of the entry face, pointing into the box.
         f32 scale;
@@ -1920,7 +1920,7 @@ static s32 Mdl_RayBox(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3* del
         out->normal.x = m->m[face] * scale;
         out->normal.y = m->m[face + 3] * scale;
         out->normal.z = m->m[face + 6] * scale;
-        out->unk_18 = tIn;
+        out->frac = tIn;
         out->pos.x = delta->x * tIn + origin->x;
         out->pos.y = delta->y * tIn + origin->y;
         out->pos.z = delta->z * tIn + origin->z;
@@ -1970,7 +1970,7 @@ static s32 Mdl_RayCylinder(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3
             if (dx * dx + top * top < r2) {
                 if (out == NULL)
                     return 1;
-                out->unk_18 = tIn;
+                out->frac = tIn;
                 out->pos.x = delta->x * tIn + origin->x;
                 out->pos.y = delta->y * tIn + origin->y;
                 out->pos.z = delta->z * tIn + origin->z;
@@ -1992,7 +1992,7 @@ static s32 Mdl_RayCylinder(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3
         if (out == NULL)
             return 1;
         out->dist = 0.0f;
-        out->unk_18 = 0.0f;
+        out->frac = 0.0f;
         out->pos = *origin;
         out->normal.x = rel.x;
         out->normal.z = rel.z;
@@ -2016,7 +2016,7 @@ static s32 Mdl_RayCylinder(HalMatrix* m, ModelShape* s, HalVec3* origin, HalVec3
         return 0;
     if (out == NULL)
         return 1;
-    out->unk_18 = t;
+    out->frac = t;
     out->pos.x = delta->x * t + origin->x;
     out->pos.y = delta->y * t + origin->y;
     out->pos.z = delta->z * t + origin->z;
@@ -2036,13 +2036,13 @@ s32 __cdecl Model_RayTestShapes(void* inst, HalVec3* origin, HalVec3* delta, Wor
 {
     u8 scratch[0x60];   // two 0x30-byte matrices for Object_GetWorldMatrix, as in the original
     u32 node = 0;
-    HalMatrix* m = (HalMatrix*)((u8*)inst + 0x28);   // node 0's matrix
+    HalMatrix* m = &((ModelInst*)inst)->nodes[0].local;   // node 0's matrix
     ModelDef* def = ((ModelInst*)inst)->def;
 
     for (ModelShape* s = def->shapes; s->node != 0xff; s++) {
         if (s->node != node) {
             node = s->node;
-            m = mdl_GetWorldMatrix((u8*)inst + 0xc + node * 0x4c, scratch);
+            m = mdl_GetWorldMatrix(&((ModelInst*)inst)->nodes[node], scratch);
         }
         s32 hit;
         if (s->type == MODELSHAPE_BOX)
@@ -2096,18 +2096,25 @@ s32 __cdecl Model_RayTest(void* inst, HalVec3* origin, HalVec3* delta, WorldHit*
     if (((ModelDef*)((ModelInst*)inst)->def)->shapes != NULL)
         return Model_RayTestShapes(inst, origin, delta, out) != 0;
     if (out != NULL) {
-        out->unk_18 = t / len;
-        out->pos.x = delta->x * out->unk_18 + origin->x;
-        out->pos.y = delta->y * out->unk_18 + origin->y;
-        out->pos.z = delta->z * out->unk_18 + origin->z;
+        out->frac = t / len;
+        out->pos.x = delta->x * out->frac + origin->x;
+        out->pos.y = delta->y * out->frac + origin->y;
+        out->pos.z = delta->z * out->frac + origin->z;
         out->normal.x = sphere[0] - out->pos.x;
         out->normal.y = sphere[1] - out->pos.y;
         out->normal.z = sphere[2] - out->pos.z;
         hal_VecNormalize(&out->normal);
-        out->dist = (f32)crt_sqrt(dd * out->unk_18 * out->unk_18);
+        out->dist = (f32)crt_sqrt(dd * out->frac * out->frac);
         out->impact = (f32)((double)(MDL_SPHERE_VOLUME * sphere[3]) * crt_sqrt(sphere[3]));   // volume
         out->part = NULL;
     }
     return 1;
 }
 RE_HOOK(0x00464840, Model_RayTest);
+
+RE_VAR_DATA(0x005F7810, 0x24, void*[9], g_CraftCameraTables,
+{
+    (void*)RE_ADDR(0x005F6910), (void*)RE_ADDR(0x005F6CD0), (void*)RE_ADDR(0x005F5650), (void*)RE_ADDR(0x005F7090),
+    (void*)RE_ADDR(0x005F6190), (void*)RE_ADDR(0x005F5A10), (void*)RE_ADDR(0x005F5DD0), (void*)RE_ADDR(0x005F6550),
+    (void*)RE_ADDR(0x005F7450),
+});

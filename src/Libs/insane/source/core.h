@@ -132,7 +132,7 @@ typedef struct InsaneBitmap {
     s32 unk18;          /* +0x18 0 */
     s32 unk1c;          /* +0x1c 0 */
     s32 kind;           /* +0x20 0 indexed, 1 RGB, 2 RGB + alpha */
-    s32 fmt24;          /* +0x24 indexed: palette pointer; RGB: red bits */
+    intptr_t fmt24;     /* +0x24 indexed: palette pointer; RGB: red bits */
     s32 fmt28;          /* +0x28 indexed: palette entries; RGB: green bits */
     s32 blueBits;       /* +0x2c */
     s32 redShift;       /* +0x30 */
@@ -204,7 +204,7 @@ typedef struct TextAnimResVtbl {
     s32 (*Open)(void **handle, const char *name);   /* +0x00 0 ok */
     void (*Close)(void **handle);                   /* +0x04 */
     void (*DrawFrame)(void *handle, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y,
-                      u32 color, u32 bg, s32 frame, s32 mode, s32 unused); /* +0x08 */
+                      u32 color, u32 bg, s32 frame, s32 mode, uintptr_t pos); /* +0x08 pos: the character's address or 0 */
     void *fn0c;
     void *fn10;
     s32 (*GetFrameWidth)(void *handle, s32 frame);  /* +0x14 */
@@ -248,15 +248,15 @@ typedef struct TextVtbl {
                      u32 bg, u32 flags, char c);                           /* +0x20 */
 } TextVtbl;
 
-_Static_assert(sizeof(MemTrackNode) == 0x1c, "MemTrackNode is 0x1c bytes");
-_Static_assert(sizeof(TimerSlot) == 0x20, "TimerSlot is 0x20 bytes");
-_Static_assert(sizeof(TimerVtbl) == 0x24, "TimerVtbl has 9 slots");
-_Static_assert(sizeof(RegistryVtbl) == 0x1c, "RegistryVtbl has 7 slots");
-_Static_assert(sizeof(PolyglotTable) == 0x10, "PolyglotTable is 16 bytes");
-_Static_assert(sizeof(InsaneBitmap) == 0x54, "InsaneBitmap header is 0x54 bytes");
-_Static_assert(sizeof(ImageBank) == 0x20, "ImageBank header is 0x20 bytes");
-_Static_assert(sizeof(ImageBankSlot) == 0x10, "ImageBankSlot is 16 bytes");
-_Static_assert(sizeof(ImageBankEntry) == 0x14, "ImageBankEntry is 20 bytes");
-_Static_assert(sizeof(TextFont) == 0x18, "TextFont is 0x18 bytes");
-_Static_assert(sizeof(TextAnimResVtbl) == 0x20, "TextAnimResVtbl covers 8 slots");
-_Static_assert(sizeof(LecShareEntry) == 12, "LecShareEntry is 12 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(MemTrackNode) == 0x1c), "MemTrackNode is 0x1c bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(TimerSlot) == 0x20), "TimerSlot is 0x20 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(TimerVtbl) == 0x24), "TimerVtbl has 9 slots");
+_Static_assert(sizeof(void*) != 4 || (sizeof(RegistryVtbl) == 0x1c), "RegistryVtbl has 7 slots");
+_Static_assert(sizeof(void*) != 4 || (sizeof(PolyglotTable) == 0x10), "PolyglotTable is 16 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(InsaneBitmap) == 0x54), "InsaneBitmap header is 0x54 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(ImageBank) == 0x20), "ImageBank header is 0x20 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(ImageBankSlot) == 0x10), "ImageBankSlot is 16 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(ImageBankEntry) == 0x14), "ImageBankEntry is 20 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(TextFont) == 0x18), "TextFont is 0x18 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(TextAnimResVtbl) == 0x20), "TextAnimResVtbl covers 8 slots");
+_Static_assert(sizeof(void*) != 4 || (sizeof(LecShareEntry) == 12), "LecShareEntry is 12 bytes");

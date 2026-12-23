@@ -4,7 +4,7 @@
 // the game calls the service (the module is only registered); the code is kept as the original has it.
 //
 // Module table "LECMODULE=insane_virtherc" at 0x6458e8 (register, unregister, startup, shutdown) and
-// service table "VIRTHERC=insane" at 0x6458f8 (9 slots, VirtHercVtbl) live in the EXE's data.
+// service table "VIRTHERC=insane" at 0x6458f8 (9 slots, VirtHercVtbl) are at the end of this file.
 
 #include <stdarg.h>
 #include <string.h>
@@ -14,19 +14,24 @@
 #include "Libs/insane/source/insane.h"
 #include "Libs/insane/source/window/window.h"
 
-#define g_vhMemory    RE_GLOBAL(0x00703100, void *)           // "MEMORY.workspace" table
-#define g_vhBitmapSvc RE_GLOBAL(0x00703104, BitmapVtbl *)     // "BITMAP.storage" table
-#define g_vhHost      RE_GLOBAL(0x00703108, LecShareHost *)
+RE_VAR(0x00703100, void *, g_vhMemory);  // "MEMORY.workspace" table
+RE_VAR_DEF(0x00703100, 0x4, void *, g_vhMemory);
+RE_VAR(0x00703104, BitmapVtbl *, g_vhBitmapSvc);  // "BITMAP.storage" table
+RE_VAR_DEF(0x00703104, 0x4, BitmapVtbl *, g_vhBitmapSvc);
+RE_VAR(0x00703108, LecShareHost *, g_vhHost);
+RE_VAR_DEF(0x00703108, 0x4, LecShareHost *, g_vhHost);
 #define g_vhCols      RE_GLOBAL(0x0070310C, s32)              // 0x50
 #define g_vhRows      RE_GLOBAL(0x00703110, s32)              // 0x19
-#define g_vhBitmap    RE_GLOBAL(0x00703118, InsaneBitmap *)
+RE_VAR(0x00703118, InsaneBitmap *, g_vhBitmap);
+RE_VAR_DEF(0x00703118, 0x4, InsaneBitmap *, g_vhBitmap);
 #define g_vhCurX      RE_GLOBAL(0x0070311C, u32)
 #define g_vhCurY      RE_GLOBAL(0x00703120, u32)
 #define g_vhText      RE_ARRAY(0x00703124, char)              // vsprintf buffer
-#define g_vhParam     RE_GLOBAL(0x0070350C, void *)
+RE_VAR(0x0070350C, void *, g_vhParam);
+RE_VAR_DEF(0x0070350C, 0x4, void *, g_vhParam);
 
-#define g_vhModuleTable ((void *)RE_ADDR(0x006458E8))
-#define g_vhService     ((void *)RE_ADDR(0x006458F8))
+RE_VAR(0x006458E8, void *[4], g_vhModuleTable);
+RE_VAR(0x006458F8, void *[9], g_vhService);
 
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_Clear, (InsaneBitmap *bm, u8 value));
 RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap * dst, void *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
@@ -213,3 +218,15 @@ static void __cdecl VirtHerc_Advance(s32 newline, s32 wrap)
     memset(g_vhBitmap->bits + g_vhBitmap->pitch * (g_vhBitmap->height - 1), 0x20, (u32)(g_vhBitmap->width - 2));
 }
 RE_HOOK(0x005B8C4B, VirtHerc_Advance);
+
+RE_VAR_DATA(0x006458E8, 0x10, void *[4], g_vhModuleTable,
+{
+    (void*)VirtHerc_Register, (void*)VirtHerc_Unregister, (void*)VirtHerc_Startup, (void*)VirtHerc_Shutdown,
+});
+
+RE_VAR_DATA(0x006458F8, 0x24, void *[9], g_vhService,
+{
+    (void*)VirtHerc_SetCursor, (void*)VirtHerc_GetCursor, (void*)VirtHerc_PutChar, (void*)VirtHerc_Printf,
+    (void*)VirtHerc_PrintfClip, (void*)VirtHerc_FillRect, (void*)VirtHerc_GetRows, (void*)VirtHerc_GetCols,
+    (void*)VirtHerc_GetRowPtr,
+});

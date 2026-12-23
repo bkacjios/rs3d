@@ -24,5 +24,5 @@ void __cdecl Camera_ClipToWorld(Camera* cam) { ((CamFn)RE_CODE(0x0045EB30))(cam)
 typedef void(__cdecl* CamDtFn)(Camera*, f32);
 void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt) { ((CamDtFn)RE_CODE(0x0045EEA3))(cam, dt); }
 void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt) { ((CamDtFn)RE_CODE(0x0045FD56))(cam, dt); }
-typedef void(__cdecl* RespawnFn)(s32, s32);
-void __cdecl Camera_Respawn(s32 vp, s32 ref) { ((RespawnFn)RE_CODE(0x004642DB))(vp, ref); }
+typedef void(__cdecl* RespawnFn)(s32, const char*);
+void __cdecl Camera_Respawn(s32 vp, const char* ref) { ((RespawnFn)RE_CODE(0x004642DB))(vp, ref); }

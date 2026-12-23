@@ -6,15 +6,21 @@
 #include "musyx/lib.h"
 
 #define g_sndActive       RE_GLOBAL(0x006E1940, u8)
-#define g_s3dGroups       ((S3D_EMITTER_GROUP*)RE_ADDR(0x006E0D98))
-#define g_s3dRunNodes     ((S3D_RUN_NODE*)RE_ADDR(0x006E0F18))
+RE_VAR(0x006E0D98, S3D_EMITTER_GROUP[32], g_s3dGroups);
+RE_VAR_DEF(0x006E0D98, 0x180, S3D_EMITTER_GROUP[32], g_s3dGroups);
+RE_VAR(0x006E0F18, S3D_RUN_NODE[32], g_s3dRunNodes);
+RE_VAR_DEF(0x006E0F18, 0x180, S3D_RUN_NODE[32], g_s3dRunNodes);
 #define g_s3dNumGroups    RE_GLOBAL(0x006E1098, u8)
-#define g_s3dTempEmitter  RE_GLOBAL(0x006E10A0, SND_EMITTER)
-#define g_s3dStartNodes   ((S3D_START_NODE*)RE_ADDR(0x006E10E8))
+RE_VAR(0x006E10A0, SND_EMITTER, g_s3dTempEmitter);
+RE_VAR_DEF(0x006E10A0, 0x44, SND_EMITTER, g_s3dTempEmitter);
+RE_VAR(0x006E10E8, S3D_START_NODE[32], g_s3dStartNodes);
+RE_VAR_DEF(0x006E10E8, 0x380, S3D_START_NODE[32], g_s3dStartNodes);
 #define g_s3dNumRunNodes  RE_GLOBAL(0x006E1468, u8)
 #define g_s3dNumStartNodes RE_GLOBAL(0x006E1469, u8)
-#define g_s3dListenerRoot RE_GLOBAL(0x007DF120, SND_LISTENER*)
-#define g_s3dEmitterRoot  RE_GLOBAL(0x007DF124, SND_EMITTER*)
+RE_VAR(0x007DF120, SND_LISTENER *, g_s3dListenerRoot);
+RE_VAR_DEF(0x007DF120, 0x4, SND_LISTENER *, g_s3dListenerRoot);
+RE_VAR(0x007DF124, SND_EMITTER *, g_s3dEmitterRoot);
+RE_VAR_DEF(0x007DF124, 0x4, SND_EMITTER *, g_s3dEmitterRoot);
 
 u32 __fastcall synthFXStart(u16 fxId, u8 vol, u8 pan);
 u32 __fastcall sndFXStart(u16 fxId, u8 vol, u8 pan);

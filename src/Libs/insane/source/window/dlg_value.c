@@ -11,7 +11,7 @@
 // Sends a message to a control's window proc when it has one (the original tests the proc pointer first, and
 // always passes 0 as the user data).
 #define DLG_SEND(w, msg, a, p1, p2, p3, p4) \
-    ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (s32)(p1), (s32)(p2), (s32)(p3), (s32)(p4)) : 0)
+    ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (intptr_t)(p1), (intptr_t)(p2), (intptr_t)(p3), (intptr_t)(p4)) : 0)
 
 // The labels of a radio row are cut from the row text at every TAB into 11 strings of at most 99 characters at 0x6cfc98
 // (Win_CreateRadioGroup is given the first as title and the table 0x63a860 for the other ones).
@@ -47,7 +47,7 @@ RE_HOOK(0x0055AE7E, Dlg_ValueFieldNotify);
 
 // 0055ad8c: radio row. Message 5: the value is lo + the selected entry. Message 0 (paint): cuts the row text at the TABs
 // into g_dlgSplitText (the radio group reads its labels from there). Returns 2 for the paint, 0 otherwise.
-s32 __cdecl Dlg_ValueRadioNotify(GuiWindow *win, s32 msg, s32 a, DlgValueRow *row, s32 p1)
+s32 __cdecl Dlg_ValueRadioNotify(GuiWindow *win, s32 msg, s32 a, DlgValueRow *row, intptr_t p1)
 {
     (void)win; (void)a;
     if (msg == GMSG_NOTIFY) {
@@ -86,7 +86,7 @@ s32 __cdecl Dlg_RunSliderNotify(GuiWindow *win, s32 msg, s32 a, DlgItem *item, s
         DlgTemplate *tpl = item->owner;
         *item->value = position + item->min;
         if (tpl->callback != 0)
-            tpl->result = tpl->callback(win->surface, &win->surfaceRect, ((s32)item - (s32)tpl->items) / 0x5c);
+            tpl->result = tpl->callback(win->surface, &win->surfaceRect, ((intptr_t)item - (intptr_t)tpl->items) / (s32)sizeof(DlgItem));
         return 0;
     }
     if (msg != GMSG_PAINTED)
@@ -121,7 +121,7 @@ s32 __cdecl Dlg_RunSetNumberNotify(GuiWindow *win, s32 msg, s32 a, DlgItem *item
         Dlg_Sscanf(text, "%ld", item->value);
         *item->value = *item->value > item->max ? item->max : (*item->value < item->min ? item->min : *item->value);
         if (tpl->callback != 0)
-            tpl->result = tpl->callback(win->surface, &win->surfaceRect, ((s32)item - (s32)tpl->items) / 0x5c);
+            tpl->result = tpl->callback(win->surface, &win->surfaceRect, ((intptr_t)item - (intptr_t)tpl->items) / (s32)sizeof(DlgItem));
         GuiWindow *bar = item->control;
         DLG_SEND(bar, GMSG_COMMAND, 0xf, *item->value - item->min, item->max - item->min, 0, 0);
         s32 pg = item->max - item->min + 1;

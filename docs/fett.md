@@ -28,10 +28,11 @@ Every class is a LECMODULE (`swe_<name>`) that publishes `SCROBJECT=<name>`, a 1
 
 ## 3. Screen object
 
-`FettObject` common header (0x1b0 bytes): LecNode at +0 (global list head 0x7085f0), class index +8, name
+`FettObject` common header (0x1e0 bytes, `fett.h`): LecNode at +0 (global list head 0x7085f0), class index +8, name
 +0xc, rect +0x34, anchors +0x44, colour +0x70, flags +0x98 (bit0 visible, bit2 hidden, bit3 jump to the
 linked view on activate, bit4 has code, bit8 disabled), code handle +0x9c, link view +0xa4 (200 bytes),
-link target +0x16c (64 bytes), class vtable +0x1ac. Class data follows (arrow 0x1fc total, radio 0x2e0).
+link target +0x16c (64 bytes), class vtable +0x1ac. Class data follows; each class has its struct in
+`Fett/source/O_<class>.h` (FIELD in `fett.h`). Objects are saved as script text, never as memory blocks.
 
 Class vtable slots: 0 Describe, 1 Create, 2 Destroy, 3 ReadScript, 4 WriteScript, 8 Refresh, 9 Layout,
 10 Draw, 11 EditText, 12 EditProperties, 15 ResizeQuery, 16 MouseEvent(obj,x,y,buttons), 17 SetValue,

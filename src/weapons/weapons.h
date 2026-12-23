@@ -2,6 +2,8 @@
 // Layouts read from the handlers; see docs/sim.md "Weapons".
 #pragma once
 #include "craft/craft_obj.h"
+#include "main/viewport.h"   // DrawMsgArgs
+#include "world/dlight_flags.h"
 
 // Creation record of a projectile object (MSG_CREATE data of Laser/Bomb/Missile_Handler).
 typedef struct ProjectileParams ProjectileParams;
@@ -15,7 +17,7 @@ struct ProjectileParams {
     u16 damage;         // +0x1c
     u16 pad;
 };
-_Static_assert(sizeof(ProjectileParams) == 0x20, "ProjectileParams size");
+RE_LAYOUT32(ProjectileParams, 0x20);
 
 // Laser bolt variables (obj->mem). Homing types (1, 4, 5) get a 0x108-byte gsys_malloc block,
 // the others use the object's own 0x100-byte block and never touch +0xe8...
@@ -27,7 +29,7 @@ enum LaserTypeBits {
 typedef enum LaserTypeBits LaserTypeBits;
 typedef struct LaserVars LaserVars;
 struct LaserVars {
-    u8 inst[0x9c];      // +0x00 single-object ModelInst (Model_CreateSingleInst); matrix at +0x28
+    SingleInst inst;    // +0x00
     ObjBody body;       // +0x9c frame (obj->frame points here) and velocity
     HalVec3 size;       // +0xcc model scale; size.z also pushes the start point forward
     f32 age;            // +0xd8 seconds
@@ -47,7 +49,7 @@ struct LaserVars {
     u8 homing;          // +0x104
     u8 pad_105[3];
 };
-_Static_assert(sizeof(LaserVars) == 0x108, "LaserVars size");
+RE_LAYOUT32(LaserVars, 0x108);
 
 // MSG 10 (weapon modifier) data, sent by the craft secondary code and the mission scripts [I].
 typedef struct LaserModifyMsg LaserModifyMsg;
@@ -78,7 +80,7 @@ struct DLightParams {
 };
 
 // Camera-facing sprite record (0x30 bytes) of bombs and explosions.c effects, linked into the
-// view's sprite list (DrawMsgArgs +0x48 -> +0x20) by the MSG_DRAW handlers.
+// view's sprite list (DrawMsgArgs.overlay) by the MSG_DRAW handlers.
 typedef struct ViewSprite ViewSprite;
 struct ViewSprite {
     ViewSprite* next;   // +0x00
@@ -87,14 +89,14 @@ struct ViewSprite {
     u16 pad_0e;
     u16 flags;          // +0x10 0x300 (0x100 explosions); | rand() & 0x1c00 for the effects
     u16 sprite;         // +0x12 g_BombSpriteId
-    u8 unk_14[0xc];
+    u8 unk_14[0xc];     // +0x14 HalSprite.pos2 and, at +0x1c, angle
     f32 width;          // +0x20
     f32 height;         // +0x24
-    u16 unk_28;
-    u16 unk_2a;
+    u16 pivotX;         // +0x28 as HalSprite
+    u16 pivotY;         // +0x2a
     u8 rgba[4];         // +0x2c colour; [3] alpha
 };
-_Static_assert(sizeof(ViewSprite) == 0x30, "ViewSprite size");
+_Static_assert(sizeof(void*) != 4 || (sizeof(ViewSprite) == 0x30), "ViewSprite size");
 
 // Bomb variables (gsys_malloc'd, 0xdc bytes): the bomb and two trailing glow sprites.
 typedef struct BombVars BombVars;
@@ -112,7 +114,7 @@ struct BombVars {
     u8 exploded;        // +0xd9 MSG_DESTROY plays the explosion
     u8 pad_da[2];
 };
-_Static_assert(sizeof(BombVars) == 0xdc, "BombVars size");
+_Static_assert(sizeof(void*) != 4 || (sizeof(BombVars) == 0xdc), "BombVars size");
 
 // Missile / torpedo variables (obj->mem, 0xc4 of the 0x100-byte block), wpn_missile.c.
 typedef struct MissileVars MissileVars;
@@ -144,32 +146,33 @@ struct MissileVars {
     s16 trailId;        // +0x78 smoke trail (Sfx_CreateTrail)
     u8 targetIsPlayer;  // +0x7a
     u8 soundOn;         // +0x7b engine sound emitter below is active
-    u8 emitter[0x44];   // +0x7c MusyX emitter of the engine sound
+    SND_EMITTER emitter;    // +0x7c of the engine sound
     u8 soundSlot;       // +0xc0 index into g_MissileEmitters or 0xff
     u8 splits;          // +0xc1 cluster missile: Missile_Split at burn-out
-    u8 unk_c2;          // +0xc2 MSG 10 kind 5
+    u8 unk_c2;          // +0xc2 set by MSG 10 kind 5; not read
     u8 passTarget;      // +0xc3 MSG 10 kind 0 on a cluster missile: Missile_Split aims the parts
 };
-_Static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
+RE_LAYOUT32(MissileVars, 0xc4);
 
 // ---- globals ---------------------------------------------------------------------------------
-#define g_LaserEmitters      RE_ARRAY(0x0064C4A8, u8)      // 4 MusyX emitters, 0x44 bytes each
+RE_VAR(0x0064C4A8, SND_EMITTER[4], g_LaserEmitters);
 #define g_LaserEmitterFree   RE_ARRAY(0x0064C474, u8)      // stack of free emitter slots
 #define g_LaserEmitterCount  RE_GLOBAL(0x0064C460, u8)     // free slots on the stack
-#define g_LaserModels        RE_ARRAY(0x0064C5B8, ModelDef*) // per projectile type
+RE_VAR(0x0064C5B8, ModelDef*[15], g_LaserModels);  // per projectile type
 #define g_LaserProbePhase    RE_GLOBAL(0x0064C5F4, u8)     // 0..2, spreads the hit tests
 #define g_PlayerHitCount     RE_GLOBAL(0x007041D8, s32)    // player 0 shots that hit (stats) [I]
 #define g_RenderFrameCount   RE_GLOBAL(0x00704FE4, u32)
 #define g_ListenerPos        RE_GLOBAL(0x00707A80, HalVec3) // camera position (Audio_UpdateListener)
-#define g_LightPalette       RE_GLOBAL(0x00704070, void*)
+RE_VAR(0x00704070, void *, g_LightPalette);
 #define g_BombSpriteId       RE_GLOBAL(0x0064C5F8, u16)
 #define g_AudioDataStatic    RE_GLOBAL(0x007041CF, u8)     // g_audioDataStatic: no stats when set
-#define g_MissileEmitters    RE_ARRAY(0x0064C608, u8)      // 4 MusyX emitters, 0x44 bytes each
+RE_VAR(0x0064C608, SND_EMITTER[4], g_MissileEmitters);
 #define g_MissileEmitterFree RE_ARRAY(0x0064C718, u8)
 #define g_MissileEmitterCount RE_GLOBAL(0x0064C600, u8)
-#define g_ProjectileModelNames RE_ARRAY(0x00601CE0, const char*) // per type: red_laser, ..., ph_torp
+RE_VAR(0x00601CE0, const char*[15], g_ProjectileModelNames);  // per type: red_laser, ..., ph_torp
 #define g_MissileLod         RE_ARRAY(0x00601FB0, f32)     // {2, 0, 0.5, 0.5}
-#define g_ParticleColours    RE_GLOBAL(0x00704CC8, u8*)    // trail colour tables (+0x140...)
+RE_VAR(0x00704CC8, u32 *, g_ParticleColors);  // trail colour tables (+0x140...)
+#define g_ParticleColors_bytes RE_VIEW(u8 *, g_ParticleColors)
 #define g_CurrentLevel       RE_GLOBAL(0x00704264, u32)
 #define g_LaserLodPlayer     RE_ARRAY(0x00601D28, f32)     // {2, 4}
 #define g_LaserLodOther      RE_ARRAY(0x00601D20, f32)     // {0.7, 1.2}
@@ -180,7 +183,7 @@ _Static_assert(sizeof(MissileVars) == 0xc4, "MissileVars size");
 RE_FUNC(0x00470B6F, ModelInst*, __cdecl, Model_CreateSingleInst, (ModelDef* def, void* buf));
 RE_FUNC(0x00466142, void, __cdecl, Object_GetCenter, (void* inst, HalVec3* out));
 // Nearest object of `list` (not ignoreId) hit by the sweep pos..pos + vel * lead (fraction in
-// out->unk_18, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
+// out->frac, only fractions < 2 count); *out holds the last model hit. 0xffff = none.
 u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out);
 RE_FUNC(0x004D40E1, s32, __cdecl, DLight_Handler, (GameObj* obj, s16 msg, void* data));
 // Sfx_* (visual effects): include main/sfx.h.
@@ -219,18 +222,17 @@ void __cdecl Explosion_LoadTextures(void);
 void __cdecl Shockwave_Spawn(HalVec3* pos);
 void __cdecl Shockwave_SpawnType(HalVec3* pos, s8 type);
 
-// MSG_DRAW: places a sprite at pos relative to the camera (DrawMsgArgs +0x18, * 256) and pushes
-// it on the view's sprite list (DrawMsgArgs +0x48 -> +0x20).
-static inline void View_PushSprite(ViewSprite* s, const HalVec3* pos, u8* args)
+// MSG_DRAW: places a sprite at pos relative to the camera (* 256) and pushes it on the view's sprite list.
+static inline void View_PushSprite(ViewSprite* s, const HalVec3* pos, const DrawMsgArgs* args)
 {
-    const f32* cam = (const f32*)(args + 0x18);
-    ViewSprite** head = (ViewSprite**)(*(u8**)(args + 0x48) + 0x20);
-    s->x = (s16)(s32)((pos->x - cam[0]) * 256.0f);
-    s->y = (s16)(s32)((pos->y - cam[1]) * 256.0f);
-    s->z = (s16)(s32)((pos->z - cam[2]) * 256.0f);
-    s->next = *head;
+    const HalVec3* cam = &args->camera.pos;
+    HalObject* list = args->overlay;
+    s->x = (s16)(s32)((pos->x - cam->x) * 256.0f);
+    s->y = (s16)(s32)((pos->y - cam->y) * 256.0f);
+    s->z = (s16)(s32)((pos->z - cam->z) * 256.0f);
+    s->next = list->prims;
     if (s->next)
         s->next->prev = s;
     s->prev = NULL;
-    *head = s;
+    list->prims = s;
 }

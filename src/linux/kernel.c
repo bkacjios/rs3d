@@ -65,8 +65,8 @@ static void InitCond(pthread_cond_t* c)
 
 static Object* Find(HANDLE h)   // s_lock held
 {
-    const uintptr_t i = (uintptr_t)h / 4 - 1;
-    Object* o = (uintptr_t)h % 4 == 0 && i < MAX_HANDLES ? s_handles[i] : NULL;
+    const u32 i = (u32)(uintptr_t)h / 4 - 1;
+    Object* o = (u32)(uintptr_t)h % 4 == 0 && i < MAX_HANDLES ? s_handles[i] : NULL;
     if (!o)
         t_lastError = ERROR_INVALID_HANDLE;
     return o;
@@ -110,7 +110,7 @@ BOOL WINAPI CloseHandle(HANDLE h)
     pthread_mutex_lock(&s_lock);
     Object* o = Find(h);
     if (o) {
-        s_handles[(uintptr_t)h / 4 - 1] = NULL;
+        s_handles[(u32)(uintptr_t)h / 4 - 1] = NULL;
         Unref(o);
     }
     pthread_mutex_unlock(&s_lock);
@@ -313,6 +313,42 @@ DWORD WINAPI WaitForSingleObject(HANDLE h, DWORD ms) { return WaitForMultipleObj
 
 // ---- critical sections ----
 
+#ifdef RE_64
+// A mutex is larger than the game's critical section, which holds its address instead: from the first use, since some are
+// used without InitializeCriticalSection.
+typedef struct Section { pthread_mutex_t* mutex; } Section;
+
+static pthread_mutex_t* Mutex(CRITICAL_SECTION* cs)
+{
+    pthread_mutex_t* m = ((Section*)cs)->mutex;
+    if (m)
+        return m;
+    m = malloc(sizeof *m);
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(m, &a);
+    pthread_mutexattr_destroy(&a);
+    pthread_mutex_t* other = NULL;
+    if (__atomic_compare_exchange_n(&((Section*)cs)->mutex, &other, m, false, __ATOMIC_SEQ_CST, __ATOMIC_SEQ_CST))
+        return m;
+    free(m);                 // another thread was faster
+    return ((Section*)cs)->mutex;
+}
+
+void WINAPI InitializeCriticalSection(CRITICAL_SECTION* cs) { memset(cs, 0, sizeof *cs); }
+void WINAPI EnterCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_lock(Mutex(cs)); }
+void WINAPI LeaveCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_unlock(Mutex(cs)); }
+
+void WINAPI DeleteCriticalSection(CRITICAL_SECTION* cs)
+{
+    pthread_mutex_t* m = ((Section*)cs)->mutex;
+    if (m)
+        pthread_mutex_destroy(m);
+    free(m);
+    memset(cs, 0, sizeof *cs);
+}
+#else
 _Static_assert(sizeof(pthread_mutex_t) == sizeof(CRITICAL_SECTION), "a mutex must fit in place of the critical section");
 
 void WINAPI InitializeCriticalSection(CRITICAL_SECTION* cs)
@@ -327,6 +363,7 @@ void WINAPI InitializeCriticalSection(CRITICAL_SECTION* cs)
 void WINAPI EnterCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_lock((pthread_mutex_t*)cs); }
 void WINAPI LeaveCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_unlock((pthread_mutex_t*)cs); }
 void WINAPI DeleteCriticalSection(CRITICAL_SECTION* cs) { pthread_mutex_destroy((pthread_mutex_t*)cs); }
+#endif
 
 // ---- threads ----
 

@@ -23,20 +23,20 @@ RE_HOOK(0x00417FC2, Interceptor_Control);
 
 void __cdecl Interceptor_FireLasers(InterceptorVars* vars, u32 gun);
 
-// 0x0041853c: four guns. Fire mode 0: one gun at a time (refireDelay); 1: pairs (unk_168);
-// 2: all four (unk_168 * 1.5). Action 0xf cycles the 3 modes. Then the auto-aim target.
+// 0x0041853c: four guns. Fire mode 0: one gun at a time (refireDelay); 1: pairs (refireDelayMulti);
+// 2: all four (refireDelayMulti * 1.5). Action 0xf cycles the 3 modes. Then the auto-aim target.
 void __cdecl Interceptor_Update(InterceptorVars* vars, f32 dt)
 {
     CraftVars* cv = Player_Craft(vars->player);
     if (Craft_IsPlayerControlled(cv)) {
         if (Craft_LaserTrigger(cv, vars->player, dt)) {
             if (cv->fireMode == 1) {
-                cv->refireTimer += cv->unk_168;
+                cv->refireTimer += cv->refireDelayMulti;
                 Interceptor_FireLasers(vars, cv->gunIndex);
                 Interceptor_FireLasers(vars, cv->gunIndex + 1);
                 cv->gunIndex ^= 2;
             } else if (cv->fireMode == 2) {
-                cv->refireTimer = (f32)(cv->refireTimer + cv->unk_168 * 1.5);
+                cv->refireTimer = (f32)(cv->refireTimer + cv->refireDelayMulti * 1.5);
                 Interceptor_FireLasers(vars, 0);
                 Interceptor_FireLasers(vars, 1);
                 Interceptor_FireLasers(vars, 2);
@@ -65,7 +65,7 @@ void __cdecl Interceptor_Init(InterceptorVars* vars, s32 player, u16 status);
 s32 __cdecl Interceptor_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x18, "tie_inter", "iv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\interceptor.c", 479, 488,
+        sizeof(InterceptorVars), "tie_inter", "iv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\interceptor.c", 479, 488,
         ((void*)(RE_ADDR(0x00646148))), 0.125f, 0.125f, 7, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Interceptor_Init)), ((void (__cdecl*)(void*, f32))(Interceptor_Control)), ((void (__cdecl*)(void*, f32))(Interceptor_Update)), NULL,
     };
@@ -115,7 +115,7 @@ static const CraftTuning kInterceptorTuning = {
     .deadzoneY = 0.1f,
     .refireTimer = 0.0f,
     .refireDelay = 0.08f,
-    .unk_168 = 0.32f,
+    .refireDelayMulti = 0.32f,
     .unk_170 = 0.0f,
     .unk_174 = 0.08f,
 };

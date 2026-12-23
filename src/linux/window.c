@@ -679,7 +679,8 @@ int linux_NativeWindow(void** display, void** window)
         return 1;
     }
     *display = SDL_GetPointerProperty(p, SDL_PROP_WINDOW_X11_DISPLAY_POINTER, NULL);
-    *window = (void*)(uintptr_t)SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    const uintptr_t number = (uintptr_t)SDL_GetNumberProperty(p, SDL_PROP_WINDOW_X11_WINDOW_NUMBER, 0);
+    *window = (void*)number;
     return 0;
 }
 

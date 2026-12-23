@@ -13,19 +13,26 @@ void __fastcall hal_MtxRotateVector(HalMatrix* m, HalVec3* in, HalVec3* out);
 f32 __fastcall hal_VecLength(HalVec3* v);
 f32 __fastcall hal_VecNormalize(HalVec3* v);
 
-#define g_lightPool         RE_ARRAY(0x006d2758, HalLight)    // 32 entries of 0x58 bytes
-#define g_lightPoolEnd      RE_ADDR(0x006D3200)                        // address of the last entry
-#define g_lightFreeList     RE_GLOBAL(0x006d271c, HalLight*)
-#define g_lightViewLights   RE_GLOBAL(0x006d2750, HalLight*)
-#define g_lightObjLights    RE_GLOBAL(0x006de2e0, HalLight*)
+RE_VAR(0x006D2758, HalLight[32], g_lightPool);  // 32 entries of 0x58 bytes
+RE_VAR_DEF(0x006D2758, 0xb00, HalLight[32], g_lightPool);
+#define g_lightPoolLast     (&g_lightPool[31])
+RE_VAR(0x006D271C, HalLight *, g_lightFreeList);
+RE_VAR_DEF(0x006D271C, 0x4, HalLight *, g_lightFreeList);
+RE_VAR(0x006D2750, HalLight *, g_lightViewLights);
+RE_VAR_DEF(0x006D2750, 0x4, HalLight *, g_lightViewLights);
+RE_VAR(0x006DE2E0, HalLight *, g_lightObjLights);
+RE_VAR_DEF(0x006DE2E0, 0x4, HalLight *, g_lightObjLights);
 #define g_lightMatrix       RE_GLOBAL(0x006d2720, HalMatrix)  // object -> view
 #define g_lightNormalBits   RE_ARRAY(0x006de258, u32)         // 32 dwords: "normal already shaded" bitmap
-#define g_lightAmbient      RE_GLOBAL(0x006d2710, void*)      // record read by light_ShadeVertices (+0xc, +0x10)
-#define g_lightVerts        RE_GLOBAL(0x006d270c, void*)
-#define g_lightVertsExtra   RE_GLOBAL(0x006de2dc, void*)
+RE_VAR(0x006D2710, void *, g_lightAmbient);  // record read by light_ShadeVertices (+0xc, +0x10)
+RE_VAR_DEF(0x006D2710, 0x4, void *, g_lightAmbient);
+RE_VAR(0x006D270C, void *, g_lightVerts);
+RE_VAR_DEF(0x006D270C, 0x4, void *, g_lightVerts);
+#define g_lightNumVerts     RE_GLOBAL(0x006de2dc, u32)
 #define g_lightVertsFloat   RE_GLOBAL(0x006de2d8, u8)
-#define g_lightNormals      RE_GLOBAL(0x006d2708, void*)
-#define g_lightArg5         RE_GLOBAL(0x006d2714, void*)
+RE_VAR(0x006D2708, void *, g_lightNormals);
+RE_VAR_DEF(0x006D2708, 0x4, void *, g_lightNormals);
+#define g_lightNumNormals   RE_GLOBAL(0x006d2714, u32)
 #define g_lightNormalsFloat RE_GLOBAL(0x006d2718, u8)
 
 #ifdef __i386__
@@ -41,14 +48,14 @@ static inline long double x87_cos(long double a) { return __builtin_cosl(a); }
 
 // 00581e50: vertex/normal arrays for the next light_ShadeVertices (Gouraud/lit meshes). The *Float flags
 // say whether the arrays hold f32 xyz (12 bytes) or s16 xyz + pad (8 bytes, scaled by 1/256-ish). Stack args.
-void __fastcall light_SetVertexArrays(void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5,
+void __fastcall light_SetVertexArrays(void* verts, u32 numVerts, u8 vertsFloat, void* normals, u32 numNormals,
                                       u8 normalsFloat)
 {
     g_lightVerts = verts;
-    g_lightVertsExtra = vertsExtra;
+    g_lightNumVerts = numVerts;
     g_lightVertsFloat = vertsFloat;
     g_lightNormals = normals;
-    g_lightArg5 = arg5;
+    g_lightNumNormals = numNormals;
     g_lightNormalsFloat = normalsFloat;
 }
 RE_HOOK(0x00581E50, light_SetVertexArrays);
@@ -71,11 +78,11 @@ void light_InitPool(void)
 {
     g_lightFreeList = &g_lightPool[0];
     g_lightPool[0].prev = NULL;
-    for (HalLight* l = &g_lightPool[0]; (uintptr_t)l < g_lightPoolEnd; l++) {
+    for (HalLight* l = &g_lightPool[0]; l < g_lightPoolLast; l++) {
         l->next = l + 1;
         l[1].prev = l;
     }
-    ((HalLight*)g_lightPoolEnd)->next = NULL;
+    g_lightPoolLast->next = NULL;
     g_lightViewLights = NULL;
     g_lightObjLights = NULL;
 }
@@ -117,22 +124,20 @@ void __fastcall light_Add(HalLight* src, u8 viewLight)
 }
 RE_HOOK(0x00581F60, light_Add);
 
-// 00581ff0: world -> object space. Reads world pos (+0x0c) / dir (+0x18); writes pos (+0x38), dir (+0x44),
-// rangeXf (+0x50: length of the range vector after the matrix) and, for spots, cosHalfCone (+0x54).
+// 00581ff0: world -> object space. Reads worldPos / worldDir; writes pos, dir, rangeXf (length of the range
+// vector after the matrix) and, for spots, cosHalfCone.
 void __fastcall light_Transform(HalLight* l, HalMatrix* m)
 {
-    HalVec3* worldPos = (HalVec3*)((u8*)l + 0x0c);
-    HalVec3* worldDir = (HalVec3*)((u8*)l + 0x18);
     switch (l->type) {
     case 1:     // directional
-        hal_MtxRotateVector(m, worldDir, &l->dir);
+        hal_MtxRotateVector(m, &l->worldDir, &l->dir);
         hal_VecNormalize(&l->dir);
         break;
     case 2:     // point
     case 3:     // spot
-        hal_MtxTransformPoint(m, worldPos, &l->pos);
+        hal_MtxTransformPoint(m, &l->worldPos, &l->pos);
         if (l->type == 3) {
-            hal_MtxRotateVector(m, worldDir, &l->dir);
+            hal_MtxRotateVector(m, &l->worldDir, &l->dir);
             hal_VecNormalize(&l->dir);
         }
         if (l->range != 0.0f) {
@@ -216,7 +221,7 @@ void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgbaPt
             u8* normals = g_lightNormals;
             for (int list = 0; list < 2; list++) {
                 for (HalLight* l = list == 0 ? g_lightViewLights : g_lightObjLights; l; l = l->next) {
-                    const f32* col = (const f32*)((u8*)l + 0x24);
+                    const f32* col = l->color;
                     if (l->type > 3)
                         continue;
                     if (l->type == 0) {
@@ -322,7 +327,7 @@ int light_PackForGpu(f32* out)
             if (l->type > 3)
                 continue;
             f32* t = out + 8 + n++ * 16;
-            const f32* col = (const f32*)((u8*)l + 0x24);
+            const f32* col = l->color;
             t[0] = l->type;
             t[1] = l->rangeXf;
             t[2] = l->cosHalfCone;

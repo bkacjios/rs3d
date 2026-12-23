@@ -1,6 +1,7 @@
 #pragma once
 /* Mirror of types/31_craft.h. */
 #include "main/object.h"
+#include "musyx/types.h"     // SND_EMITTER
 
 /* craft, AI and weapon records. Parsed by Ghidra after 30_object.h.
  * Offsets marked [I] are inferred from one or two uses only. */
@@ -33,13 +34,13 @@ typedef struct CraftVars {
     f32  turnScale;         /* +0x0f8 stick multiplier; > 1 boosts the yaw rate with action 0x10 */
     f32  bankTurnGain;      /* +0x0fc roll from the turn input, and the bank target */
     f32  altitude;          /* +0x100 -pos.y (the world y axis points down) */
-    f32  unk_104;           /* +0x104 set per craft by <craft>_Init */
+    f32  unk_104;           /* +0x104 15 on every craft; not read */
     f32  hoverHeight;       /* +0x108 ground craft: altitude kept above the ground ahead */
-    f32  unk_10c;
+    f32  unk_10c;           /* +0x10c 1 on the speeder and the walker; not read */
     f32  rollGain;          /* +0x110 */
     f32  pitchGain;         /* +0x114 */
     f32  yawGain;           /* +0x118 */
-    f32  unk_11c;
+    f32  unk_11c;           /* +0x11c only ever set to 0 */
     f32  bankLimit;         /* +0x120 max bank angle, degrees */
     f32  pitchLimit;        /* +0x124 max pitch angle, degrees */
     f32  deadzoneX;         /* +0x128 dead zone of the turn axis (also used for +y of the pitch axis) */
@@ -49,29 +50,29 @@ typedef struct CraftVars {
     f32  hitRollKick;       /* +0x138 Craft_OnHit: roll impulse per unit of hit strength */
     f32  rollImpulse;       /* +0x13c added to roll each frame, decays by rollImpulseDecay */
     f32  rollImpulseDecay;  /* +0x140; while dying: roll spin, degrees per second (+-60, grows to +-180) */
-    f32  unk_144;
+    f32  unk_144;           /* +0x144 40 or 60; probably the limit of rollImpulse; not read */
     f32  hitPitchKick;      /* +0x148 Craft_OnHit: pitch impulse per unit of hit strength */
     f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
     f32  pitchImpulseDecay; /* +0x150 */
-    f32  unk_154;
+    f32  unk_154;           /* +0x154 40 or 50; probably the limit of pitchImpulse; not read */
     u16  gunIndex;          /* +0x158 gun that fires next (toggled per shot; 0 on fire mode change) */
     u16  unk_15a;
     s32  fireMode;          /* +0x15c laser mode 0..3, cycled by action 0xf; V-wing: 1 shifts the laser start */
     f32  refireTimer;       /* +0x160 counts down; lasers fire at <= 0, then += refireDelay */
     f32  refireDelay;       /* +0x164 seconds between laser shots, per craft */
-    f32  unk_168;
+    f32  refireDelayMulti;  /* +0x168 the same for the fire modes with several guns at once */
     f32  damageScale;       /* +0x16c 7th Weapon_Fire argument of the lasers: 1.0, 2.0 with cheat bit 0x400 */
-    f32  unk_170;
-    f32  unk_174;
+    f32  unk_170;           /* +0x170 only ever set to 0 */
+    f32  unk_174;           /* +0x174 the value of refireDelay on most craft; not read */
     u32  secondaryType;     /* +0x178 secondary weapon type of slot 0 (Secondary_SetupFromProfile) */
-    f32  unk_17c;
+    f32  unk_17c;           /* +0x17c only ever set to 0 */
     u16  statusFlags;       /* +0x180 CraftStatus bits */
     u8   unk_182[2];
     f32  invulnTimer;       /* +0x184 Craft_UpdateInvulnerable: status becomes CRAFTST_PLAYER at 0 */
-    f32  unk_188;
+    f32  unk_188;           /* +0x188 only ever set to 0 */
     f32  explodeTimer;      /* +0x18c dying: Craft_Explode when it runs out (6 s from Craft_Die) */
     f32  boostTimer;        /* +0x190 V-wing afterburner: 12 s on ACT_SPECIAL, counts down */
-    u8   unk_194[4];
+    u8   unk_194[4];        /* +0x194 u32: 4 on the speeder and the walker; not read */
     HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
@@ -81,7 +82,7 @@ typedef struct CraftVars {
     s32  cameraMode;        /* +0x1c8 camera mode to return to (Camera_SetMode); Craft_Reset sets 2 */
     u16  attachedList;      /* +0x1cc object list of attached objects (Craft_FreeAttached) */
     u8   unk_1ce[0x3a];
-    u8   scrapeEmitter[0x44]; /* +0x208 SND_EMITTER of the ground-scrape loop */
+    SND_EMITTER scrapeEmitter; /* +0x208 of the ground-scrape loop */
     u8   scrapeEmitterActive; /* +0x24c */
     u8   unk_24d[3];
     HalMatrix orient;       /* +0x250 world matrix; orient.t (+0x274) is the position */
@@ -90,7 +91,8 @@ typedef struct CraftVars {
     u16  cockpitId;         /* +0x28e cockpit object (Cockpit_Handler); Ywing_Update hides it for 2 s on a cockpit secondary shot */
     u32  craftSel;          /* +0x290 player's craft type 0..8 (GameLoop_CreatePlayerCraft; Player_GetCraftType). The AT-ST
                                walker set-up (Camera_SetupAtstPlayer) writes 0 */
-    u8   unk_294[8];
+    u32  timer;             /* +0x294 0 and 30 at a level's start and when the game pauses; not read */
+    u32  timer2;            /* +0x298 */
 } CraftVars;
 
 /* Hit record filled by World_GetHeightEx, World_LineOfSight, Craft_SweepObjects and Model_RayTest.
@@ -98,7 +100,7 @@ typedef struct CraftVars {
 typedef struct WorldHit {
     HalVec3 pos;            /* +0x00 contact point */
     HalVec3 normal;         /* +0x0c surface normal. Model_RayTest's points into the model (along the ray) */
-    f32  unk_18;            /* +0x18 hit fraction t of the ray's delta (pos = origin + delta * t) */
+    f32  frac;            /* +0x18 hit fraction t of the ray's delta (pos = origin + delta * t) */
     f32  dist;              /* +0x1c [I] distance along the sweep; the nearest hit wins */
     f32  impact;            /* +0x20 [I] object hits: < 0.7 is a glancing contact; damage = (5 - impact) * 8.
                                Model_RayTest stores the volume of the sphere or shape hit here */
@@ -119,23 +121,9 @@ typedef enum CraftStatus {
 
 /* Secondary weapon slot, 2 x 0x278 bytes at 0x707ae0 (g_Secondary), indexed by player.
  * Secondary_Setup fills it, Secondary_Update (0x4218b4) runs its state machine. */
-/* 2D screen sprite (0x30 bytes) in the view's overlay list (HudView.sprites). Secondary_Setup
+/* 2D screen sprite (0x30 bytes) in the view's overlay list (HalView.bitmaps). Secondary_Setup
  * fills the texture fields; Craft_DrawHud sets position, size and colour each frame. */
-typedef struct HudSprite {
-    struct HudSprite* next; /* +0x00 */
-    struct HudSprite* prev; /* +0x04 */
-    u16  unk_08;            /* +0x08 1 */
-    u16  unk_0a;            /* +0x0a 1 */
-    u16* tex;               /* +0x0c -> SecondarySlot.hudTex[n] */
-    u32  unk_10;
-    u32  unk_14;            /* +0x14 3 */
-    f32  x;                 /* +0x18 screen position, pixels (top left) */
-    f32  y;                 /* +0x1c */
-    u32  unk_20;            /* +0x20 0 */
-    f32  width;             /* +0x24 scale: screen width / 320 */
-    f32  height;            /* +0x28 screen height / 240 */
-    u8   rgba[4];           /* +0x2c [3] alpha */
-} HudSprite;
+typedef HalBitmap HudSprite;
 
 typedef struct SecondarySlot {
     u8   type;              /* +0x000 weapon type 1..9 (see docs/sim.md "Secondary weapons") */
@@ -166,19 +154,10 @@ typedef struct SecondarySlot {
     u8   launchPoint;       /* +0x228 Secondary_GetLaunchPoint result */
     u8   unk_229[3];
     f32  charge;            /* +0x22c type 1: charge time */
-    u8   emitter[0x44];     /* +0x230 SND_EMITTER of the type-1 charge sound */
+    SND_EMITTER emitter;    /* +0x230 of the type-1 charge sound */
     u8   emitterActive;     /* +0x274 */
     u8   unk_275[3];
 } SecondarySlot;
-
-/* Link to another object kept in a one-entry object list (AiLink_Set / AiLink_Clear). */
-typedef struct AiLink {
-    u8   unk_00[0x1a];
-    u16  id;                /* +0x1a linked object id, 0xffff none */
-    u16  list;              /* +0x1c list id */
-    u16  node;              /* +0x1e node in list */
-    u8   active;            /* +0x20 */
-} AiLink;
 
 /* AI gun timer (AiRec +0x138 gun 0, +0x164 gun 1; AiGun_Setup / AiGun_Update). */
 typedef struct AiGun {
@@ -193,14 +172,15 @@ typedef struct AiGun {
     s16  shot;              /* +0x1e */
     f32  fireRange;         /* +0x20 line-of-fire ray length, cut by the terrain (AiMove_GunAimSpeed) */
     s16  rangeX100;         /* +0x24 ftol(arg 8 * 100): line-of-fire range in 1/100 units */
-    s16  unk_26;            /* +0x26 ftol(arg 7 * 100) */
+    s16  unk_26;            /* +0x26 ftol(arg 7 * 100); not read */
     s8   burst;             /* +0x28 delay expiries since the last shot */
     u8   blocked;           /* +0x29 the terrain cut the line of fire */
     u8   cone;              /* +0x2a ftol(coneDeg * 2.8222), coneDeg <= 45 */
     u8   armed;             /* +0x2b 0 during the pause */
 } AiGun;
 
-/* AI target selection (AiRec +0x114, Ai_SelectTarget). Its tail (+0x1a..+0x20) is an AiLink. */
+/* AI target selection (AiRec +0x114, Ai_SelectTarget). Its tail (+0x1a..+0x20) links to an object kept in a one-entry list
+ * (AiLink_Set / AiLink_Clear). */
 typedef struct AiTarget {
     f32  cosLimit;          /* +0x00 view cone (cosine) for Ai_InRangeXZEx */
     f32  range;             /* +0x04 */
@@ -210,7 +190,7 @@ typedef struct AiTarget {
     char *actorName;        /* +0x14 fixed target actor, or NULL */
     s8   mode1;             /* +0x18 target class (6 = use the caller's) */
     s8   mode2;             /* +0x19 fallback class (6 = use the caller's) */
-    u16  id;                /* +0x1a AiLink: linked object id, 0xffff none */
+    u16  id;                /* +0x1a linked object id, 0xffff none */
     u16  list;              /* +0x1c */
     u16  node;              /* +0x1e */
     u8   active;            /* +0x20 */
@@ -218,22 +198,23 @@ typedef struct AiTarget {
     u8   idleOnly;          /* +0x22 classes 7-10 (only targets with AI mode 0); also set when the player roll picked the target */
     u8   playerLock;        /* +0x23 toggles each time the player is picked (or while set) */
 } AiTarget;
+typedef AiTarget AiLink;
 
 /* AI movement, mode 1: follow a path spline (AiRec +0x08; AiMove_StartPath, src/ai/ai_movement.c).
  * The first three fields are the spline header that Camera_SplineLookAt reads. */
 typedef struct AiPath {
-    s32  nPoints;           /* +0x00 (AiRec +0x08) path def +0x1c */
-    HalVec3 *points;        /* +0x04 path def +0x20 */
+    s32  nPoints;           /* +0x00 (AiRec +0x08) of the path */
+    HalVec3 *points;        /* +0x04 of the path */
     HalVec3 *pointsEnd;     /* +0x08 points + nPoints */
     HalVec3 angles;         /* +0x0c Euler angles from the spline (x pitch, y yaw, z roll) */
     HalVec3 groundUp;       /* +0x18 ground normal followed with moveFlags 0x10, (0, 1, 0) at the start */
-    void *def;              /* +0x24 path definition: +0x10 offset, +0x1c/+0x20 points, +0x24 length, +0x28/+0x2c events, +0x40.. end-reached counter/flag, +0x50 reversed, +0x54 choices, +0xd4/+0xd8 links */
-    void *next;             /* +0x28 path def to take at the end ("spline->Next", AiMove_PickBranch) */
+    struct PathActor *def;  /* +0x24 the path (world/level_actors.h) */
+    struct PathActor *next;            /* +0x28 path def to take at the end ("spline->Next", AiMove_PickBranch) */
     f32  paramRate;         /* +0x2c speed / length: spline parameter per second */
     f32  param;             /* +0x30 0..1 along the spline */
     s32  laps;              /* +0x34 times round (choice type 1); 0 on a branch */
     f32  groundHeight;      /* +0x38 x0.25 above the ground with moveFlags 4 (AiMove_SetVar40) */
-    s32  eventIdx;          /* +0x3c next path event (def +0x2c: 8-byte entries, f32 param, u16 link at +6) */
+    s32  eventIdx;          /* +0x3c next path event (PathActor.events) */
     f32  eventParam;        /* +0x40 param of the next event, 10 when none is left */
     f32  tangentSmooth;     /* +0x44 Camera_SplineLookAtEx arg 5 (AiMove_StartPath arg 7) [I] */
     f32  speed;             /* +0x48 AiMove_GetSpeed */
@@ -297,7 +278,7 @@ typedef struct AiRoam {
     f32  wanderPeriod;      /* +0x24 seconds; 0 = fly straight */
     f32  wanderPeriodVar;   /* +0x28 */
     f32  wanderTurnRate;    /* +0x2c */
-    u8  *area;              /* +0x30 area actor: +0x10 centre / box corner, +0x1c radius, +0x28 box size */
+    struct AreaActor *area; /* +0x30 pos: the centre, or the corner of a box */
     u8   turning;           /* +0x34 */
     u8   aligned;           /* +0x35 reached the goal direction since the last re-aim */
     u8   pad_36[2];
@@ -359,7 +340,7 @@ typedef struct AiChase {
     u32  unk_104;
 } AiChase;
 
-/* AI record (GameObj.unk_10). Movement controller at the start, target link at +0x114,
+/* AI record (GameObj.ai). Movement controller at the start, target link at +0x114,
  * guns at +0x138 and +0x164, health at +0x190. */
 typedef struct AiRec {
     void *allocPage;        /* +0x000 AiVarsPage * (AiSys_AllocVars) */
@@ -377,26 +358,39 @@ typedef struct AiRec {
     u8   unk_113;
     AiTarget target;        /* +0x114 Ai_SelectTarget */
     AiGun guns[2];          /* +0x138 */
-    s32  health;            /* +0x190 value, or s32* per-difficulty table when !healthIsValue */
+    union {                 /* +0x190 */
+        s32  health;        /* the value */
+        s32 *healthTable;   /* or, when !healthIsValue, the values per difficulty */
+    };
     s32  maxHealth;         /* +0x194 */
     u16  objId;             /* +0x198 */
     s16  mode;              /* +0x19a 0..3, mirrored in GameObj.flags bits 6-7 as 3-mode */
     s32 *groupCount;        /* +0x19c decremented on death [I] */
     s32 *groupCount2;       /* +0x1a0 [I] */
     u8   ownsObject;        /* +0x1a4 Ai_DeleteIfOwned */
-    u8   unk_1a5;
-    u8   unk_1a6;
+    u8   applyFlags;        /* +0x1a5 Ai_OnDestroyed also applies the game flags and counters it is given */
+    u8   leftByPath;        /* +0x1a6 a path event took it away: not put back on the map, and it counts as destroyed */
     u8   healthIsValue;     /* +0x1a7 */
     void *vars;             /* +0x1a8 the object's own variables, right after the record (AiSys_Create) */
 } AiRec;
+/* AiRec.moveFlags (AiMove_SetFlags). Paths send the object message 9: kind 2 and 3 only on demand. */
+enum {
+    MOVEF_NOTE_SPEED  = 0x01,   /* path: kind 2 with the speed while it changes */
+    MOVEF_NOTE_WAITED = 0x02,   /* path: kind 3 when a wait is over */
+    MOVEF_GROUND      = 0x04,   /* the height follows the ground */
+    MOVEF_LEVEL       = 0x08,   /* path: no pitch */
+    MOVEF_GROUND_TILT = 0x10,   /* path: tilts with the ground normal */
+    MOVEF_NO_CHANGES  = 0x20,   /* path: ignores the speed, variance and wait events */
+    MOVEF_BLIND_GROUND = 0x40,  /* no terrain probes (sense grid) */
+    MOVEF_BLIND_OBJECTS = 0x80  /* no object probes */
+};
 
-_Static_assert(sizeof(CraftVars) == 0x29c, "CraftVars size");
-_Static_assert(sizeof(HudSprite) == 0x30, "HudSprite size");
-_Static_assert(sizeof(SecondarySlot) == 0x278, "SecondarySlot size");
-_Static_assert(sizeof(AiTarget) == 0x24, "AiTarget size");
-_Static_assert(sizeof(AiGun) == 0x2c, "AiGun size");
-_Static_assert(sizeof(AiPath) == 0x108, "AiPath size");
-_Static_assert(sizeof(AiChase) == 0x108 && sizeof(AiSense) == 0x28, "AiChase size");
-_Static_assert(__builtin_offsetof(AiRec, moveFlags) == 0x110, "AiRec move");
-_Static_assert(__builtin_offsetof(AiRec, target) == 0x114 && __builtin_offsetof(AiRec, health) == 0x190, "AiRec layout");
-_Static_assert(sizeof(WorldHit) == 0x28, "WorldHit size");
+RE_LAYOUT32(CraftVars, 0x29c);
+RE_LAYOUT32(SecondarySlot, 0x278);
+RE_LAYOUT32(AiTarget, 0x24);
+RE_LAYOUT32(AiGun, 0x2c);
+RE_LAYOUT32(AiPath, 0x108);
+RE_CHECK_LAYOUT(sizeof(AiChase) == 0x108 && sizeof(AiSense) == 0x28, "AiChase size");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(AiRec, moveFlags) == 0x110), "AiRec move");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(AiRec, target) == 0x114 && __builtin_offsetof(AiRec, health) == 0x190), "AiRec layout");
+RE_LAYOUT32(WorldHit, 0x28);

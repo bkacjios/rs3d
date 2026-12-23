@@ -20,37 +20,47 @@
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Code.c";
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_scriptDefaultFunctions RE_ARRAY(0x00632C90, ClamiFunction)
-#define g_scriptDefaultConstants RE_ARRAY(0x00632CC0, ClamiConstant)
-#define g_scriptFunctionTable    RE_GLOBAL(0x00632CD8, ClamiFunction *)
-#define g_scriptConstantTable    RE_GLOBAL(0x00632CDC, ClamiConstant *)
-#define g_scriptLecModule        ((void *)RE_ADDR(0x00632CE0))
-#define g_scriptInterface        ((void *)RE_ADDR(0x00632CF0))
-#define g_scriptDebugInterface   ((void *)RE_ADDR(0x00632D38))
+RE_VAR(0x00632C90, ClamiFunction[2], g_scriptDefaultFunctions);
+RE_VAR(0x00632CC0, ClamiConstant[3], g_scriptDefaultConstants);
+RE_VAR(0x00632CD8, ClamiFunction *, g_scriptFunctionTable);
+RE_VAR(0x00632CDC, ClamiConstant *, g_scriptConstantTable);
+RE_VAR(0x00632CE0, void *[4], g_scriptLecModule);
+RE_VAR(0x00632CF0, void *[17], g_scriptInterface);
+RE_VAR(0x00632D38, void *[3], g_scriptDebugInterface);
 #define g_scriptMaxCode          RE_GLOBAL(0x00632D44, s32)
 #define g_scriptMaxThreads       RE_GLOBAL(0x00632D48, s32)
 #define g_scriptPrecompile       RE_GLOBAL(0x00632D4C, s32)
-#define g_scriptMemory           RE_GLOBAL(0x006B4820, MemoryVtbl *)
+RE_VAR(0x006B4820, MemoryVtbl *, g_scriptMemory);
+RE_VAR_DEF(0x006B4820, 0x4, MemoryVtbl *, g_scriptMemory);
 #define g_scriptMaxThreadsConfig RE_GLOBAL(0x006B4824, s32)
-#define g_scriptFile             RE_GLOBAL(0x006B4828, ClamiFileVtbl *)
-#define g_scriptConstants        RE_GLOBAL(0x006B482C, ClamiConstant *)
-#define g_scriptHost             RE_GLOBAL(0x006B4830, LecShareHost *)
-#define g_scriptFunctions        RE_GLOBAL(0x006B4834, ClamiFunction *)
+RE_VAR(0x006B4828, ClamiFileVtbl *, g_scriptFile);
+RE_VAR_DEF(0x006B4828, 0x4, ClamiFileVtbl *, g_scriptFile);
+RE_VAR(0x006B482C, ClamiConstant *, g_scriptConstants);
+RE_VAR_DEF(0x006B482C, 0x4, ClamiConstant *, g_scriptConstants);
+RE_VAR(0x006B4830, LecShareHost *, g_scriptHost);
+RE_VAR_DEF(0x006B4830, 0x4, LecShareHost *, g_scriptHost);
+RE_VAR(0x006B4834, ClamiFunction *, g_scriptFunctions);
+RE_VAR_DEF(0x006B4834, 0x4, ClamiFunction *, g_scriptFunctions);
 #define g_scriptLineBuf          RE_ARRAY(0x006B4838, char)          // [200]
 #define g_scriptFunctionCount    RE_GLOBAL(0x006B4904, s32)
-#define g_scriptDebugOut         RE_GLOBAL(0x006B4908, ClamiDebugOut *)
+RE_VAR(0x006B4908, ClamiDebugOut *, g_scriptDebugOut);
+RE_VAR_DEF(0x006B4908, 0x4, ClamiDebugOut *, g_scriptDebugOut);
 #define g_scriptMaxCodeConfig    RE_GLOBAL(0x006B490C, s32)
-#define g_scriptHostParam        RE_GLOBAL(0x006B4910, void *)
+RE_VAR(0x006B4910, void *, g_scriptHostParam);
+RE_VAR_DEF(0x006B4910, 0x4, void *, g_scriptHostParam);
 #define g_scriptConstantCount    RE_GLOBAL(0x006B4914, s32)
-#define g_scriptSymtab           RE_GLOBAL(0x006B4918, ClamiSymtabVtbl *)
-#define g_scriptCode             RE_GLOBAL(0x006B491C, ClamiCode **)
-#define g_scriptThreads          RE_GLOBAL(0x006B4920, ClamiThread *)
+RE_VAR(0x006B4918, ClamiSymtabVtbl *, g_scriptSymtab);
+RE_VAR_DEF(0x006B4918, 0x4, ClamiSymtabVtbl *, g_scriptSymtab);
+RE_VAR(0x006B491C, ClamiCode**, g_scriptCode);
+RE_VAR_DEF(0x006B491C, 0x4, ClamiCode**, g_scriptCode);
+RE_VAR(0x006B4920, ClamiThread *, g_scriptThreads);
+RE_VAR_DEF(0x006B4920, 0x4, ClamiThread *, g_scriptThreads);
 #define g_scriptDebugFlags       RE_GLOBAL(0x006B4924, u32)
 #define g_scriptStepMode         RE_GLOBAL(0x006B4928, s32)
 #define g_scriptEmptyString      ((const char *)RE_ADDR(0x006B4930))
 #define g_scriptEmptyString2     ((const char *)RE_ADDR(0x006B492C))   // "" (the "compiled" tag of the debug view)
 
-enum { kThreadSize = 0x54C4 };
+enum { kThreadSize = sizeof(ClamiThread), kFileThreadSize = 0x54C4 };
 
 // Not yet decompiled / defined in other files.
 s32 __cdecl Clami_Init(ClamiFunction *functions, s32 functionCount, ClamiConstant *constants,
@@ -177,10 +187,10 @@ s32 __cdecl Script_Init(s32 maxCode, s32 maxThreads, ClamiFunction *functions, C
     g_scriptMaxCode = maxCode;
     g_scriptMaxThreads = maxThreads;
 
-    g_scriptCode = g_scriptMemory->Alloc(g_scriptMaxCode * 4, kSrcFile, 0x175);
+    g_scriptCode = g_scriptMemory->Alloc(g_scriptMaxCode * sizeof *g_scriptCode, kSrcFile, 0x175);
     if (!g_scriptCode)
         return -1;
-    memset(g_scriptCode, 0, g_scriptMaxCode * 4);
+    memset(g_scriptCode, 0, g_scriptMaxCode * sizeof *g_scriptCode);
     g_scriptThreads = g_scriptMemory->Alloc(g_scriptMaxThreads * kThreadSize, kSrcFile, 0x178);
     if (!g_scriptThreads)
         return -1;
@@ -590,7 +600,7 @@ s32 __cdecl Script_CreateThread(s32 code, s32 parent, s32 start, s32 end, s32 ow
     t->exec.native.globals = g_scriptCode[code - 1]->parentSymtab;
     t->exec.native.locals = g_scriptSymtab->CreateTable(t->exec.native.statics);
     t->exec.native.group = 0;
-    t->exec.native.unk1c = 0;
+    t->exec.native.delayStart = 0;
     return slot + 1;
 }
 RE_HOOK(0x00510A49, Script_CreateThread);
@@ -712,7 +722,7 @@ static void ReportSourceLine(s32 code, s32 line, s32 number, s32 width, char *bu
 // overwrite the saved ebp and return address in the original; it is skipped here (a difference).
 void __cdecl Script_ReportError(ClamiThread *t, const char *pos)
 {
-    volatile struct { char buf[0x58]; u32 width; const char *lc; s32 line; s32 col; } f;
+    volatile struct { char buf[0x58]; u32 width, spare; s32 line; s32 col; } f;
     Script_GetLineCol(t->codeIndex, (s32 *)&f.col, (s32 *)&f.line, pos);
     g_scriptHost->Error("Thread '%s' stopped on line %hd, col %hd",
                         g_scriptCode[t->codeIndex - 1]->name, f.line + 1, f.col + 1);
@@ -1376,6 +1386,45 @@ void __cdecl Script_WriteCode(void *f, s32 code, s32 indent)
 }
 RE_HOOK(0x0050E643, Script_WriteCode);
 
+// The file holds a thread as it is in memory with 4-byte pointers (kFileThreadSize bytes): three numbers, pc, base, end, the
+// interpreter state, the user pointer, the rest of the native context.
+enum { kFileThreadState = 0x5474, kFileThreadRest = kFileThreadSize - 0x18 - kFileThreadState - 4 };
+
+#if UINTPTR_MAX > 0xffffffffu
+_Static_assert(offsetof(ClamiExec, pad547e) + 2 - offsetof(ClamiExec, token) == kFileThreadState, "thread state");
+_Static_assert(offsetof(ClamiNativeCtx, owner) + 4 - offsetof(ClamiNativeCtx, unk04) == kFileThreadRest, "native context");
+
+static void ReadThread(void *f, ClamiThread *t, u32 oldText)
+{
+    u32 pointers[3], user;
+    g_scriptFile->Read(f, t, 12);
+    g_scriptFile->Read(f, pointers, sizeof pointers);
+    g_scriptFile->Read(f, &t->exec.token, kFileThreadState);
+    g_scriptFile->Read(f, &user, 4);
+    g_scriptFile->Read(f, &t->exec.native.unk04, kFileThreadRest);
+    char *text = g_scriptCode[t->codeIndex - 1]->text;
+    t->exec.pc = text + (s32)(pointers[0] - oldText);
+    t->exec.base = text + (s32)(pointers[1] - oldText);
+    t->exec.end = text + (s32)(pointers[2] - oldText);
+    t->exec.native.user = NULL;   // Script_RunThreads sets it
+}
+#endif
+
+static inline void WriteThread(void *f, ClamiThread *t)
+{
+    if (sizeof(void *) == 4) {
+        g_scriptFile->Write(f, t, kThreadSize);
+        return;
+    }
+    const char *text = g_scriptCode[t->codeIndex - 1]->text;   // as if it were at the address 0: Script_Save writes that
+    u32 pointers[3] = {(u32)(t->exec.pc - text), (u32)(t->exec.base - text), (u32)(t->exec.end - text)}, user = 0;
+    g_scriptFile->Write(f, t, 12);
+    g_scriptFile->Write(f, pointers, sizeof pointers);
+    g_scriptFile->Write(f, &t->exec.token, kFileThreadState);
+    g_scriptFile->Write(f, &user, 4);
+    g_scriptFile->Write(f, &t->exec.native.unk04, kFileThreadRest);
+}
+
 // @ 0x0050e82e  Script_Save   (SCRIPT slot 3)
 // Chunk "CODE" {"CHDR" len 12: u32 version 0x1001, u32 block count, u32 thread count}, then per code
 // block "BLCK" {u32 size, u32 index, raw block image: header + text (nothing of the text for XCODE blocks)}
@@ -1415,8 +1464,8 @@ s32 __cdecl Script_Save(void *f)
         g_scriptFile->Write(f, "THRD", 4);
         PutBE32(f, 0x54cc);
         PutBE32(f, i);
-        PutBE32(f, (u32)g_scriptCode[t->codeIndex - 1]->text);
-        g_scriptFile->Write(f, t, kThreadSize);
+        PutBE32(f, sizeof(void *) == 4 ? (u32)(uintptr_t)g_scriptCode[t->codeIndex - 1]->text : 0);
+        WriteThread(f, t);
     }
     s32 here = g_scriptFile->Tell(f);
     g_scriptFile->Seek(f, start + 4, 0);
@@ -1473,12 +1522,52 @@ s32 __cdecl Script_Load(void *f)
         n = (s32)GetBE32(f);
         u32 oldText = GetBE32(f);
         ClamiThread *t = ThreadAt(n);
+#if UINTPTR_MAX > 0xffffffffu
+        ReadThread(f, t, oldText);
+#else
         g_scriptFile->Read(f, t, kThreadSize);
         u32 delta = (u32)g_scriptCode[t->codeIndex - 1]->text - oldText;
         t->exec.base = (char *)((u32)t->exec.base + delta);
         t->exec.end = (char *)((u32)t->exec.end + delta);
         t->exec.pc = (char *)((u32)t->exec.pc + delta);
+#endif
     }
     return 0;
 }
 RE_HOOK(0x0050EED9, Script_Load);
+
+extern s32 __cdecl Clami_NativeSleep();
+RE_VAR_DATA(0x00632C90, 0x30, ClamiFunction[2], g_scriptDefaultFunctions,
+{
+    {"sleep", (void*)Clami_NativeSleep, 0, 1, 0, 0}, {0, 0, 0, 0, 0, 0},
+});
+
+RE_VAR_DATA(0x00632CC0, 0x18, ClamiConstant[3], g_scriptDefaultConstants,
+{
+    {"TRUE", 1}, {"FALSE", 0}, {0, 0},
+});
+
+RE_VAR_DATA(0x00632CD8, 0x4, ClamiFunction *, g_scriptFunctionTable,
+g_scriptDefaultFunctions);
+
+RE_VAR_DATA(0x00632CDC, 0x4, ClamiConstant *, g_scriptConstantTable,
+g_scriptDefaultConstants);
+
+RE_VAR_DATA(0x00632CE0, 0x10, void *[4], g_scriptLecModule,
+{
+    (void*)Script_Register, (void*)Script_Unregister, (void*)Script_Startup, (void*)Script_Shutdown,
+});
+
+RE_VAR_DATA(0x00632CF0, 0x44, void *[17], g_scriptInterface,
+{
+    (void*)Script_Reset, (void*)Script_CreateCode, (void*)Script_FreeCode, (void*)Script_Save, (void*)Script_Load,
+    (void*)Script_ReadCode, (void*)Script_WriteCode, (void*)Script_GetSource, (void*)Script_IsCodeRunning,
+    (void*)Script_StartThread, (void*)Script_StopThreads, (void*)Script_IsOwnerRunning, (void*)Script_RunThreads,
+    (void*)Script_GetFunctionCount, (void*)Script_GetFunction, (void*)Script_GetConstantCount,
+    (void*)Script_GetConstant,
+});
+
+RE_VAR_DATA(0x00632D38, 0xc, void *[3], g_scriptDebugInterface,
+{
+    (void*)Script_DebugDescribe, (void*)Script_DebugSetFlags, (void*)Script_DebugGetFlags,
+});

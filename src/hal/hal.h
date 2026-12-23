@@ -64,10 +64,14 @@ enum { HAL_MATRIX_POOL_SIZE = 0x6000 };
 #endif
 
 typedef struct HalDLBlock {
-    struct HalDLBlock *next;    /* +0x00 */
-    struct HalDLBlock *prev;    /* +0x04 */
+    struct HalDLBlock *next;        /* +0x00 */
+    struct HalDLBlock *prev;        /* +0x04 */
     u8 data[0x1000]; /* +0x08 commands; limit pointer = data + 0xfff */
 } HalDLBlock;
+RE_LAYOUT32(HalDLBlock, 0x1008);
+
+/* The block whose data starts here (what CALL and JUMP point to). */
+#define HAL_DL_BLOCK(dl) ((HalDLBlock*)((u8*)(dl) - __builtin_offsetof(HalDLBlock, data)))
 
 /* Head/tail pair of a block chain (frame chains at 00743168/0073d7d8, per-object at obj+0x3c). */
 typedef struct HalDLChain {
@@ -75,7 +79,7 @@ typedef struct HalDLChain {
     HalDLBlock *tail;
 } HalDLChain;
 
-/* DL opcodes (first byte of every command). Sizes in bytes. */
+/* DL opcodes (first byte of every command). Sizes in bytes; those with pointers are larger in 64-bit builds. */
 typedef enum HalDLOp {
     DLOP_END            = 0x00, /* 4: end of list / return from CALL */
     DLOP_JUMP           = 0x01, /* 8: continue at ptr (+4) */
@@ -89,7 +93,7 @@ typedef enum HalDLOp {
     DLOP_DEPTH          = 0x09, /* 4: b1 z-test enable, b2 z-write enable */
     DLOP_MATERIAL       = 0x0a, /* 4: untextured material, u16 material index at +2 */
     DLOP_VERTICES       = 0x0b, /* 0x14: HalDLVertices: load + transform vertex array */
-    DLOP_SCREEN         = 0x0c, /* 0x14: f32 centreX, centreY, width, height of the viewport */
+    DLOP_SCREEN         = 0x0c, /* 0x14: HalDLScreen: centre and size of the viewport */
     DLOP_CULL           = 0x0d, /* 4: b1 0 = no culling, 1 = cull back faces */
     DLOP_BLEND          = 0x0e, /* 4: b1 0 opaque, 1 alpha blend, 2 additive */
     DLOP_TEXTURE        = 0x0f, /* 4: textured material, u16 material index at +2 */
@@ -104,8 +108,8 @@ typedef enum HalDLOp {
     DLOP_QUAD_F         = 0x32, /* 0x14 HalDLQuadFlat */
     DLOP_QUAD_FT        = 0x33, /* 0x34 HalDLQuadFlatTex */
     DLOP_RECT2D         = 0x40, /* 0x28 HalDLRect: screen-space textured rectangle */
-    DLOP_HEIGHTMAP      = 0x41, /* 0x34 heightmap (terrain/water grid) patch, 12 dwords copied from a HalHeightPatch */
-    DLOP_LIGHT          = 0x50, /* 0x5c b1 1 = view light, 0 = object light; HalLight copied at +4 */
+    DLOP_HEIGHTMAP      = 0x41, /* 0x34 heightmap (terrain/water grid) patch, HalDLHeightmap: copy of a HeightPatch */
+    DLOP_LIGHT          = 0x50, /* 0x5c HalDLLight: copy of a HalLight */
     DLOP_POP_LIGHTS     = 0x51, /* 4: drop object lights */
     DLOP_LIGHTING       = 0x52, /* 4: b1 enable vertex lighting (prepare lights) */
     DLOP_LIGHT_MATRIX   = 0x53, /* 8: matrix for transforming lights into object space */
@@ -134,11 +138,12 @@ typedef struct HalDLVertices {
     u8   isFloat;               /* +1 0: s16 x,y,z,pad (8 bytes, 8.8 fixed); 1: f32 x,y,z (12 bytes) */
     u8   b2;                    /* +2 */
     u8   pad;
-    void *verts;                /* +4 */
-    void *normals;              /* +8 (lighting) */
+    void *verts;                    /* +4 */
+    void *normals;                  /* +8 (lighting) */
     u32  count;                 /* +0x0c */
     u32  normalCount;           /* +0x10 */
 } HalDLVertices;
+RE_LAYOUT32(HalDLVertices, 0x14);
 
 typedef struct HalDLTri {       /* 0x20 gouraud */
     u8  op, pad1;
@@ -219,6 +224,53 @@ typedef struct HalDLViewport {  /* 0x14 */
     f32 zFar;                   /* +0x10 */
 } HalDLViewport;
 
+typedef struct HalDLScreen {    /* 0x14 */
+    u8  op, pad1;               /* 0x0c */
+    u16 pad2;
+    f32 centerX, centerY;       /* +4 pixels */
+    f32 width, height;          /* +0x0c */
+} HalDLScreen;
+RE_LAYOUT(HalDLScreen, 0x14);
+
+/* DLOP_JUMP, DLOP_CALL, DLOP_LOAD_MATRIX, DLOP_PROJECTION and DLOP_LIGHT_MATRIX: one pointer. */
+typedef struct HalDLPointer {   /* 8 */
+    u8  op, pad1;
+    u16 pad2;
+    union {                     /* +4 */
+        u8 *list;                   /* JUMP, CALL */
+        HalMatrix *matrix;          /* LOAD_MATRIX, LIGHT_MATRIX */
+        HalMatrix44 *projection;
+    };
+} HalDLPointer;
+RE_LAYOUT32(HalDLPointer, 8);
+
+/* Height field patch: 4x4 quads of 5x5 samples. */
+typedef struct HeightPatch {
+    struct HeightPatch *next;       /* +0x00 */
+    struct HeightPatch *prev;       /* +0x04 */
+    s16 x, y, z;                /* +0x08 position relative to the terrain node, 1/256 units, y = 0 */
+    u16 unk_0e;
+    u8  lod;                    /* +0x10 0 = all vertices, 1 every second, 2 corners only */
+    u8  edgeLod[4];             /* +0x11 left, right, up, down: the coarser of both sides */
+    u8  unk_15;                 /* colour shift, 0 */
+    u16 morph[5];               /* +0x16 blend to the next coarser lod (0..0xffff): inside, then the edges */
+    u16 unk_20;                 /* samples per side, 5 */
+    u16 unk_22;                 /* size of the patch, 0x80 */
+    const s8 *heights;          /* +0x24 25 samples */
+    u8 *colors;                 /* +0x28 25 rgba vertex colours */
+    u16 material;               /* +0x2c */
+    u16 unk_2e;                 /* bit 0: sort front to back */
+} HeightPatch;
+RE_LAYOUT32(HeightPatch, 0x30);
+
+typedef struct HalDLHeightmap { /* 0x34 */
+    u8  op;                     /* 0x41 */
+    u8  textured;
+    u16 pad2;
+    HeightPatch patch;          /* +4 */
+} HalDLHeightmap;
+RE_LAYOUT32(HalDLHeightmap, 0x34);
+
 /* ------------------------------------------------------------------ */
 /* Materials                                                            */
 
@@ -229,11 +281,12 @@ typedef struct HalMaterial {
     u16  texture;               /* +0x02 backend texture handle (Glide 00732500 / D3D 0072bcc0 table index) */
     f32  scaleU;                /* +0x04 1.0 */
     f32  scaleV;                /* +0x08 1.0 */
-    u32  unk_0c;                /* +0x0c */
-    u8   unk_10;                /* +0x10 */
+    u32  unk_0c;                /* +0x0c 0; not read */
+    u8   unk_10;                /* +0x10 0 or 1; not read */
     u8   unk_11[3];
     char name[16];              /* +0x14 not NUL-terminated if 16 chars */
 } HalMaterial;
+enum { HALMATF_TEXTURED = 1 };  /* HalMaterial.flags */
 
 /* Source texture kind = flags & 0xf (game/N64-style source formats) */
 typedef enum HalTexKind {
@@ -261,16 +314,72 @@ typedef enum HalTexFlags {
 /* Game-side texture descriptor passed to hal_material 00569900 (hal_SetMaterial).
    Fields are forwarded to hal_CreateTexture 00569700 -> d3dtex_CreateTexture. */
 typedef struct HalTexInfo {
-    u8  *mip[8];         /* 0x00 per-level pixel data (alpha-plane formats: mip[1] = alpha map) */
-    u8  *palette;        /* 0x20 RGB triplets (16 or 256) for CI kinds */
-    char *name;          /* 0x24 <=16 chars (asserted) */
+    u8  *mip[8];             /* 0x00 per-level pixel data (alpha-plane formats: mip[1] = alpha map) */
+    u8  *palette;            /* 0x20 RGB triplets (16 or 256) for CI kinds */
+    char *name;              /* 0x24 <=16 chars (asserted) */
     u16 width;           /* 0x28 */
     u16 height;          /* 0x2a */
     u8  mipCount;        /* 0x2c (D3D path only accepts 1) */
     u8  alphaPlaneShift; /* 0x2d alpha map is (w>>shift)x(h>>shift), expanded by 1<<shift */
     u16 flags;           /* 0x2e HalTexFlags */
     u32 colourKey;       /* 0x30 RGB bytes compared against texels (r,g,b order) when HALTEXF_COLOURKEY */
-} HalTexInfo;            /* >= 0x34 */
+} HalTexInfo;            /* 0x34 in 32 bits */
+RE_LAYOUT32(HalTexInfo, 0x34);
+
+/* The same as resources have it: an offset in the place of each pointer, 0 = none. A 32-bit build turns the offsets into pointers
+   in place, as the original does (Bitmap_Relocate, Model_LoadPackage); others copy the record to a HalTexInfo. */
+typedef struct HalTexFile {
+    u32 mip[8];              /* 0x00 */
+    u32 palette;             /* 0x20 */
+    u32 name;                /* 0x24 */
+    u16 width;               /* 0x28 */
+    u16 height;              /* 0x2a */
+    u8  mipCount;            /* 0x2c */
+    u8  alphaPlaneShift;     /* 0x2d */
+    u16 flags;               /* 0x2e */
+    u32 colourKey;           /* 0x30 */
+} HalTexFile;
+RE_LAYOUT(HalTexFile, 0x34);
+
+/* Copies a file record whose offsets count from `base`. */
+static inline HalTexInfo* HalTexInfo_FromFile(HalTexInfo* out, const HalTexFile* file, void* base)
+{
+    u8* start = (u8*)base;
+    for (int i = 0; i < 8; i++)
+        out->mip[i] = file->mip[i] != 0 ? start + file->mip[i] : NULL;
+    out->palette = file->palette != 0 ? start + file->palette : NULL;
+    out->name = file->name != 0 ? (char*)start + file->name : NULL;
+    out->width = file->width;
+    out->height = file->height;
+    out->mipCount = file->mipCount;
+    out->alphaPlaneShift = file->alphaPlaneShift;
+    out->flags = file->flags;
+    out->colourKey = file->colourKey;
+    return out;
+}
+
+/* The texture of a bitmap resource, whose offsets count from the record: the record itself after Bitmap_Relocate in a 32-bit
+   build, else `out`, made from it. */
+#define BITMAP_OPEN(file, out)                                                                     \
+    (sizeof(void*) == 4 ? (Bitmap_Relocate((file), (s32)(uintptr_t)(file)), (HalTexInfo*)(file))   \
+                        : HalTexInfo_FromFile((out), (file), (file)))
+
+/* The separate alpha plane of a texture (HALTEXF_ALPHAPLANE8/4), for the image converters. */
+typedef struct HalAlphaPlane {
+    const u8 *plane;
+    u32 shift;               /* log2 of its scale */
+} HalAlphaPlane;
+
+/* Header of an image resource: the palette (RGB triplets, colour index kinds only) and the texels follow. */
+typedef struct HalImage {
+    u16 kind;            /* 0x00 HalTexKind in the low nibble */
+    u16 unk_02;
+    u16 width;           /* 0x04 */
+    u16 height;          /* 0x06 */
+    u8  colourKey[4];    /* 0x08 RGB */
+    u8  data[];          /* 0x0c */
+} HalImage;
+RE_LAYOUT(HalImage, 0xc);
 
 /* Pixel format description returned to hal/game by d3dtex_GetPixelFormatDesc (00573070) */
 typedef struct HalPixelFormatDesc {
@@ -310,7 +419,10 @@ typedef struct HalLight {
     struct HalLight *next;      /* +0x00 */
     struct HalLight *prev;      /* +0x04 */
     u8   type;                  /* +0x08 1 directional, 2 point, 3 spot */
-    u8   unk_09[0x27];          /* +0x09 colour, attenuation ... */
+    u8   unk_09[3];
+    HalVec3 worldPos;           /* +0x0c */
+    HalVec3 worldDir;           /* +0x18 */
+    f32  color[3];              /* +0x24 */
     f32  range;                 /* +0x30 0 = infinite */
     f32  coneDeg;               /* +0x34 spot cone angle (degrees) */
     HalVec3 pos;                /* +0x38 */
@@ -318,6 +430,14 @@ typedef struct HalLight {
     f32  rangeXf;               /* +0x50 range after transform */
     f32  cosHalfCone;           /* +0x54 */
 } HalLight;
+
+typedef struct HalDLLight {     /* 0x5c */
+    u8  op;                     /* 0x50 */
+    u8  viewLight;              /* 1 = view light, 0 = object light */
+    u16 pad2;
+    HalLight light;             /* +4 */
+} HalDLLight;
+RE_LAYOUT32(HalDLLight, 0x5c);
 
 #ifdef RE_MODERN_RENDERER
 /* light.c, for lighting on the GPU (bgfx_glue/modern_exec.c): 32 lights, as many as the pool has. */
@@ -330,10 +450,21 @@ void light_GpuArrays(const void** verts, u8* vertsFloat, const void** normals, u
 /* Mesh part (list at HalObject+0x20 for ordinary meshes): packed N64-style polygon records. */
 typedef struct HalMesh {
     struct HalMesh *next;       /* +0x00 */
-    u32  unk_04;
+    struct HalMesh *prev;       /* +0x04 */
     u32 *polys;                 /* +0x08 variable-length polygon records (word1 bits 24..29 = length in dwords) */
     u32  numPolys;              /* +0x0c */
 } HalMesh;
+/* First dword of a polygon record (hal/hal_mesh.c) */
+enum {
+    HALPOLY_TRANSLUCENT = 0x002,
+    HALPOLY_TEXTURED    = 0x004,
+    HALPOLY_QUAD        = 0x008,
+    HALPOLY_COLOURS     = 0x010,    /* a colour per vertex */
+    HALPOLY_NORMALS     = 0x020,    /* a normal per vertex */
+    HALPOLY_LIT         = 0x040,
+    HALPOLY_ONE_SIDED   = 0x080,    /* only the front face */
+    HALPOLY_SKIP        = 0x100     /* not drawn */
+};
 
 /* Billboard sprite (list at HalObject+0x20 when flags & HALOBJ_SPRITES). 0x30 bytes. */
 typedef struct HalSprite {
@@ -353,6 +484,17 @@ typedef struct HalSprite {
     u16  pivotY;                /* +0x2a */
     u32  rgba;                  /* +0x2c */
 } HalSprite;
+/* HalSprite.flags */
+enum {
+    HALSPR_ROTATE      = 0x0001,    /* by angle */
+    HALSPR_ALIGN       = 0x0002,    /* along pos2 */
+    HALSPR_TRANSLUCENT = 0x0100,
+    HALSPR_OWN_COLOUR  = 0x0200,    /* rgba */
+    HALSPR_ROT90       = 0x0400,
+    HALSPR_FLIP_U      = 0x0800,
+    HALSPR_FLIP_V      = 0x1000,
+    HALSPR_RANDOM_FLIP = HALSPR_ROT90 | HALSPR_FLIP_U | HALSPR_FLIP_V   /* mask for a random number */
+};
 
 /* HalObject.flags */
 typedef enum HalObjectFlags {
@@ -373,7 +515,7 @@ typedef enum HalObjectFlags {
 /* Renderable object (mesh / sprite list / heightmap). 0x44 bytes. */
 typedef struct HalObject {
     struct HalObject *next;     /* +0x00 */
-    u32  unk_04;
+    struct HalObject *prev;     /* +0x04 */
     struct HalObject *source;/* +0x08 object that owns the compiled DL (instances: the shared original) */
     u32  flags;                 /* +0x0c HalObjectFlags */
     struct HalLight *lights;    /* +0x10 object-local lights */
@@ -395,20 +537,48 @@ typedef struct HalObject {
 typedef struct HalNode {
     struct HalNode *next;       /* +0x00 */
     struct HalNode *prev;       /* +0x04 */
-    u32  unk_08;
+    struct HalNode *parent;     /* +0x08 */
     struct HalNode *children;   /* +0x0c */
     HalObject *objects;         /* +0x10 */
-    u32  unk_14;
-    u32  unk_18;
+    u32  unk_14;                /* +0x14 set to 0; not read */
+    u32  glowFlags;             /* +0x18 root node of a model: which engine and light glows it has (Sfx_AttachCraftGlows) */
     HalMatrix local;            /* +0x1c node to parent */
 } HalNode;                      /* 0x4c */
 
 /* Camera view (embedded at the start of the game's 300-byte viewport records at 00705000). */
+/* A 2D picture of a view (0x30 bytes): a grid of cols x rows materials ("tiles"), drawn as rectangles on the screen. The
+ * front end's layers (FontLayer: a text has one tile per glyph, each at its own position) and the HUD's sprites (HudSprite)
+ * are these. Portable: ordinary pointers, so the offsets are those of a 32-bit build. */
+typedef struct HalBitmap {
+    struct HalBitmap *next;         /* +0x00 list of the view */
+    struct HalBitmap *prev;         /* +0x04 */
+    u16  cols;                      /* +0x08 text: number of glyphs */
+    u16  rows;                      /* +0x0a text: 1 */
+    u16 *tiles;                     /* +0x0c material per tile, 0xffff = empty */
+    s16 *positions;                 /* +0x10 (x, y) per tile when flags & 0x10 */
+    u32  flags;                     /* +0x14 1 translucent, 2 own colour, 4 depth test, 8 depth write, 0x10 free tile
+                                       positions, 0x20 point filter, 0xfc00000 render quality (as HalObject.flags) */
+    f32  x, y;                      /* +0x18 offset from the view centre */
+    f32  fog;                       /* +0x20 translucent bucket / fog start (flags & 0xc) */
+    f32  scaleX, scaleY;            /* +0x24 */
+    u8   rgba[4];                   /* +0x2c [3] alpha, 0 hides a translucent layer */
+} HalBitmap;
+RE_LAYOUT32(HalBitmap, 0x30);
+/* HalBitmap.flags (FontLayer, HudSprite); 0x0fc00000: render quality, as HalObject.flags */
+enum {
+    HALBMP_TRANSLUCENT  = 0x01,
+    HALBMP_OWN_COLOUR   = 0x02,     /* rgba */
+    HALBMP_DEPTH_TEST   = 0x04,
+    HALBMP_DEPTH_WRITE  = 0x08,
+    HALBMP_TILE_POS     = 0x10,     /* a position per tile */
+    HALBMP_POINT_FILTER = 0x20
+};
+
 typedef struct HalView {
     HalNode *root;              /* +0x00 */
     HalLight *lights;           /* +0x04 view lights */
-    void *bitmaps;              /* +0x08 2D bitmap list (drawn by hal_EmitBitmap) [I] */
-    u32  unk_0c;
+    HalBitmap *bitmaps;         /* +0x08 2D pictures, drawn over the scene */
+    HalBitmap *backBitmaps;     /* +0x0c the same, drawn behind the scene */
     s32  width;                 /* +0x10 pixels */
     s32  height;                /* +0x14 */
     s32  centerX;               /* +0x18 */
@@ -416,27 +586,61 @@ typedef struct HalView {
     f32  fovDeg;                /* +0x20 */
     f32  zNear;                 /* +0x24 */
     f32  zFar;                  /* +0x28 */
-    u32  cullFlags;             /* +0x2c cleared by hal_ResetViewCull */
+    HalMatrix matrix;           /* +0x2c world to view */
 } HalView;
+RE_LAYOUT32(HalView, 0x5c);
+
+/* Rectangles that are cleared in the border (fog) colour (hal_SetClearRectList). */
+typedef struct ClearRect {
+    u16 x0, y0, x1, y1;         /* inclusive */
+} ClearRect;
+
+typedef struct ClearRectList {
+    s32        count;
+    ClearRect* rects;
+} ClearRectList;
 
 /* Opaque list entry (MAX_SOLID_LISTS 0x400) at 0073dd20. */
 typedef struct HalSolidEntry {
-    u8 *dl;                     /* compiled DL */
-    HalMatrix *modelView;       /* per-view matrix pair in the frame matrix pool */
-    HalMatrix *viewToModel;     /* modelView + 0x30: inverse, used for lights */
+    u8 *dl;                         /* compiled DL */
+    HalMatrix *modelView;           /* per-view matrix pair in the frame matrix pool */
+    HalMatrix *viewToModel;         /* modelView + 0x30: inverse, used for lights */
     HalObject *object;
 } HalSolidEntry;
 
 /* Translucent list entry (MAX_TRANS_LISTS 0x200) at 00797e80, linked into 64 depth buckets per view. */
 typedef struct HalTransEntry {
-    struct HalTransEntry *next; /* +0x00 */
-    u8 *dl;                     /* +0x04 */
-    HalMatrix *modelView;       /* +0x08 */
-    HalMatrix *viewToModel;     /* +0x0c */
-    HalObject *object;          /* +0x10 */
+    struct HalTransEntry *next;     /* +0x00 */
+    u8 *dl;                         /* +0x04 */
+    HalMatrix *modelView;           /* +0x08 */
+    HalMatrix *viewToModel;         /* +0x0c */
+    HalObject *object;              /* +0x10 */
     u8  noSolidPart;            /* +0x14 */
     u8  pad[3];
 } HalTransEntry;
+
+/* Translucent bitmaps are linked into the 32 buckets after the depth buckets of the view (64 entries at 007905e0). */
+typedef struct HalBitmapNode {
+    struct HalBitmapNode *next;
+    u8 *dl;
+} HalBitmapNode;
+
+/* What the mesh and sprite compilers sort: the lists of a bucket (3000 entries at 00790840, hal_NextSortStamp). */
+typedef struct HalSortNode {
+    struct HalSortNode *next;
+    union {
+        u32 *poly;
+        HalSprite *spr;
+    };
+} HalSortNode;
+
+/* A path through keys (hal_SplineEval). */
+typedef struct HalSpline {
+    u32  numKeys;
+    f32 *keys;                  /* x, y, z each */
+    f32 *times;                 /* of the keys */
+} HalSpline;
+RE_LAYOUT32(HalSpline, 0xc);
 
 /* Per-view bookkeeping (0x10 bytes) at 0073dc00. */
 typedef struct HalViewRecord {
@@ -453,7 +657,7 @@ typedef struct HalFrameTiming {
     f32 renderTime;             /* +0x10 last DL execution */
     f32 avgFrameTime;           /* +0x14 */
     f32 avgRenderTime;          /* +0x18 */
-    f32 unk_1c;
+    f32 refreshPeriod;          /* +0x1c of the screen, which the front end rounds to; hal_GetFrameTiming gives 0 */
     f32 flipTime;               /* +0x20 */
     f32 sinceLastCall;          /* +0x24 dt used by the game loop */
 } HalFrameTiming;
@@ -466,7 +670,7 @@ typedef struct HalStopwatch {
 
 /* Frame-buffer lock info returned by hal_LockFrameBuffer. */
 typedef struct HalFrameBufferInfo {
-    void *pixels;               /* +0x00 first visible pixel (after top border) */
+    void *pixels;                   /* +0x00 first visible pixel (after top border) */
     u16  width;                 /* +0x04 */
     u16  height;                /* +0x06 */
     s32  pitch;                 /* +0x08 bytes */
@@ -493,10 +697,10 @@ typedef struct HalDebugChar {
 /* HAL animation tracks (hal_anim, used by walkers ATAT/ATST/...).       */
 
 typedef struct HalAnimSlot {
-    void *data;                 /* +0x00 relocated animation file */
+    void *data;                     /* +0x00 relocated animation file */
     u32   numFrames;            /* +0x04 */
-    void *tracks;               /* +0x08 */
-    void *targets;              /* +0x0c */
+    void *tracks;                   /* +0x08 */
+    void *targets;                  /* +0x0c */
     u8    inUse;                /* +0x10 */
     u8    ownsData;             /* +0x11 */
     u8    pad[2];

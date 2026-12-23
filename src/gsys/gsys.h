@@ -30,28 +30,28 @@ typedef struct AppVideoMode {
     u16 height;         /* +0x04 480 */
     u16 bpp;            /* +0x06 16, passed to hal_Init */
     u8  fullscreen;     /* +0x08 1 [I] page flip / fullscreen */
-    u8  unk_09;         /* +0x09 passed to hal_Init / hal_SetMode */
+    u8  unk_09;         /* +0x09 passed to hal_Init / hal_SetMode, which do not use it */
     u8  unk_0a[2];
 } AppVideoMode;
 
 /* Sound block, copied as 16 bytes by gsys_ChangeMode. */
 typedef struct AppSoundConfig {
     u32 sampleRate;     /* +0x00 22050; -f 1/2/4 -> 11025/22050/44100 */
-    u8  enabled;        /* +0x04 0 = no sound (set by -s 0 or registry SoundCard=FALSE) */
-    u8  voices;         /* +0x05 0x10 [I] */
-    u8  channels;       /* +0x06 0x07 [I] */
+    u8  enabled;        /* +0x04 number of voices; 0 = no sound (set by -s 0 or registry SoundCard=FALSE) */
+    u8  voices;         /* +0x05 0x10; how many of them music may use */
+    u8  channels;       /* +0x06 7; how many of them effects may use */
     u8  unk_07;
-    u16 unk_08;         /* +0x08 passed to snd_Init */
+    u16 numStudios;     /* +0x08 0; of the mixer (hw_InitMixer) */
     u8  unk_0a[2];
     u32 qualityFlags;   /* +0x0c -s: 1 = 2ch interpolated, 2 = 4ch non-interp, 3 = 2ch non-interp, 0 = best */
 } AppSoundConfig;
 
 /* HAL block, copied as 16 bytes by gsys_ChangeMode. */
 typedef struct AppHalConfig {
-    u32 unk_00;         /* +0x00 1, passed to hal_Init */
+    u32 vsync;          /* +0x00 bit 0: page flips wait for the vertical retrace (hal_Init, hal_SetMode) */
     u32 flags;          /* +0x04 2; bit0 = do not enumerate joysticks (gsys_InitJoystick checks it) */
-    u16 unk_08;         /* +0x08 passed to hal_Init */
-    u16 unk_0a;         /* +0x0a passed to hal_Init */
+    u16 borderTop;      /* +0x08 black bands above and below the picture, lines (hal_Init, hal_SetMode) */
+    u16 borderBottom;   /* +0x0a */
     u8  videoDevice;    /* +0x0c index into VideoDeviceList, 0xff = none (use AppVideoMode.driverPref) */
     u8  unk_0d[3];
 } AppHalConfig;
@@ -69,6 +69,7 @@ typedef struct AppDescriptor {
     char          *resDataFile;   /* +0x44 "data.dat" */
     u32            resCacheSize;  /* +0x48 0x500000 */
 } AppDescriptor;
+RE_LAYOUT32(AppDescriptor, 0x4c);
 
 /* Video device list filled by hal_EnumerateVideoDevices (00587d60) at 006df628
  * (Glide enumerator 00576880, then D3D enumerator 0057b8c0). */
@@ -116,6 +117,7 @@ typedef struct GsysMemRecord {
     u16   nextFree;      /* +0x14 */
     u16   prevFree;      /* +0x16 */
 } GsysMemRecord;
+RE_LAYOUT32(GsysMemRecord, 0x18);
 
 typedef struct GsysMemPage {
     GsysMemRecord rec[256];      /* +0x0000 */
@@ -124,18 +126,25 @@ typedef struct GsysMemPage {
     struct GsysMemPage *next;    /* +0x1804 */
     struct GsysMemPage *prev;    /* +0x1808 */
 } GsysMemPage;                   /* 0x180c, GlobalAlloc(0x70) */
+RE_LAYOUT32(GsysMemPage, 0x180c);
 
-/* Header in front of every user block (user pointer = header + 0x10). Size rounded to 16,
- * followed by guard 0xCDCDCDCD words up to the allocation end. */
+/* Header in front of every user block (user pointer = header + 1); a multiple of 16 bytes, so that the user area is aligned as
+ * the allocation is, with the guards at its end. The user area's size is rounded to 16 and followed by guard 0xCDCDCDCD
+ * words up to the allocation end. */
 typedef struct GsysMemBlockHeader {
     GsysMemPage   *page;
     GsysMemRecord *record;
+#if UINTPTR_MAX > 0xffffffff
+    u32            unk_10[2];
+#endif
     u32            guard0;       /* 0xCDCDCDCD */
     u32            guard1;       /* 0xCDCDCDCD */
 } GsysMemBlockHeader;
+RE_LAYOUT32(GsysMemBlockHeader, 0x10);
+_Static_assert(sizeof(GsysMemBlockHeader) % 16 == 0, "alignment of the user area");
 
 typedef struct GsysMemState {    /* 006de578 */
-    u8           cs[0x18];       /* +0x00 CRITICAL_SECTION */
+    u8           cs[sizeof(void*) == 4 ? 0x18 : 0x28];   /* +0x00 CRITICAL_SECTION */
     u32          freeBytes;      /* +0x18 006de590 */
     u32          availBytes;     /* +0x1c 006de594 */
     GsysMemPage *permList;       /* +0x20 006de598 (flags 0x80/0x20) */
@@ -147,13 +156,15 @@ typedef struct GsysMemState {    /* 006de578 */
 } GsysMemState;
 
 /* Simple first-fit arena used as the resource cache (00588fc0 / 00589070 / 00589130).
- * Block header 16 bytes, user data follows. */
+ * The user data follows the block header (16 bytes, 32 in a 64-bit build). */
 typedef struct GsysArenaBlock {
     struct GsysArenaBlock *next;
     struct GsysArenaBlock *prev;
     u32   size;                  /* bytes including header */
     void *owner;                 /* pointer to the user's slot (NULL = free); cleared on free */
 } GsysArenaBlock;
+RE_LAYOUT32(GsysArenaBlock, 0x10);
+_Static_assert(sizeof(GsysArenaBlock) % 16 == 0, "alignment of the user data");
 
 /* ------------------------------------------------------------------ */
 /* Threads and messages (gsys_thread.c).                               */
@@ -193,6 +204,7 @@ typedef struct GsysThread {
     u32          threadId;       /* +0x4c Win32 id */
     GsysMsg     *msgSlots[1];    /* +0x50 [capacity] */
 } GsysThread;
+RE_LAYOUT32(GsysThread, 0x54);
 
 /* ------------------------------------------------------------------ */
 /* Files (gsys_file.c). 8 handles at 006e0510.                         */
@@ -225,6 +237,7 @@ typedef struct GsysFile {
     u8    modeV;                 /* +0x10d 'v' */
     u8    unk_10e[2];
 } GsysFile;                      /* 0x110 */
+RE_LAYOUT32(GsysFile, 0x110);
 
 /* ------------------------------------------------------------------ */
 /* Resource manager (gsys_resource.c): DATA.HDR directory + DATA.DAT. */
@@ -257,6 +270,7 @@ typedef struct GsysResGroup {
     u8            used;          /* +0x4c */
 } GsysResGroup;
 #pragma pack(pop)
+RE_LAYOUT32(GsysResGroup, 0x4d);
 
 /* Loaded resource slot (handle = index), 16 at 006dedf8. */
 typedef struct GsysResSlot {
@@ -269,6 +283,7 @@ typedef struct GsysResSlot {
     u32           group;         /* +0x10 */
     void         *data;          /* +0x14 cached data (arena block) or NULL */
 } GsysResSlot;
+RE_LAYOUT32(GsysResSlot, 0x18);
 
 /* Request message sent to the data thread. 8 in a ring at 006df170. */
 typedef enum GsysResMsgId {
@@ -282,11 +297,12 @@ typedef struct GsysResRequest {
     GsysMsg  hdr;                /* +0x00 */
     GsysMsg *reply;              /* +0x10 reply message (local wait) or caller's async status word */
     u32      senderThread;       /* +0x14 */
-    u32      arg0;               /* +0x18 load: entry; unload/getdata: slot */
+    uintptr_t arg0;              /* +0x18 load: entry; unload/getdata: slot */
     u32      arg1;               /* +0x1c load: group; getdata: offset */
     u32      arg2;               /* +0x20 load: flags (u16); getdata: length */
     void    *arg3;               /* +0x24 getdata: destination */
 } GsysResRequest;
+RE_LAYOUT32(GsysResRequest, 0x28);
 
 /* Data-thread job, 8 at 006def78. */
 typedef struct GsysResJob {
@@ -304,6 +320,7 @@ typedef struct GsysResJob {
     u32             remaining;   /* +0x30 */
     u8              unk_34[4];
 } GsysResJob;                    /* 0x38 */
+RE_LAYOUT32(GsysResJob, 0x38);
 
 /* ------------------------------------------------------------------ */
 /* Debug log windows (gsys_logwin.c), class "ShellClass". 9 slots at 007482c0, slot 0 unused. */

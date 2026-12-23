@@ -12,11 +12,13 @@
 #include <stdint.h>
 #include <string.h>
 
-#define g_lngmIndex     RE_GLOBAL(0x0064C71C, char**)  // sorted line pointers
-#define g_lngmText      RE_GLOBAL(0x0064C720, char*)   // file contents
+RE_VAR(0x0064C71C, char**, g_lngmIndex);  // sorted line pointers
+RE_VAR_DEF(0x0064C71C, 0x4, char**, g_lngmIndex);
+RE_VAR(0x0064C720, char *, g_lngmText);  // file contents
+RE_VAR_DEF(0x0064C720, 0x4, char *, g_lngmText);
 #define g_lngmCount     RE_GLOBAL(0x0064C728, s32)     // number of lines
 #define g_crtMbCurMax   RE_GLOBAL(0x00641C9C, s32)     // MSVC __mb_cur_max
-#define g_crtPctype     RE_GLOBAL(0x00641A90, u16*)    // MSVC _pctype
+RE_VAR(0x00641A90, u16*, g_crtPctype);  // MSVC _pctype
 
 // The game's CRT: the buffers are its heap blocks and the FILE is its own.
 RE_FUNC(0x0059EBF0, void*, __cdecl, lngm_fopen, (const char* name, const char* mode));
@@ -154,7 +156,7 @@ s32 __cdecl TextTable_Load(const char* name)
         g_lngmCount++;
     } while (p < g_lngmText + size - 1);
 
-    g_lngmIndex = lngm_malloc((u32)g_lngmCount * 4);
+    g_lngmIndex = lngm_malloc((u32)g_lngmCount * sizeof(char*));
     char* line = g_lngmText;
     s32 n = 0;
     char* next;
@@ -175,7 +177,7 @@ s32 __cdecl TextTable_Load(const char* name)
         line = next;
     } while (next < g_lngmText + size - 1);
 
-    lngm_qsort(g_lngmIndex, (u32)g_lngmCount, 4, (void*)TextTable_CompareKeys);
+    lngm_qsort(g_lngmIndex, (u32)g_lngmCount, sizeof(char*), (void*)TextTable_CompareKeys);
     return 1;
 }
 RE_HOOK(0x004C8210, TextTable_Load);
@@ -208,7 +210,7 @@ char* __cdecl TextTable_GetString(char* key)
     if (sep != NULL)
         *sep = '\0';
     lngm_strupr(buf);
-    char** hit = lngm_bsearch(&bufPtr, g_lngmIndex, (u32)g_lngmCount, 4, (void*)TextTable_CompareKeys);
+    char** hit = lngm_bsearch(&bufPtr, g_lngmIndex, (u32)g_lngmCount, sizeof(char*), (void*)TextTable_CompareKeys);
     if (hit == NULL)
         return def;
     char* text = *hit + strlen(*hit) + 1;
@@ -217,3 +219,6 @@ char* __cdecl TextTable_GetString(char* key)
     return text;
 }
 RE_HOOK(0x004C8516, TextTable_GetString);
+
+RE_VAR_DATA(0x00641A90, 0x4, u16*, g_crtPctype,
+(u16*)RE_ADDR(0x00641A9A));

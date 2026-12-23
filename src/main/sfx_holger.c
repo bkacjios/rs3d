@@ -2,6 +2,7 @@
 // Every spawner fills a parameter block on the stack and creates an object with a handler (Obj_Create); the
 // handlers that are not decompiled yet are referenced by address.
 #include "sfx_local.h"
+#include "sfx_vars.h"
 
 #define SFX_DEBRIS_HANDLER     ((void*)RE_CODE(0x0047F169))
 #define SFX_SHOCKWAVE_HANDLER  ((void*)RE_CODE(0x0047FA1B))
@@ -12,7 +13,7 @@ void __cdecl Sfx_SpawnDebris(HalVec3* pos, HalVec3* vel, f32 spin, f32 life, f32
 {
     if (0) return;      // constant false in the original
     struct { HalVec3* pos; HalVec3* vel; f32 scale; f32 spin; f32 life; } p = {pos, vel, scale, spin, life};
-    Obj_Create(SFX_DEBRIS_HANDLER, &p, 1, 0xf);
+    Obj_Create(SFX_DEBRIS_HANDLER, &p, OBJF_SMALL_MEM, 0xf);
 }
 RE_HOOK(0x0047F124, Sfx_SpawnDebris);
 
@@ -69,7 +70,7 @@ void __cdecl Sfx_SpawnShockwave(s32 type, void* frame, void* color, f32 startSca
     if (g_sfxReduced && (type == 0 || type == 1) && g_CurrentLevel != 0x13) return;
     struct { void* frame; void* color; s32 type; f32 startScale; f32 endScale; f32 life; } p = {frame, color, type,
                                                                                                startScale, endScale, life};
-    Obj_Create(SFX_SHOCKWAVE_HANDLER, &p, 1, 0xf);
+    Obj_Create(SFX_SHOCKWAVE_HANDLER, &p, OBJF_SMALL_MEM, 0xf);
 }
 RE_HOOK(0x0047F9B6, Sfx_SpawnShockwave);
 
@@ -118,20 +119,6 @@ void __cdecl Sfx_SpawnFlashDefault(HalVec3* pos, HalVec3* dir, void* color, f32 
 }
 RE_HOOK(0x0047FF7D, Sfx_SpawnFlashDefault);
 
-// Creation block of Sfx_TrailHandler (message 1), 0x1c bytes.
-typedef struct SfxTrailParams {
-    u16 parent;
-    s16 count;
-    u8 sub;          // locator sub index (CreateTrailAtNode)
-    u8 pad5[3];
-    s32 index;       // locator index; -1 = free offset
-    f32 width;
-    f32* offset;     // free offset (CreateTrail) or NULL
-    void* colours;
-    u8 flagA, flagB;
-    u8 pad1a[2];
-} SfxTrailParams;
-_Static_assert(sizeof(SfxTrailParams) == 0x1c, "SfxTrailParams");
 
 // 0047ffa3: trail (smoke/vapour ribbon) that follows parentObj; returns the trail object id or 0xffff.
 s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32* offset, void* colours, u8 flagA, u8 flagB)
@@ -149,7 +136,7 @@ s16 __cdecl Sfx_CreateTrail(u16 parentObj, f32 width, s16 count, f32* offset, vo
     p.colours = colours;
     p.flagA = flagA;
     p.flagB = flagB;
-    return (s16)Obj_Create(SFX_TRAIL_HANDLER, &p, 4, (s8)(po->priority + 1));
+    return (s16)Obj_Create(SFX_TRAIL_HANDLER, &p, OBJF_NO_MEM, (s8)(po->priority + 1));
 }
 RE_HOOK(0x0047FFA3, Sfx_CreateTrail);
 
@@ -172,7 +159,7 @@ s16 __cdecl Sfx_CreateTrailAtNode(u16 parentObj, f32 width, s16 count, char* nod
     if (p.count < 1) p.count = 1;
     p.width = width;
     p.colours = colours;
-    return (s16)Obj_Create(SFX_TRAIL_HANDLER, &p, 4, (s8)(po->priority + 1));
+    return (s16)Obj_Create(SFX_TRAIL_HANDLER, &p, OBJF_NO_MEM, (s8)(po->priority + 1));
 }
 RE_HOOK(0x00481277, Sfx_CreateTrailAtNode);
 

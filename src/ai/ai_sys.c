@@ -22,7 +22,7 @@ void __cdecl Atpt_ResetLevel(void);
 void __cdecl Devastator_ResetLevel(void);
 void __cdecl Speech_FadeOutCurrent(void);
 s32 __cdecl GameEvents_Add(void* fn, u8 flag, u8 flagState, u8 counter, s32 value, u8 counterLT);
-u8 __cdecl GameLoop_AddDeferredCall(void* fn, void* arg);
+u8 __cdecl GameLoop_AddDeferredCall(void* fn, f32 delay);
 void __cdecl SongMgr_PlayJingle(int n);
 void __cdecl SongMgr_QueueBoxSong(const void* boxName, int which);
 void __cdecl SongMgr_ForceBoxSong(const void* boxName, int which);
@@ -37,7 +37,7 @@ void __cdecl SongMgr_ForceBoxSong(const void* boxName, int which);
 #define g_MissionTime2       RE_GLOBAL(0x00704CDC, f32)
 #define g_LoopEvents         RE_GLOBAL(0x00704D38, u32)
 #define g_FirstAttempt       RE_GLOBAL(0x00704FEC, u8)
-#define g_CutsceneCameraName RE_GLOBAL(0x0064AF08, const char*)
+RE_VAR(0x0064AF08, const char *, g_CutsceneCameraName);
 #define k_sysFarAway         RE_GLOBAL(0x005BF3B8, f32)   // 1e7
 #define k_sysHeightScale     RE_GLOBAL(0x005BF3BC, f32)   // 0.25
 #define k_sysNoActorValue    RE_GLOBAL(0x005BF3C0, f32)   // 100.0
@@ -48,13 +48,13 @@ static const char k_sysFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai_sys.c
 // Per-level functions (table at 0x005e8738, 16 bytes per level)
 
 typedef struct LevelFuncs {
-    void (*init)(void);
-    void (*start)(void);
-    void (*end)(void);
-    void (*update)(f32 dt);
+    void (* init)(void);
+    void (* start)(void);
+    void (* end)(void);
+    void (* update)(f32 dt);
 } LevelFuncs;
 
-#define g_LevelFuncs RE_ARRAY(0x005E8738, LevelFuncs)
+RE_VAR(0x005E8738, LevelFuncs[20], g_LevelFuncs);
 
 // 0x0040ab20
 void __cdecl Level_CallInit(void)
@@ -86,9 +86,11 @@ RE_HOOK(0x0040AB59, Level_CallUpdate);
 
 // ---------------------------------------------------------------------------------------------
 // AiVars allocator. A page holds four slots of 0x1ac bytes; a block takes ceil(size / 0x1ac)
+// (the slots grow with the pointers in the records, so that a record takes as many everywhere)
 // adjacent slots and starts with AiVarsHdr (the AiRec's first 8 bytes). Pages with free slots
 // are on g_AiFreePages, full ones on g_AiFullPages (both doubly linked, newest first).
 
+enum { AIVARS_SLOT = 0x1ac * sizeof(void*) / 4 };
 typedef struct AiVarsPage AiVarsPage;
 struct AiVarsPage {
     u8   freeCount;         // +0x00
@@ -96,9 +98,9 @@ struct AiVarsPage {
     u8   pad_05[3];
     AiVarsPage* prev;       // +0x08
     AiVarsPage* next;       // +0x0c
-    u8   slots[4][0x1ac];   // +0x10
+    u8   slots[4][AIVARS_SLOT];// +0x10
 };
-_Static_assert(sizeof(AiVarsPage) == 0x6c0, "AiVarsPage size");
+RE_LAYOUT32(AiVarsPage, 0x6c0);
 
 typedef struct AiVarsHdr {
     AiVarsPage* page;       // +0x00
@@ -106,8 +108,10 @@ typedef struct AiVarsHdr {
     u8   slot;              // +0x05 first slot
 } AiVarsHdr;
 
-#define g_AiFreePages RE_GLOBAL(0x00645A34, AiVarsPage*)
-#define g_AiFullPages RE_GLOBAL(0x00645A38, AiVarsPage*)
+RE_VAR(0x00645A34, AiVarsPage *, g_AiFreePages);
+RE_VAR_DEF(0x00645A34, 0x4, AiVarsPage *, g_AiFreePages);
+RE_VAR(0x00645A38, AiVarsPage *, g_AiFullPages);
+RE_VAR_DEF(0x00645A38, 0x4, AiVarsPage *, g_AiFullPages);
 
 static AiVarsPage* Sys_NewPage(void)
 {
@@ -161,7 +165,7 @@ void* __cdecl AiSys_AllocVars(s32 size)
             g_AiFreePages->slotFree[i] = 1;
     }
 
-    s32 n = (s32)(((u32)size + 0x1ab) / 0x1ac);
+    s32 n = (s32)(((u32)size + AIVARS_SLOT - 1) / AIVARS_SLOT);
     AiVarsPage* last = NULL;
     AiVarsPage* page;
     s32 slot;
@@ -221,11 +225,12 @@ found:
 RE_HOOK(0x0040ADBB, AiSys_AllocVars);
 
 // 0x0040ac10: give `obj` an AI record followed by `size` bytes of its own variables (*out and
-// GameObj.unk_10 = the record, AiRec.vars = the variables), call init(obj, vars, params).
-// params (may be NULL) +0x10 / +0x14: the group counters. Returns 0 when out of memory.
-u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* params)
+// GameObj.ai = the record, AiRec.vars = the variables), call init(obj, vars, params).
+// params: a SpawnAltParams with the group counters, or NULL. Returns 0 when out of memory.
+u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, void* params)
 {
-    AiRec* ai = (AiRec*)AiSys_AllocVars(size + 0x1ac);
+    const SpawnAltParams* spawn = params;
+    AiRec* ai = (AiRec*)AiSys_AllocVars(size + sizeof(AiRec));
     if (ai == NULL)
         Assert_Fail("AiVars != NULL", k_sysFile, 0x129);
     if (ai == NULL)
@@ -233,15 +238,15 @@ u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* par
     *out = ai;
     ai->objId = obj->id;
     ai->ownsObject = 0;
-    ai->unk_1a6 = 0;
-    ai->unk_1a5 = 0;
+    ai->leftByPath = 0;
+    ai->applyFlags = 0;
     ai->mode = 3;
     if (params == NULL) {
         ai->healthIsValue = 0;
     } else {
         ai->healthIsValue = 1;
-        ai->groupCount = *(s32**)(params + 0x14);
-        ai->groupCount2 = *(s32**)(params + 0x10);
+        ai->groupCount = spawn->alive;
+        ai->groupCount2 = spawn->killed;
     }
     ai->moveMode = 0;
     ai->moveFlags = 0;
@@ -255,8 +260,8 @@ u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* par
         Assert_Fail("AiVars->Common.Target.Group != NODE_NIL", k_sysFile, 0x14f);
     ai->guns[0].callback = NULL;
     ai->guns[1].callback = NULL;
-    obj->unk_10 = (u32)ai;
-    ai->vars = (u8*)ai + 0x1ac;
+    obj->ai = ai;
+    ai->vars = ai + 1;
     if (init != NULL)
         ((void(__cdecl*)(GameObj*, void*, u8*))init)(obj, ai->vars, params);
     return 1;
@@ -334,7 +339,7 @@ u8 __cdecl Ai_FindTargetNear(AiRec* ai, f32 radius, s32 damage)
         if (damage != 0) {
             ObjHitMsg m;
             m.sourceId = -1;
-            m.unk_02 = 0xffff;
+            m.shooterId = 0xffff;
             m.type = 7;
             m.damage = (u16)damage;
             m.pos = NULL;
@@ -349,12 +354,9 @@ RE_HOOK(0x0040AA5C, Ai_FindTargetNear);
 // ---------------------------------------------------------------------------------------------
 // Mission-script API
 
-// Level actor fields used here past the LevelActor header: +0x6c s32 health, indexed by the
-// difficulty. Type 0x14 (Destroyable) also passes +0x70..+0x84 to Actor_ApplyFlags, so at
-// difficulty 1 and 2 the health read overlaps those arguments. Which reading is right is not
-// known.
-#define ActorS32(a, off) (*(s32*)((u8*)(a) + (off)))
-#define ActorHealth(a)   ActorS32(a, 0x6c + g_Difficulty * 4)
+// The health by difficulty (ObjActor). With a higher difficulty than 0 it would overlap the outcome behind it, which
+// Script_DamageActor passes on for type 0x14 (Destroyable); see ByDifficulty.
+#define ActorHealth(a)   ByDifficulty(((ObjActor*)(a))->health)
 
 // MSG 9 data (kinds 5 and 8 here; see AiPathEventMsg in ai_movement.c).
 typedef struct ScriptEventMsg {
@@ -370,7 +372,7 @@ typedef struct ScriptEventMsg {
 
 // MSG 0xb: health query of an object without an AI record.
 typedef struct HealthQueryMsg {
-    u16  unk_00;            // 0xffff
+    u16  unk_00;            // 0xffff; not read by those that answer
     s16  answered;          // -1 until answered
     s32  health;
 } HealthQueryMsg;
@@ -527,7 +529,7 @@ RE_HOOK(0x0040B49C, Script_Random);
 void __cdecl Script_FailMission(void)
 {
     if (g_LoopMode == 0) {
-        g_LoopEvents = g_LoopEvents | 4;
+        g_LoopEvents = g_LoopEvents | LOOPEV_LOST;
         Speech_FadeOutCurrent();
     }
 }
@@ -537,7 +539,7 @@ RE_HOOK(0x0040B4AD, Script_FailMission);
 void __cdecl Script_WinMission(void)
 {
     if (g_LoopMode == 0) {
-        g_LoopEvents = g_LoopEvents | 8;
+        g_LoopEvents = g_LoopEvents | LOOPEV_WON;
         Speech_FadeOutCurrent();
     }
 }
@@ -571,9 +573,7 @@ RE_HOOK(0x0040B526, Script_AddEvent);
 // 0x0040b557
 u8 __cdecl Script_AddDeferredCall(void* fn, f32 delay)
 {
-    void* arg;
-    memcpy(&arg, &delay, sizeof(arg));   // passed on as the raw dword
-    return GameLoop_AddDeferredCall(fn, arg);
+    return GameLoop_AddDeferredCall(fn, delay);
 }
 RE_HOOK(0x0040B557, Script_AddDeferredCall);
 
@@ -581,7 +581,7 @@ RE_HOOK(0x0040B557, Script_AddDeferredCall);
 void __cdecl Script_PlayCutscene(const char* camera)
 {
     g_CutsceneCameraName = camera;
-    g_LoopEvents = g_LoopEvents | 0x40;
+    g_LoopEvents = g_LoopEvents | LOOPEV_CUTSCENE;
 }
 RE_HOOK(0x0040B57A, Script_PlayCutscene);
 
@@ -626,7 +626,7 @@ RE_HOOK(0x0040B665, Script_SendToActor);
 // The AI record of the actor's object, or NULL.
 static AiRec* Sys_ActorAi(LevelActor* actor)
 {
-    return (AiRec*)Obj_Get(actor->objId)->unk_10;
+    return Obj_Get(actor->objId)->ai;
 }
 
 // 0x0040b6c8: restart the actor on path actor `path` (AiMove_StartPathA), keeping speed and
@@ -636,7 +636,7 @@ u8 __cdecl Script_ActorFollowPathA(const char* actorName, const char* pathName)
     LevelActor* actor = Actor_Find(actorName);
     if (actor == NULL || actor->objId == 0xffff)
         return 0;
-    u8* def = Actor_Find(pathName);
+    PathActor* def = Actor_Find(pathName);
     if (def == NULL)
         return 0;
     AiRec* ai = Sys_ActorAi(actor);
@@ -661,7 +661,7 @@ u8 __cdecl Script_ActorFollowPathB(const char* actorName, const char* pathName)
     LevelActor* actor = Actor_Find(actorName);
     if (actor == NULL || actor->objId == 0xffff)
         return 0;
-    u8* def = Actor_Find(pathName);
+    PathActor* def = Actor_Find(pathName);
     if (def == NULL)
         return 0;
     AiRec* ai = Sys_ActorAi(actor);
@@ -723,13 +723,13 @@ s32 __cdecl Script_DamageActor(const char* name, s32 damage)
     if (actor->objId != 0xffff) {
         ObjHitMsg m;
         m.sourceId = -1;
-        m.unk_02 = 0xffff;
+        m.shooterId = 0xffff;
         m.type = 7;
         m.damage = (u16)(damage > 0xffff ? 0xffff : damage);
         m.pos = NULL;
         msg_SendToList(actor->objId, MSG_HIT, &m);
         GameObj* obj = Obj_Get(actor->objId);
-        if (obj->unk_10 != 0) {
+        if (obj->ai != NULL) {
             health = Ai_GetHealth(Sys_ActorAi(actor));
         } else {
             HealthQueryMsg q;
@@ -744,9 +744,10 @@ s32 __cdecl Script_DamageActor(const char* name, s32 damage)
     } else {
         ActorHealth(actor) = ActorHealth(actor) - damage;
         health = ActorHealth(actor);
-        if (actor->type == 0x14)
-            Actor_ApplyFlags(ActorS32(actor, 0x78), ActorS32(actor, 0x7c), ActorS32(actor, 0x70),
-                             ActorS32(actor, 0x74), ActorS32(actor, 0x80), ActorS32(actor, 0x84));
+        if (actor->type == 0x14) {
+            const ActorEvent* e = &((ObjActor*)actor)->destroyed;
+            Actor_ApplyFlags(e->flag, e->state, e->counter, e->delta, e->counter2, e->delta2);
+        }
     }
     return health;
 }
@@ -813,3 +814,107 @@ void __cdecl Script_PlayJingle(s32 jingle)
     SongMgr_PlayJingle(jingle);
 }
 RE_HOOK(0x0040BBAA, Script_PlayJingle);
+
+extern s32 __cdecl Mission_MosEisley_Init();
+extern s32 __cdecl Mission_MosEisley_Start();
+extern s32 __cdecl Mission_MosEisley_End();
+extern s32 __cdecl Mission_MosEisley_Update();
+extern s32 __cdecl Mission_Barkhesh_Init();
+extern s32 __cdecl Mission_Barkhesh_Start();
+extern s32 __cdecl Mission_Barkhesh_End();
+extern s32 __cdecl Mission_Barkhesh_Update();
+extern s32 __cdecl Mission_Nonnah_Init();
+extern s32 __cdecl Mission_Nonnah_Start();
+extern s32 __cdecl Mission_Nonnah_End();
+extern s32 __cdecl Mission_Nonnah_Update();
+extern s32 __cdecl Mission_Corellia_Init();
+extern s32 __cdecl Mission_Corellia_Start();
+extern s32 __cdecl Mission_Corellia_End();
+extern s32 __cdecl Mission_Corellia_Update();
+extern s32 __cdecl Mission_GerrardV_Init();
+extern s32 __cdecl Mission_GerrardV_Start();
+extern s32 __cdecl Mission_GerrardV_End();
+extern s32 __cdecl Mission_GerrardV_Update();
+extern s32 __cdecl Mission_JadeMoon_Init();
+extern s32 __cdecl Mission_JadeMoon_Start();
+extern s32 __cdecl Mission_JadeMoon_End();
+extern s32 __cdecl Mission_JadeMoon_Update();
+extern s32 __cdecl Mission_ConstructionYards_Init();
+extern s32 __cdecl Mission_ConstructionYards_Start();
+extern s32 __cdecl Mission_ConstructionYards_End();
+extern s32 __cdecl Mission_ConstructionYards_Update();
+extern s32 __cdecl Mission_KileII_Init();
+extern s32 __cdecl Mission_KileII_Start();
+extern s32 __cdecl Mission_KileII_End();
+extern s32 __cdecl Mission_KileII_Update();
+extern s32 __cdecl Mission_Kessel1_Init();
+extern s32 __cdecl Mission_Kessel1_Start();
+extern s32 __cdecl Mission_Kessel1_End();
+extern s32 __cdecl Mission_Kessel1_Update();
+extern s32 __cdecl Mission_Kessel2_Init();
+extern s32 __cdecl Mission_Kessel2_Start();
+extern s32 __cdecl Mission_Kessel2_End();
+extern s32 __cdecl Mission_Kessel2_Update();
+extern s32 __cdecl Mission_Taloraan_Init();
+extern s32 __cdecl Mission_Taloraan_Start();
+extern s32 __cdecl Mission_Taloraan_End();
+extern s32 __cdecl Mission_Taloraan_Update();
+extern s32 __cdecl Mission_Fest_Init();
+extern s32 __cdecl Mission_Fest_Start();
+extern s32 __cdecl Mission_Fest_End();
+extern s32 __cdecl Mission_Fest_Update();
+extern s32 __cdecl Mission_Chandrila_Init();
+extern s32 __cdecl Mission_Chandrila_Start();
+extern s32 __cdecl Mission_Chandrila_End();
+extern s32 __cdecl Mission_Chandrila_Update();
+extern s32 __cdecl Mission_Sullust_Init();
+extern s32 __cdecl Mission_Sullust_Start();
+extern s32 __cdecl Mission_Sullust_End();
+extern s32 __cdecl Mission_Sullust_Update();
+extern s32 __cdecl Mission_MoffSeerdon_Init();
+extern s32 __cdecl Mission_MoffSeerdon_Start();
+extern s32 __cdecl Mission_MoffSeerdon_End();
+extern s32 __cdecl Mission_MoffSeerdon_Update();
+extern s32 __cdecl Mission_Calamari_Init();
+extern s32 __cdecl Mission_Calamari_Start();
+extern s32 __cdecl Mission_Calamari_End();
+extern s32 __cdecl Mission_Calamari_Update();
+extern s32 __cdecl Mission_Bonus1_Init();
+extern s32 __cdecl Mission_Bonus1_Start();
+extern s32 __cdecl Mission_Bonus1_End();
+extern s32 __cdecl Mission_Bonus1_Update();
+extern s32 __cdecl Mission_Bonus2_Init();
+extern s32 __cdecl Mission_Bonus2_Start();
+extern s32 __cdecl Mission_Bonus2_End();
+extern s32 __cdecl Mission_Bonus2_Update();
+extern s32 __cdecl Mission_Bonus3_Init();
+extern s32 __cdecl Mission_Bonus3_Start();
+extern s32 __cdecl Mission_Bonus3_End();
+extern s32 __cdecl Mission_Bonus3_Update();
+extern s32 __cdecl Mission_Unused_Init();
+extern s32 __cdecl Mission_Unused_Start();
+extern s32 __cdecl Mission_Unused_End();
+extern s32 __cdecl Mission_Unused_Update();
+RE_VAR_DATA(0x005E8738, 0x140, LevelFuncs[20], g_LevelFuncs,
+{
+    {(void*)Mission_MosEisley_Init, (void*)Mission_MosEisley_Start, (void*)Mission_MosEisley_End, (void*)Mission_MosEisley_Update},
+    {(void*)Mission_Barkhesh_Init, (void*)Mission_Barkhesh_Start, (void*)Mission_Barkhesh_End, (void*)Mission_Barkhesh_Update},
+    {(void*)Mission_Nonnah_Init, (void*)Mission_Nonnah_Start, (void*)Mission_Nonnah_End, (void*)Mission_Nonnah_Update},
+    {(void*)Mission_Corellia_Init, (void*)Mission_Corellia_Start, (void*)Mission_Corellia_End, (void*)Mission_Corellia_Update},
+    {(void*)Mission_GerrardV_Init, (void*)Mission_GerrardV_Start, (void*)Mission_GerrardV_End, (void*)Mission_GerrardV_Update},
+    {(void*)Mission_JadeMoon_Init, (void*)Mission_JadeMoon_Start, (void*)Mission_JadeMoon_End, (void*)Mission_JadeMoon_Update},
+    {(void*)Mission_ConstructionYards_Init, (void*)Mission_ConstructionYards_Start, (void*)Mission_ConstructionYards_End, (void*)Mission_ConstructionYards_Update},
+    {(void*)Mission_KileII_Init, (void*)Mission_KileII_Start, (void*)Mission_KileII_End, (void*)Mission_KileII_Update},
+    {(void*)Mission_Kessel1_Init, (void*)Mission_Kessel1_Start, (void*)Mission_Kessel1_End, (void*)Mission_Kessel1_Update},
+    {(void*)Mission_Kessel2_Init, (void*)Mission_Kessel2_Start, (void*)Mission_Kessel2_End, (void*)Mission_Kessel2_Update},
+    {(void*)Mission_Taloraan_Init, (void*)Mission_Taloraan_Start, (void*)Mission_Taloraan_End, (void*)Mission_Taloraan_Update},
+    {(void*)Mission_Fest_Init, (void*)Mission_Fest_Start, (void*)Mission_Fest_End, (void*)Mission_Fest_Update},
+    {(void*)Mission_Chandrila_Init, (void*)Mission_Chandrila_Start, (void*)Mission_Chandrila_End, (void*)Mission_Chandrila_Update},
+    {(void*)Mission_Sullust_Init, (void*)Mission_Sullust_Start, (void*)Mission_Sullust_End, (void*)Mission_Sullust_Update},
+    {(void*)Mission_MoffSeerdon_Init, (void*)Mission_MoffSeerdon_Start, (void*)Mission_MoffSeerdon_End, (void*)Mission_MoffSeerdon_Update},
+    {(void*)Mission_Calamari_Init, (void*)Mission_Calamari_Start, (void*)Mission_Calamari_End, (void*)Mission_Calamari_Update},
+    {(void*)Mission_Bonus1_Init, (void*)Mission_Bonus1_Start, (void*)Mission_Bonus1_End, (void*)Mission_Bonus1_Update},
+    {(void*)Mission_Bonus2_Init, (void*)Mission_Bonus2_Start, (void*)Mission_Bonus2_End, (void*)Mission_Bonus2_Update},
+    {(void*)Mission_Bonus3_Init, (void*)Mission_Bonus3_Start, (void*)Mission_Bonus3_End, (void*)Mission_Bonus3_Update},
+    {(void*)Mission_Unused_Init, (void*)Mission_Unused_Start, (void*)Mission_Unused_End, (void*)Mission_Unused_Update},
+});

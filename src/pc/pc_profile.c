@@ -6,8 +6,11 @@
 // game's own static CRT (RE_FUNC), never ours.
 #include "re/hook.h"
 #include "gsys/base.h"
+#include "gsys/gsys.h"
 #include "main/game.h"
+#include "frontend/cheats.h"
 #include "gsys/input.h"
+#include "Libs/insane/source/clami/script.h"
 
 #include <string.h>
 
@@ -120,16 +123,17 @@ u32 __cdecl Resolution_Nearest(u32 id)
 #define g_Resolutions     RE_ARRAY(0x00603520, u32)   // rows of {w, h, id}, w == 0 ends
 #endif
 #define g_GameInfo        RE_GLOBAL(0x00704220, GameInfo)
-#define g_FettDb          RE_GLOBAL(0x00708638, void**)
-#define g_lngmMap         RE_GLOBAL(0x0064C724, void*)
+RE_VAR(0x00708638, void **, g_gameSvc);
+RE_VAR(0x0064C724, void *, g_lngmMap);
 #define g_OptSoundLevel   RE_GLOBAL(0x005F8884, s32)
 #define g_OptSoundFreq    RE_GLOBAL(0x005F8888, s32)
 #define g_FFJoystick0     RE_GLOBAL(0x0070438A, u8)    // g_InputDevices.joysticks[0].forceFeedback
-#define g_VideoFeatureBits RE_GLOBAL(0x007035AC, u32)
-#define g_AudioBits       RE_GLOBAL(0x007035A8, u32)
-#define g_AudioRate       RE_GLOBAL(0x0070359C, u32)
-#define g_VideoWidth      RE_GLOBAL(0x00703592, u16)
-#define g_VideoHeight     RE_GLOBAL(0x00703594, u16)
+RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);   // frontend/main_frontend.c
+#define g_ShellVsync g_ShellDescriptor.hal.vsync
+#define g_AudioBits       g_ShellDescriptor.sound.qualityFlags
+#define g_AudioRate       g_ShellDescriptor.sound.sampleRate
+#define g_VideoWidth      g_ShellDescriptor.video.width
+#define g_VideoHeight     g_ShellDescriptor.video.height
 #define g_DefaultsA       RE_ARRAY(0x00603508, u32)
 #define g_DefaultsB       RE_ARRAY(0x006034F0, u32)
 #define g_DefaultsC       RE_ARRAY(0x006034D8, u32)
@@ -147,8 +151,8 @@ static const char kCurrentPlayerKey[] = "CurrentPlayer";
 // Fett database: +0x18 reads a value, +0x1c writes one (both cdecl, 5 args).
 typedef void (__cdecl* FettGetFn)(s32 table, s32 a, s32 b, s32 c, void* out);
 typedef void (__cdecl* FettSetFn)(s32 table, s32 a, s32 b, s32 c, s32 value);
-static inline FettGetFn FettGet() { return (FettGetFn)g_FettDb[6]; }
-static inline FettSetFn FettSet() { return (FettSetFn)g_FettDb[7]; }
+static inline FettGetFn FettGet() { return (FettGetFn)g_gameSvc[6]; }
+static inline FettSetFn FettSet() { return (FettSetFn)g_gameSvc[7]; }
 
 // 004da1db: copies the video and hal descriptor fields of src into dst.
 // Hooked in pc_shell_fett.c (Shell_CopyDisplayConfig; the descriptor is passed by value).
@@ -171,7 +175,7 @@ void __cdecl Settings_Apply()
     g_GameInfo.volume[2] = (u8)s->volume[2];
     Settings_ApplyAudio();
 
-    if (s->videoFeature == 0) g_VideoFeatureBits &= ~1u; else g_VideoFeatureBits |= 1u;
+    if (s->vsync == 0) g_ShellVsync &= ~1u; else g_ShellVsync |= 1u;
 
 #ifdef RE_ENHANCEMENTS
     s->resolutionId = Resolution_Nearest(s->resolutionId);
@@ -190,16 +194,16 @@ void __cdecl Settings_Apply()
         g_VideoHeight = 0x1e0;
     }
 
-    if (s->generalOption[0] == 0) g_GameInfo.cheatFlags &= ~0x002u; else g_GameInfo.cheatFlags |= 0x002;
-    if (s->generalOption[1] == 0) g_GameInfo.cheatFlags &= ~0x004u; else g_GameInfo.cheatFlags |= 0x004;
-    if (s->generalOption[2] == 0) g_GameInfo.cheatFlags &= ~0x100u; else g_GameInfo.cheatFlags |= 0x100;
-    if (s->generalOption[3] == 0) g_GameInfo.cheatFlags &= ~0x010u; else g_GameInfo.cheatFlags |= 0x010;
+    if (s->generalOption[0] == 0) g_GameInfo.cheatFlags &= ~CTRLF_AUTO_PITCH; else g_GameInfo.cheatFlags |= CTRLF_AUTO_PITCH;
+    if (s->generalOption[1] == 0) g_GameInfo.cheatFlags &= ~CTRLF_AUTO_LEVEL; else g_GameInfo.cheatFlags |= CTRLF_AUTO_LEVEL;
+    if (s->generalOption[2] == 0) g_GameInfo.cheatFlags &= ~CTRLF_CROSSHAIRS; else g_GameInfo.cheatFlags |= CTRLF_CROSSHAIRS;
+    if (s->generalOption[3] == 0) g_GameInfo.cheatFlags &= ~CTRLF_DISPLAYS; else g_GameInfo.cheatFlags |= CTRLF_DISPLAYS;
     // option 4 is inverted
-    if (s->generalOption[4] == 0) g_GameInfo.flags |= 0x10; else g_GameInfo.flags &= ~0x10u;
+    if (s->generalOption[4] == 0) g_GameInfo.flags |= GAMEF_NO_SUBTITLES; else g_GameInfo.flags &= ~GAMEF_NO_SUBTITLES;
 
     s->passcodeMask[0] = g_GameInfo.progressFlags;
-    s->passcodeMask[1] = g_GameInfo.unk_2c;
-    s->passcode30 = (g_GameInfo.progressFlags & 0x40000000) != 0;
+    s->passcodeMask[1] = g_GameInfo.progressFlags2;
+    s->passcode30 = (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_LOW_RESOLUTIONS)) != 0;
 
     if (g_OptSoundLevel < 0 && s->audioLowCost == 0)
         g_AudioBits |= 1;
@@ -218,11 +222,11 @@ void __cdecl Shell_SettingsStore()
     g_Settings.volume[0] = g_GameInfo.volume[0];
     g_Settings.volume[1] = g_GameInfo.volume[1];
     g_Settings.volume[2] = g_GameInfo.volume[2];
-    g_Settings.generalOption[0] = (g_GameInfo.cheatFlags & 0x002) != 0;
-    g_Settings.generalOption[1] = (g_GameInfo.cheatFlags & 0x004) != 0;
-    g_Settings.generalOption[2] = (g_GameInfo.cheatFlags & 0x100) != 0;
-    g_Settings.generalOption[3] = (g_GameInfo.cheatFlags & 0x010) != 0;
-    g_Settings.generalOption[4] = (g_GameInfo.flags & 0x10) == 0;
+    g_Settings.generalOption[0] = (g_GameInfo.cheatFlags & CTRLF_AUTO_PITCH) != 0;
+    g_Settings.generalOption[1] = (g_GameInfo.cheatFlags & CTRLF_AUTO_LEVEL) != 0;
+    g_Settings.generalOption[2] = (g_GameInfo.cheatFlags & CTRLF_CROSSHAIRS) != 0;
+    g_Settings.generalOption[3] = (g_GameInfo.cheatFlags & CTRLF_DISPLAYS) != 0;
+    g_Settings.generalOption[4] = (g_GameInfo.flags & GAMEF_NO_SUBTITLES) == 0;
 }
 RE_HOOK(0x004DA4D6, Shell_SettingsStore);
 
@@ -267,10 +271,10 @@ void __cdecl Settings_ResetDefaults()
     for (int i = 0; i < 5; i++)
         FettSet()(5, i, 0, 0, (s32)g_DefaultsA[i]);
 #ifndef RE_V10
-    if ((s32)(intptr_t)g_lngmMap > 0)   // quirk: signed compare of the pointer in the original
+    if ((intptr_t)g_lngmMap > 0)   // quirk: signed compare of the pointer in the original
         FettSet()(5, 4, 0, 0, 1);
 #endif
-    FettGet()(9, 5, 6, 0, 0);   // quirk: null output pointer
+    FettGet()(9, 5, 6, 0, NULL);   // quirk: null output pointer
     for (int i = 0; i < 5; i++)
         FettSet()(3, i, 0, 0, (s32)g_DefaultsB[i]);
     for (int i = 0; i < 5; i++)
@@ -278,7 +282,7 @@ void __cdecl Settings_ResetDefaults()
     Roster_AssignFileNumber(g_CurrentPlayer);
 #ifdef RE_V10
     if (Shell_IsFastMachine())                  // the same test, written out here in 1.0
-        RE_GLOBAL(0x00703604, u32) = 0;         // g_Settings.videoFeature
+        RE_GLOBAL(0x00703604, u32) = 0;         // g_Settings.vsync
 #endif
 }
 RE_HOOK(0x004DA5BB, Settings_ResetDefaults);
@@ -340,7 +344,7 @@ void __cdecl Roster_Query(s32 what, s32 index, s32 field, u32* out)
     case 1: *out = (u32)(s32)g_CurrentPlayer; break;
     case 2:
         switch (field) {
-        case 0: *out = (u32)(uintptr_t)&g_Roster[index]; break;
+        case 0: *out = (u32)Clami_ValueOfPointer(&g_Roster[index]); break;
         case 1: *out = g_Roster[index].progress.missionsCompleted; break;
         case 2: *out = g_Roster[index].progress.rank; break;
         case 3: *out = Roster_CountMedals(g_Roster[index].progress, 3); break;
@@ -473,12 +477,12 @@ RE_HOOK(0x004DB8C4, Profile_Save);
 void __cdecl Roster_SaveCurrentPlayer()
 {
     u32 mask0 = g_GameInfo.progressFlags;
-    u32 mask1 = g_GameInfo.unk_2c;
+    u32 mask1 = g_GameInfo.progressFlags2;
     if (g_PlayerCount == 0 || g_CurrentPlayer < 0)
         return;
     if (g_SettingsClean != 0) {
         g_GameInfo.progressFlags = g_Settings.passcodeMask[0];
-        g_GameInfo.unk_2c = g_Settings.passcodeMask[1];
+        g_GameInfo.progressFlags2 = g_Settings.passcodeMask[1];
         return;
     }
     int index = g_CurrentPlayer;
@@ -500,7 +504,7 @@ void __cdecl Roster_SaveCurrentPlayer()
     g_Settings.passcodeMask[0] = mask0;
     g_Settings.passcodeMask[1] = mask1;
     g_GameInfo.progressFlags = mask0;
-    g_GameInfo.unk_2c = mask1;
+    g_GameInfo.progressFlags2 = mask1;
 }
 RE_HOOK(0x004DB037, Roster_SaveCurrentPlayer);
 
@@ -557,7 +561,7 @@ void __cdecl Roster_Scan()
             }
             if (g_SettingsLoaded != 0) {
                 g_GameInfo.progressFlags = g_Settings.passcodeMask[0];
-                g_GameInfo.unk_2c = g_Settings.passcodeMask[1];
+                g_GameInfo.progressFlags2 = g_Settings.passcodeMask[1];
             }
         }
         return;
@@ -663,7 +667,7 @@ void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
         break;
     case 2:
         if (flag == 0)
-            strcpy(g_Roster[index].name, (const char*)(intptr_t)arg);
+            strcpy(g_Roster[index].name, Clami_PointerOfValue(arg));
         g_SettingsClean = 0;
         break;
     case 3:
@@ -682,25 +686,25 @@ void __cdecl Roster_Command(s32 op, s32 index, s32 flag, s32 arg)
         if (g_PlayerCount < 0xb) {
             s32 slot = g_PlayerCount;
             s32 previous;
-            const char* name;
+            s32 name;                   // the address as a script value
             g_PlayerCount++;
             FettGet()(6, 1, 0, 0, &previous);
             FettSet()(6, 1, 0, 0, slot);
             FettSet()(6, 2, slot, 0, arg);
             Settings_ResetDefaults();
             FettGet()(6, 2, slot, 0, &name);
-            Save_NewGame(name, (u8)slot);
+            Save_NewGame(Clami_PointerOfValue(name), (u8)slot);
             FettSet()(6, 1, 0, 0, previous);
         }
         break;
     case 5:
         if (g_PlayerCount < 0xb) {
             g_PlayerCount++;
-            Roster_CopyPlayer(dst, index, 1, (const char*)(intptr_t)arg);
+            Roster_CopyPlayer(dst, index, 1, Clami_PointerOfValue(arg));
         }
         break;
     case 6:
-        memcpy(&g_Roster[(u8)g_CurrentPlayer].progress, (const void*)(intptr_t)arg, 0x44);
+        memcpy(&g_Roster[(u8)g_CurrentPlayer].progress, Clami_PointerOfValue(arg), 0x44);
         g_SettingsClean = 0;
         break;
     }

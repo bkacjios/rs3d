@@ -9,6 +9,7 @@
 #include "re/hook.h"
 #include "main/gsys_decl.h"
 #include "main/songmgr.h"
+#include "world/level_actors.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -36,13 +37,13 @@ struct MusicBoxParams {
     uint16_t enterSong;         // +0x20 0 stop, 1 saved song, n >= 2: g_songTable[n - 2]
     uint16_t fallbackSong;      // +0x22
     uint16_t choiceSong;        // +0x24
-    uint16_t unk26;             // +0x26
+    uint16_t unk26;             // +0x26 always 1; not read
     uint16_t fadeIn;            // +0x28 ms
     uint16_t fadeOut;           // +0x2a ms
     uint8_t  pad2c[2];
     uint8_t  pushCurrent;       // +0x2e 1: entering (push the saved song), 0: leaving (pop)
     uint8_t  stopOld;           // +0x2f
-    uint8_t  unk30;             // +0x30
+    uint8_t  unk30;             // +0x30 1 for entering, 0 for leaving; not read
     uint8_t  interruptLoops;    // +0x31
     uint8_t  startMuted;        // +0x32
     uint8_t  condFlagIndex;     // +0x33 index into the game flag bytes at 0070547f (0 = none)
@@ -67,7 +68,7 @@ struct CrossFade {              // SND_CROSSFADE (argument of sndSeqCrossFade)
     uint8_t  flags;             // 1 pause old, 2 resume seqId2, 4 start muted, 0x40 mute old
     uint8_t  pad27;
 };
-_Static_assert(sizeof(CrossFade) == 0x28, "CrossFade");
+RE_LAYOUT32(CrossFade, 0x28);
 
 #define g_songTable     RE_ARRAY(0x005FB4D0, SongTableEntry)
 #define g_levelSongId   RE_ARRAY(0x005FB600, uint8_t)
@@ -152,7 +153,7 @@ RE_FUNC(0x0059538D, void, __fastcall, sndSeqCrossFade, (CrossFade* cf, uint32_t*
 RE_FUNC(0x005953BF, uint8_t, __fastcall, sndSeqCrossFadeDone, (uint32_t* seqId));
 RE_FUNC(0x00597258, uint32_t, __fastcall, sndSeqPlay, (uint16_t groupId, uint16_t songId, void* data, void* para));
 RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
-RE_FUNC(0x004CBA48, int16_t*, __cdecl, Actor_Find, (const void* name));
+RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const void* name));
 RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (int songId));
 
 static const char kSrc[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\SongMgr.c";
@@ -484,7 +485,7 @@ int __cdecl SongMgr_Restart()
 RE_HOOK(0x00489141, SongMgr_Restart);
 
 // 00489961: stop every cached song and fade the playing one out over timeMs, then reset.
-void __cdecl SongMgr_FadeOutAll(float timeMs)
+void __cdecl SongMgr_FadeOutAll(float seconds)
 {
     for (int i = 0; i < 8; ++i)
         if (g_smCache[i].key != 0xFFFFFFFF) {
@@ -492,10 +493,10 @@ void __cdecl SongMgr_FadeOutAll(float timeMs)
             sndSeqStop(g_smCache[i].seqId);
         }
     if (!g_smCrossfading) {
-        sndSeqVolume(0, (uint16_t)(int)timeMs, g_smCurrent.seqId, 1);
+        sndSeqVolume(0, (uint16_t)(int)(seconds * 1000.0f), g_smCurrent.seqId, 1);
     } else {
         sndSeqStop(g_smCurrent.seqId);
-        sndSeqVolume(0, (uint16_t)(int)timeMs, g_smNext.seqId, 1);
+        sndSeqVolume(0, (uint16_t)(int)(seconds * 1000.0f), g_smNext.seqId, 1);
     }
     SongMgr_Reset(1);
 }
@@ -534,9 +535,9 @@ uint8_t __cdecl SongMgr_TryChoice()
         g_smBoxSong = g_smCurrent;      // keep playing the current song
     } else {
         g_smBoxSong.songIndex = (uint16_t)idx;
-        g_smBoxSong.groupId = g_songTable[idx - 2].groupId;
-        g_smBoxSong.songId = g_songTable[idx - 2].songId;
-        g_smBoxSong.volume = g_songTable[idx - 2].volume;
+        g_smBoxSong.groupId = g_songTable[(int32_t)idx - 2].groupId;
+        g_smBoxSong.songId = g_songTable[(int32_t)idx - 2].songId;
+        g_smBoxSong.volume = g_songTable[(int32_t)idx - 2].volume;
         g_smBoxSong.resumeCached = 0;
         g_smBoxSong.stopOld = 0;
         g_smBoxSong.muteOld = 0;
@@ -921,18 +922,18 @@ RE_HOOK(0x0048A790, SongMgr_EnterBox);
 
 // 0048abb1 / 0048ad7a: look up a music-box object (type 0x10) by name and queue one of its four
 // songs (which: 0 enter, 1 choice1, 2 fallback, 3 leave) as the override song. Fade times are
-// the box's seconds fields (+0x50 fade in, +0x54 fade out) x 1000.
+// the box's enterFadeIn and enterFadeOut x 1000.
 static void QueueBoxSong(const void* boxName, int which, bool applyNow, int assertLine)
 {
-    int16_t* box = Actor_Find(boxName);
+    SoundBoxActor* box = Actor_Find(boxName);
     if (!box) return;
-    if (*box != 0x10) gsys_AssertFail("box->BaseType == L3DP_TYPE_MUSIC_Switch", kSrc, assertLine);
+    if ((int16_t)box->head.type != 0x10) gsys_AssertFail("box->BaseType == L3DP_TYPE_MUSIC_Switch", kSrc, assertLine);
     int32_t songIdx;
     switch (which) {
-    case 0: songIdx = *(int32_t*)(box + 0x1E); break;
-    case 1: songIdx = *(int32_t*)(box + 0x20); break;
-    case 2: songIdx = *(int32_t*)(box + 0x22); break;
-    case 3: songIdx = *(int32_t*)(box + 0x24); break;
+    case 0: songIdx = box->enterSong; break;
+    case 1: songIdx = box->choiceSong; break;
+    case 2: songIdx = box->fallbackSong; break;
+    case 3: songIdx = box->leaveSong; break;
     default: return;
     }
     songIdx -= 2;
@@ -947,8 +948,8 @@ static void QueueBoxSong(const void* boxName, int which, bool applyNow, int asse
     g_smOverride.muteOld = 0;
     g_smOverride.resumeCached = 0;
     g_smOverride.startMuted = 0;
-    g_smOverride.fadeOut = (uint16_t)(int)(*(float*)((uint8_t*)box + 0x54) * 1000.0f);
-    g_smOverride.fadeIn = (uint16_t)(int)(*(float*)((uint8_t*)box + 0x50) * 1000.0f);
+    g_smOverride.fadeOut = (uint16_t)(int)(box->enterFadeOut * 1000.0f);
+    g_smOverride.fadeIn = (uint16_t)(int)(box->enterFadeIn * 1000.0f);
     if (applyNow) SongMgr_ApplyOverride(1);
 }
 
@@ -1051,18 +1052,17 @@ void __cdecl SongMgr_LoadLevelSongs()
     AssertOk(used, "List != NULL", 0x4A2);
     memset(used, 0, maxSongs);
 
-    uint8_t* header = RE_GLOBAL(0x00704040, uint8_t*);
-    uint32_t actorCount = *(uint32_t*)(header + 0x30);
-    for (uint32_t i = 0; i < actorCount; ++i) {
-        uint8_t* actor = (*(uint8_t***)(header + 0x34))[i];
-        if (!(*(uint32_t*)(actor + 0x34) & 0x80)) continue;     // not a music box
-        static const struct SongField { int ofs; const char* expr; int line; } fields[4] = {
-            { 0x3C, "box->EnterMusic < MaxSongs+2", 0x4AC }, { 0x40, "box->Choice1 < MaxSongs+2", 0x4AF },
-            { 0x44, "box->Fallback < MaxSongs+2", 0x4B7 },   { 0x48, "box->LeaveMusic < MaxSongs+2", 0x4BA } };
+    LevelActorTable* level = g_LevelActors;
+    uint32_t areaCount = level->numAreas;
+    for (uint32_t i = 0; i < areaCount; ++i) {
+        const SoundBoxActor* box = (const SoundBoxActor*)level->areas[i];
+        if (!(box->flags & 0x80)) continue;     // not a music box
+        const struct { uint32_t song; const char* expr; int line; } fields[4] = {
+            { box->enterSong, "box->EnterMusic < MaxSongs+2", 0x4AC }, { box->choiceSong, "box->Choice1 < MaxSongs+2", 0x4AF },
+            { box->fallbackSong, "box->Fallback < MaxSongs+2", 0x4B7 }, { box->leaveSong, "box->LeaveMusic < MaxSongs+2", 0x4BA } };
         for (int fi = 0; fi < 4; ++fi) {
-            const struct SongField* f = &fields[fi];
-            uint32_t v = *(uint32_t*)(actor + f->ofs);
-            if (!(v < (uint32_t)maxSongs + 2)) gsys_AssertFail(f->expr, kSrc, f->line);
+            uint32_t v = fields[fi].song;
+            if (!(v < (uint32_t)maxSongs + 2)) gsys_AssertFail(fields[fi].expr, kSrc, fields[fi].line);
             if (v >= 2) used[v - 2] = 1;
         }
     }

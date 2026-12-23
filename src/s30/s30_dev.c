@@ -25,7 +25,7 @@
 #include "gsys/gsys.h"
 #include "s30/s30.h"
 
-#define g_hMainWnd RE_GLOBAL(0x00796628, HWND)
+RE_VAR(0x00796628, void *, g_hMainWnd);
 
 u32  hmap_Init(void);
 void hmap_Shutdown(void);

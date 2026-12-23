@@ -64,7 +64,8 @@ Rules for replacements:
 - The original function must be at least 5 bytes long, and nothing may jump into its first 5 bytes. Shorter functions are
   written out and marked `RE_NOHOOK(0xADDR, Fn)`. So are the few functions that take register arguments in the original
   (movie block decoders, old mixer): they are plain C here, called only by our own code.
-- Data of the original is reached only through `RE_GLOBAL`, `RE_ARRAY` and `RE_ADDR` (a number),
+- Variables that hold a pointer are declared with `RE_VAR` and made in one file with `RE_VAR_DEF` (docs/building.md).
+- Other data of the original is reached only through `RE_GLOBAL`, `RE_ARRAY` and `RE_ADDR` (a number),
   never by a plain address, because the standalone EXE places that data elsewhere.
 - In the hook build the game has its own static MSVC CRT. Never mix its `FILE*`, heap blocks or `errno` with ours.
 - Keep the observable behaviour, including quirks and bugs; note them in a comment. A fix goes behind `RE_FIXES` and into
@@ -93,5 +94,8 @@ tests/simulation/run.sh t_world
 tests/missions/run.sh t_yacht
 tests/insane/runh.sh platform/t_ctrl       # any test that uses the harness tests/fett/h.h
 ```
+
+`tests/functions/run.sh` compares every replaced function with the original on random state, without a test written for it
+([its README](../tests/functions/README.md)). Run it after changing game code.
 
 `tests/frontend_emu` runs the original and our compiled DLL in an x86 emulator instead (its README).

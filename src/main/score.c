@@ -3,6 +3,8 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include <stddef.h>
 #include "re/hook.h"
+#include "main/viewport.h"
+#include "frontend/menu_keys.h"
 #include "main/object.h"
 #include "main/sim.h"            // Obj_Create, msg_SendToList, List_Insert, Frame_*
 #include "craft/craft_obj.h"      // Model_CreateInst/FreeInst, g_LoopFlags, Glow_MapCanopy
@@ -14,6 +16,13 @@
 #include "pc/option_pages.h"     // master volume
 #endif
 
+// The two lights of the logo canopy, linked
+RE_VAR(0x005FA4C0, HalLight[2], g_LogoLights);
+RE_VAR_DATA(0x005FA4C0, 0xb0, HalLight[2], g_LogoLights, {
+    { .next = &g_LogoLights[1], .type = 1, .worldDir = { 0.0f, 0.0f, 1.0f }, .color = { 0.25f, 0.25f, 0.25f } },
+    { .prev = &g_LogoLights[0], .type = 1, .worldDir = { -0.5f, 0.5f, 4.0f }, .color = { 1.0f, 1.0f, 1.0f }, .range = 10.0f },
+});
+
 typedef struct Radar Radar;     // radar.c
 Radar* __cdecl Radar_Load(HalNode** outNode, HalMatrix** outMtx);
 u8 __cdecl Radar_IsEnabled(Radar* r);
@@ -21,7 +30,7 @@ void __cdecl Radar_FadeIn(Radar* r, f32 dt);
 void __cdecl Radar_Update(Radar* r, f32 dt);
 u8 __cdecl Secondary_GetAmmo(void);                                 // xwing.c
 f32 __cdecl Player_GetHealthFraction(s32 player);
-void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);       // object.c
+ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);       // object.c
 
 RE_FUNC(0x0059EC10, char*, __cdecl, score_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0059E470, int, __cdecl, score_sprintf, (char* dst, const char* fmt, ...));
@@ -63,19 +72,15 @@ RE_FUNC(0x0056E960, u8, __fastcall, hud_ClearObjectViewFlags, (HalObject* obj));
 #define g_HudAlpha          RE_GLOBAL(0x00704CC0, f32)   // overlay alpha, 0 while paused
 #define g_LevelGoalSlots    ((u8*)RE_ADDR(0x005FA218))            // [level][4] goal text ids, 0 = none
 #define g_LevelGoalSpeech   ((u8*)RE_ADDR(0x005FA268))            // [level][4] goal speech - 0x2c0, 0xff = none
-#define g_HudCraftNames     ((const char**)RE_ADDR(0x005FA190))   // per craft type, "ov/..." icon
-#define g_HudSecNames       ((const char**)RE_ADDR(0x005FA1B8))   // per secondary icon, "%s" of "ov/ov_2_%s"
+#define Hud_CraftName(type) ((const char*)RE_IMAGE_PTR(RE_IMAGE(0x005FA190, u32)[type]))   // per craft type, "ov/..." icon
+#define Hud_SecName(icon)   ((const char*)RE_IMAGE_PTR(RE_IMAGE(0x005FA1B8, u32)[icon]))   // per secondary icon, "%s" of "ov/ov_2_%s"
 #define g_HudSecLvColour    ((u32*)RE_ADDR(0x005FA1C8))           // per upgrade level
 #define g_HudSecColour      ((u32*)RE_ADDR(0x005FA1D8))           // per upgrade level
 #define g_HudHealthPal      ((u8(*)[8])RE_ADDR(0x005FA1E8))       // [0] crash grace, [1..4] full to empty; 2 RGBA
 #define g_HudMenuAudio      ((HudMenuItem*)RE_ADDR(0x005FA388))   // menu 2; [17] is the speech volume row
-#define g_LogoLight         ((void*)RE_ADDR(0x005FA4C0))          // HalLight of the logo canopy
 #define g_LogoDir           RE_GLOBAL(0x005FA530, HalVec3)
 #define g_ExplosionTex      ((u16*)RE_ADDR(0x00704120))           // "explo2_IMGS" frames
-#define g_particleColors    RE_GLOBAL(0x00704CC8, u32*)
-#define g_PlayerHealth(p)   (*(f32*)(RE_ADDR(0x00704D40) + (p) * 0x2A0 + 0xC4))
-#define g_PlayerMaxHealth(p) (*(f32*)(RE_ADDR(0x00704D40) + (p) * 0x2A0 + 0xC8))
-#define g_PlayerCrashGrace(p) (*(f32*)(RE_ADDR(0x00704D40) + (p) * 0x2A0 + 0xCC))
+RE_VAR(0x00704CC8, u32 *, g_ParticleColors);
 #define g_ProfileSecondary  RE_GLOBAL(0x00704942, u8)    // secondary weapon type
 #define g_Lives             RE_ARRAY(0x00704940, s8)
 #define g_GameFlags2        RE_GLOBAL(0x00704240, u32)   // GameInfo flags word 2 (menu flag 8 rows)
@@ -116,11 +121,30 @@ typedef struct HudMenuItem {
     s16  text;              // +4 TextRes index (goal number for 0x10, volume for 0x800)
     s16  arg;               // +6
 } HudMenuItem;
+enum {
+    HUDMENU_SELECT      = 0x00001,
+    HUDMENU_LOOP_BIT    = 0x00002,      // toggles bit `arg` of g_LoopFlags
+    HUDMENU_CTRL_BIT    = 0x00004,      // ... of the player's control flags
+    HUDMENU_GAME_BIT    = 0x00008,      // ... of g_GameFlags2
+    HUDMENU_TOGGLE      = HUDMENU_LOOP_BIT | HUDMENU_CTRL_BIT | HUDMENU_GAME_BIT,
+    HUDMENU_GOAL        = 0x00010,
+    HUDMENU_SUBMENU     = 0x00020,      // opens menu `arg`
+    HUDMENU_RESUME      = 0x00040,
+    HUDMENU_QUIT        = 0x00080,
+    HUDMENU_INVERTED    = 0x00100,      // the toggle reads "on" while the bit is clear
+    HUDMENU_VOLUME      = 0x00200,      // changes volume `arg`
+    HUDMENU_HEADER      = 0x00400,      // two lines
+    HUDMENU_VOLUME_BAR  = 0x00800,      // the bar (arg 0) or its frame
+    HUDMENU_GAP         = 0x01000,
+    HUDMENU_DIM         = 0x04000,
+    HUDMENU_WHITE       = 0x08000,
+    HUDMENU_RESTART     = 0x10000
+};
 
 // HudSprite fields as the HUD uses them (Font_Layout fills the same three).
-#define SPR_COLS(s)   ((s)->unk_08)                 // tiles across (glyph count for text)
-#define SPR_ROWS(s)   ((s)->unk_0a)
-#define SPR_POS(s)    ((s16(*)[2])(s)->unk_10)      // per tile {x, y} offset, pixels
+#define SPR_COLS(s)   ((s)->cols)                 // tiles across (glyph count for text)
+#define SPR_ROWS(s)   ((s)->rows)
+#define SPR_POS(s)    ((s16(*)[2])(s)->positions)      // per tile {x, y} offset, pixels
 
 // HUD object variables (0xf64 bytes, GameObj.mem).
 typedef struct Hud {
@@ -150,7 +174,7 @@ typedef struct Hud {
     f32  wipeRate;          // +0x248
     f32  wipe;              // +0x24c 1 -> 0
     ModelInst* logo;        // +0x250 "r_logo_ref"
-    HalObject** logoWnd;    // +0x254 "wnd_a"
+    ModelNamedObj* logoWnd;    // +0x254 "wnd_a"
     u8   menuState;         // +0x258 0 closed, 1 opening, 2 closing, 3 open
     u8   unk_259[3];
     f32  menuFade;          // +0x25c 0..1
@@ -186,38 +210,50 @@ typedef struct Hud {
     u8   wipeRand;          // +0xf63
 } Hud;
 _Static_assert(sizeof(HudFace) == 0x48, "HudFace");
-_Static_assert(offsetof(Hud, spr) == 0x3c, "Hud.spr");
-_Static_assert(offsetof(Hud, colour) == 0x204, "Hud.colour");
-_Static_assert(offsetof(Hud, radarNode) == 0x22c, "Hud.radarNode");
-_Static_assert(offsetof(Hud, menuSpr) == 0x264, "Hud.menuSpr");
-_Static_assert(offsetof(Hud, savedLatch) == 0x7bc, "Hud.savedLatch");
-_Static_assert(offsetof(Hud, menuNode) == 0xc74, "Hud.menuNode");
-_Static_assert(offsetof(Hud, menuObj) == 0xcc0, "Hud.menuObj");
-_Static_assert(offsetof(Hud, menuPoly) == 0xd14, "Hud.menuPoly");
-_Static_assert(offsetof(Hud, cursor) == 0xd4c, "Hud.cursor");
-_Static_assert(offsetof(Hud, blink) == 0xd54, "Hud.blink");
-_Static_assert(offsetof(Hud, faces) == 0xd68, "Hud.faces");
-_Static_assert(sizeof(Hud) == 0xf64, "Hud size");
+// The sprites hold ordinary pointers: only a 32-bit build has the original's offsets.
+#define HUD_LAYOUT(cond) _Static_assert(sizeof(void*) != 4 || (cond), #cond)
+HUD_LAYOUT(offsetof(Hud, spr) == 0x3c);
+HUD_LAYOUT(offsetof(Hud, colour) == 0x204);
+HUD_LAYOUT(offsetof(Hud, radarNode) == 0x22c);
+HUD_LAYOUT(offsetof(Hud, menuSpr) == 0x264);
+HUD_LAYOUT(offsetof(Hud, savedLatch) == 0x7bc);
+HUD_LAYOUT(offsetof(Hud, menuNode) == 0xc74);
+HUD_LAYOUT(offsetof(Hud, menuObj) == 0xcc0);
+HUD_LAYOUT(offsetof(Hud, menuPoly) == 0xd14);
+HUD_LAYOUT(offsetof(Hud, cursor) == 0xd4c);
+HUD_LAYOUT(offsetof(Hud, blink) == 0xd54);
+HUD_LAYOUT(offsetof(Hud, faces) == 0xd68);
+HUD_LAYOUT(sizeof(Hud) == 0xf64);
 
 enum { FACE_SY, FACE_N0, FACE_N1, FACE_N3, FACE_LI, FACE_SH, FACE_KR };
 
 void __cdecl Hud_Layout(Hud* h, s32 slot, u16* tex, s16 (*pos)[2], s16 x, s16 y, f32 scale, u32 flags);
-void __cdecl Hud_SetupFace(HudFace* face, HalObject** obj, s8 flag);
+void __cdecl Hud_SetupFace(HudFace* face, ModelNamedObj* obj, s8 flag);
 void __cdecl Hud_SetText(void* item, u16 id, void* arg);
 void __cdecl Hud_DrawHealth(Hud* h, f32 dt);
 void __cdecl Hud_UpdateTimers(Hud* h);
 u8 __cdecl Hud_PauseInput(s32 player, s32 which);
 void __cdecl Hud_UpdateMenu(Hud* h, f32 dt);
-void __cdecl Hud_Draw(void** args, Hud* h);
+void __cdecl Hud_Draw(DrawMsgArgs* args, Hud* h);
 
-// Pushes a node (next at +0, prev at +4) on the front of a list.
-static inline void Hud_PushNode(void** head, void* node)
+// Pushes a sprite on the front of the view's list.
+static inline void Hud_PushSprite(HalView* view, HudSprite* s)
 {
-    void** n = node;
-    n[0] = *head;
-    if (n[0] != NULL)
-        ((void**)n[0])[1] = n;
-    n[1] = NULL;
+    s->next = view->bitmaps;
+    if (s->next != NULL)
+        s->next->prev = s;
+    s->prev = NULL;
+    view->bitmaps = s;
+}
+
+// Pushes a scene node on the front of a list.
+static inline void Hud_PushNode(HalNode** head, void* node)
+{
+    HalNode* n = node;
+    n->next = *head;
+    if (n->next != NULL)
+        n->next->prev = n;
+    n->prev = NULL;
     *head = n;
 }
 
@@ -313,16 +349,16 @@ RE_HOOK(0x0047A310, Hud_ResolveName);
 // 0x0047a3ab: turns the 4-vertex cockpit mesh *obj into a screen for HUD text: no display list
 // cache, no z test, and its single polygon is replaced by face (corners sorted by screen
 // position, full texture). flag adds polygon flag 2.
-void __cdecl Hud_SetupFace(HudFace* face, HalObject** obj, s8 flag)
+void __cdecl Hud_SetupFace(HudFace* face, ModelNamedObj* obj, s8 flag)
 {
-    if ((*obj)->numVerts != 4)
+    if (obj->obj->numVerts != 4)
         Assert_Fail("snode->fn->vertex_num==4", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\score.c", 0x1eb);
-    (*obj)->flags &= ~HALOBJ_CACHE;
-    (*obj)->flags |= HALOBJ_NOZTEST;
-    face->flags = 0xc;
+    obj->obj->flags &= ~HALOBJ_CACHE;
+    obj->obj->flags |= HALOBJ_NOZTEST;
+    face->flags = HALPOLY_TEXTURED | HALPOLY_QUAD;
     face->header = 0x0a0c9005;
     face->material = 0;
-    s16 (*v)[4] = (*obj)->verts;    // x, y, z, pad
+    s16 (*v)[4] = obj->obj->verts;    // x, y, z, pad
     s32 best = 0;
     for (u32 i = 1; i < 4; i++) {           // top left: smallest x and y
         if (v[i][0] <= v[best][0] && v[i][1] <= v[best][1])
@@ -355,10 +391,10 @@ void __cdecl Hud_SetupFace(HudFace* face, HalObject** obj, s8 flag)
     face->uv[2][1] = 0x1000;
     face->uv[3][0] = 0;
     face->uv[3][1] = 0x1000;
-    face->flags |= 0x180;
+    face->flags |= HALPOLY_ONE_SIDED | HALPOLY_SKIP;
     if (flag)
-        face->flags |= 2;
-    HalMesh* mesh = (*obj)->prims;
+        face->flags |= HALPOLY_TRANSLUCENT;
+    HalMesh* mesh = obj->obj->prims;
     if (mesh->numPolys != 1)
         Assert_Fail("snode->fn->list.face->face_num==1", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\score.c", 0x22a);
     mesh->polys = &face->flags;
@@ -369,13 +405,13 @@ RE_HOOK(0x0047A3AB, Hud_SetupFace);
 // 0xffff) and copies its 4-byte colour.
 void __cdecl Hud_SetText(void* item, u16 id, void* arg)
 {
-    u8* p = item;
+    HudFace* p = item;
     if (id != 0xffff) {
-        *(u32*)(p + 0x28) = (u32)id << 16;
-        *(u32*)(p + 0x20) &= ~0x100u;
-        *(u32*)(p + 0x44) = *(u32*)arg;
+        p->material = (u32)id << 16;
+        p->flags &= ~HALPOLY_SKIP;
+        p->rgba = *(u32*)arg;
     } else {
-        *(u32*)(p + 0x20) |= 0x100;
+        p->flags |= HALPOLY_SKIP;
     }
 }
 RE_HOOK(0x0047A664, Hud_SetText);
@@ -389,7 +425,7 @@ static inline u8 Hud_Resolve(char* buf, char* src)
 // Shows sprite slot of the HUD on the cockpit screen face (hidden when hide).
 static inline void Hud_FaceText(Hud* h, s32 face, s32 slot, s32 glyph, s32 hide)
 {
-    Hud_SetText(&h->faces[face], hide ? 0xffff : h->spr[slot].tex[glyph], h->colour[slot]);
+    Hud_SetText(&h->faces[face], hide ? 0xffff : h->spr[slot].tiles[glyph], h->colour[slot]);
 }
 
 // HUD message 1: creates the variables, sprites, cockpit screens and the pause menu logo.
@@ -402,7 +438,7 @@ static void Hud_Init(GameObj* obj)
     if (h == NULL)
         Assert_Fail("sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\score.c", 0x258);
     Hud_Layout(h, 0, &h->wipeTex[1], NULL, 0, 0, 2.0f, 0);
-    h->spr[0].unk_14 |= 0x2400003;
+    h->spr[0].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     g_WipeColour[3] = 0;
     g_WipeColour[2] = g_WipeColour[3];
     g_WipeColour[1] = g_WipeColour[2];
@@ -422,14 +458,14 @@ static void Hud_Init(GameObj* obj)
         h->radarPos[i][0] = 0;
         h->radarPos[i][1] = (s16)(i << 5);
     }
-    h->spr[7].unk_14 |= 0x2400003;
+    h->spr[7].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     h->colour[7][0] = 0xbe;
     h->colour[7][1] = 5;
     h->colour[7][2] = 0;
 
     Hud_Layout(h, 8, &h->playerIdTex, NULL, 0xe4, -0x9d, 2.0f, 0);
     h->playerIdTex = hud_LoadTexture("ov/ov_player_id", NULL, 0);
-    h->spr[8].unk_14 |= 0x2400003;
+    h->spr[8].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     h->colour[8][0] = 0x1f;
     h->colour[8][1] = 0xa5;
     h->colour[8][2] = 0xc;
@@ -438,21 +474,21 @@ static void Hud_Init(GameObj* obj)
     hal_MtxSetScale(mtx, 0.13f, 0.13f, 0.2f);
     hal_MtxAddTranslation(mtx, 0.55f, -0.372f, 0.9f);
 
-    score_strcpy(name, g_HudCraftNames[hud_CraftType(0)]);
+    score_strcpy(name, Hud_CraftName(hud_CraftType(0)));
     found = Hud_Resolve(name, NULL);
     h->craftTex = hud_LoadTexture(name, NULL, 0);
     Hud_Layout(h, 2, &h->craftTex, NULL, -0x118, -0xc8, 1.0f, found != 0);
-    h->spr[2].unk_14 |= 0x2400003;
+    h->spr[2].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     Hud_Layout(h, 3, &h->craftTex, NULL, -0x11a, -0xca, 1.05f, found != 0);
-    h->spr[3].unk_14 |= 0x2400003;
+    h->spr[3].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
 
     found = Hud_Resolve(name, "ov/ov_font");
     hud_LoadTextureStrip(name, "o_fn", 0x14, h->font, 1000, 0);
     Hud_Layout(h, 1, h->font, NULL, -0x100, -0xb4, 1.0f, 1);
-    h->spr[1].unk_14 |= 0x2400003;
+    h->spr[1].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     h->colour[1][3] = 100;
     Hud_Layout(h, 4, h->ammoTex, h->ammoPos, -0xfe, (s16)(0xa2 - (found != 0)), 1.0f, 1);
-    h->spr[4].unk_14 |= 0x2400003;
+    h->spr[4].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     h->ammoPos[0][0] = 0;
     h->ammoPos[1][0] = 0x10;
     h->ammoPos[1][1] = 0;
@@ -463,36 +499,36 @@ static void Hud_Init(GameObj* obj)
     // the gap between the ammo's two digits grows with them (hal_EmitBitmap scales the tile positions).
     {
         const f32 digits = Hud_DigitScale();
-        h->spr[1].width = h->spr[1].height = digits;
-        h->spr[4].width = h->spr[4].height = digits;
+        h->spr[1].scaleX = h->spr[1].scaleY = digits;
+        h->spr[4].scaleX = h->spr[4].scaleY = digits;
     }
 #endif
 
     Hud_Layout(h, 5, &h->secTex, NULL, -0x118, 0x8c, 1.0f, 0);
     Hud_UpdateTimers(h);
-    score_sprintf(name, "ov/ov_2_%s", g_HudSecNames[h->secIcon]);
+    score_sprintf(name, "ov/ov_2_%s", Hud_SecName(h->secIcon));
     if (Hud_Resolve(name, NULL)) {
-        h->spr[5].height = 1.0f;
-        h->spr[5].width = 1.0f;
+        h->spr[5].scaleY = 1.0f;
+        h->spr[5].scaleX = 1.0f;
     }
     h->secTex = hud_LoadTexture(name, NULL, 0);
-    h->spr[5].unk_14 |= 0x2400003;
+    h->spr[5].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     *(u32*)h->colour[5] = g_HudSecColour[h->secLevel];
     Hud_Layout(h, 6, &h->secLevelTex, NULL, -0x118, 0x8c, 1.0f, 0);
     score_sprintf(name, "ov/ov_2_lv%c", h->secLevel + '1');
     if (Hud_Resolve(name, NULL)) {
-        h->spr[6].height = 1.0f;
-        h->spr[6].width = 1.0f;
+        h->spr[6].scaleY = 1.0f;
+        h->spr[6].scaleX = 1.0f;
     }
     h->secLevelTex = hud_LoadTexture(name, NULL, 0);
-    h->spr[6].unk_14 |= 0x2400003;
+    h->spr[6].flags |= 0x2400000 | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     *(u32*)h->colour[6] = g_HudSecLvColour[h->secLevel];
 
     h->introTime = 0;
     h->pulse = 0.0f;
     h->unk_244 = 1.0f;
     // Quirk: with "ckp_sy" but no "ckp_kr", hasCockpit is left uninitialised.
-    HalObject** o = Cockpit_FindNamed("ckp_sy");
+    ModelNamedObj* o = Cockpit_FindNamed("ckp_sy");
     if (o != NULL) {
         Hud_SetupFace(&h->faces[FACE_SY], o, 1);
         o = Cockpit_FindNamed("ckp_kr");
@@ -513,7 +549,7 @@ static void Hud_Init(GameObj* obj)
         hud_LoadPackage("gnrc_stuff/r_logo_ref", NULL, 0, 0);
         h->logo = Model_CreateInst("r_logo_ref");
         hud_SetDrawFlags(h->logo, NULL, 0x30440000, 0x100008);
-        if (g_GameFlags2 & 1)
+        if (g_GameFlags2 & GAMEF_HIGH_RES)
             hud_SetDrawFlags(h->logo, NULL, 0x10420000, 0x31c00000);
     } else {   // dead
         hud_LoadPackage("gnrc_stuff/r_logo", NULL, 1, 0x30440000);
@@ -533,7 +569,7 @@ static void Hud_Init(GameObj* obj)
 static void Hud_Update(Hud* h, f32* dtp)
 {
     u16 step = (u16)(s32)(*dtp * 256.0f);
-    if (g_LoopFlags & 0x180) {
+    if (g_LoopFlags & (LOOP_DISPLAYS_OFF | LOOP_NO_HUD)) {
         g_HudAlpha = g_HudAlpha - *dtp / 0.5f;
         if (g_HudAlpha < 0.0f)
             g_HudAlpha = 0.0f;
@@ -568,7 +604,7 @@ static void Hud_Update(Hud* h, f32* dtp)
         n = 99;
     h->ammoTex[0] = h->font[n / 10];
     h->ammoTex[1] = h->font[n % 10];
-    h->spr[4].tex = n >= 10 ? &h->ammoTex[0] : &h->ammoTex[1];
+    h->spr[4].tiles = n >= 10 ? &h->ammoTex[0] : &h->ammoTex[1];
     SPR_COLS(&h->spr[4]) = (u16)((n >= 10) + 1);
 #ifdef RE_ENHANCEMENTS
     // Two digits sit half a digit (8 pixels at 640 x 480) further left, so the number stays centred: half a digit of the
@@ -591,19 +627,19 @@ static void Hud_Update(Hud* h, f32* dtp)
 
 // HUD message 4: links the radar, the overlay sprites (by camera mode, craft and secondary),
 // the cockpit screen text, the pause menu and the wipe into the view's draw lists.
-static void Hud_DrawAll(Hud* h, void** args)
+static void Hud_DrawAll(Hud* h, DrawMsgArgs* args)
 {
-    HalView* view = args[0];
+    HalView* view = args->view;
     s32 inCockpit = 0;
     Radar_Update(h->radar, 0.0f);           // the original pushes only the radar (dt unused)
-    if (Viewport_Camera(0)[2] == 3 && (g_PlayerCtrlFlags[0] & 0x20) && Radar_IsEnabled(h->radar)) {
-        Hud_PushNode(args[3], h->radarNode);
+    if (Viewport_Camera(0)->mode == 3 && (g_PlayerCtrlFlags[0] & CTRLF_COCKPIT) && Radar_IsEnabled(h->radar)) {
+        Hud_PushNode(args->drawList[VPLIST_COCKPIT], h->radarNode);
         inCockpit = 1;
     }
-    if ((g_LoopFlags & 0x180) && !(g_HudAlpha > 0.0f) && Viewport_Camera(0)[2] != 3)
+    if ((g_LoopFlags & (LOOP_DISPLAYS_OFF | LOOP_NO_HUD)) && !(g_HudAlpha > 0.0f) && Viewport_Camera(0)->mode != 3)
         goto menu;
     if (!inCockpit)
-        Hud_PushNode(args[4], h->radarNode);
+        Hud_PushNode(args->drawList[VPLIST_SCREEN], h->radarNode);
 
     for (s32 i = 8; i >= 0; i--) {
         s32 slot;
@@ -638,9 +674,9 @@ static void Hud_DrawAll(Hud* h, void** args)
             h->spr[i].rgba[1] = h->colour[i][1];
             h->spr[i].rgba[2] = h->colour[i][2];
             h->spr[i].rgba[3] = (u8)(s32)((f32)h->colour[i][3] * g_HudAlpha);
-            Hud_PushNode(&view->bitmaps, &h->spr[slot]);
+            Hud_PushSprite(view, &h->spr[slot]);
         }
-        if (!h->hasCockpit || Viewport_Camera(0)[2] != 3)
+        if (!h->hasCockpit || Viewport_Camera(0)->mode != 3)
             continue;
         s32 noSec;
         switch (i) {
@@ -687,12 +723,12 @@ menu:
         f32 t = g_WipeColour[3] == 0 ? h->wipe : 1.0f - h->wipe;
         s->x = (f32)(view->width / 2) - (f32)view->width * t;
         if ((f32)(-view->width / 2 + 1) < s->x)
-            s->tex = &h->wipeTex[1];
+            s->tiles = &h->wipeTex[1];
         else
-            s->tex = &h->wipeTex[0];
-        s->width = (f32)view->width / 14.0f;
-        s->height = (f32)view->height / 5.0f;
-        Hud_PushNode(&view->bitmaps, s);
+            s->tiles = &h->wipeTex[0];
+        s->scaleX = (f32)view->width / 14.0f;
+        s->scaleY = (f32)view->height / 5.0f;
+        Hud_PushSprite(view, s);
     }
 }
 
@@ -720,7 +756,7 @@ s32 __cdecl Hud_Handler(GameObj* obj, s16 msg, void* data)
         h->wipeRand = (u8)(crt_rand() & 1);
         break;
     case 0xc:   // Hud_Reset
-        h->spr[1].tex = &h->font[g_Lives[0]];
+        h->spr[1].tiles = &h->font[g_Lives[0]];
         h->introTime = 0;
         h->pulse = 0.0f;
         h->flash = 0.0f;
@@ -744,19 +780,19 @@ void __cdecl Hud_Layout(Hud* h, s32 slot, u16* tex, s16 (*pos)[2], s16 x, s16 y,
     s->next = NULL;
     SPR_ROWS(s) = 1;
     SPR_COLS(s) = 1;
-    s->tex = tex;
-    s->unk_10 = (u32)pos;
+    s->tiles = tex;
+    s->positions = (s16*)pos;
     if (pos != NULL)
-        sflags |= 0x10;
-    s->unk_14 = sflags;
+        sflags |= HALBMP_TILE_POS;
+    s->flags = sflags;
     s->x = (f32)x;
     s->y = (f32)y;
-    s->unk_20 = 0;
-    s->height = scale;
-    s->width = scale;
+    s->fog = 0;
+    s->scaleY = scale;
+    s->scaleX = scale;
     if (!(flags & 1)) {
-        s->width = s->width * sx;
-        s->height = s->height * sy;
+        s->scaleX = s->scaleX * sx;
+        s->scaleY = s->scaleY * sy;
     }
     if (!(flags & 2)) {
         s->x = s->x * sx;
@@ -780,8 +816,8 @@ void __cdecl Hud_DrawHealth(Hud* h, f32 dt)
     if (frac < 0.25f) {
         t = (0.25f - frac) / 0.25f;
         pal = g_HudHealthPal[3];
-    } else if (g_PlayerCrashGrace(h->player) > 0.0f) {
-        t = 1.0f - g_PlayerCrashGrace(h->player) / 1.0f;
+    } else if (Player_Craft(h->player)->crashGrace > 0.0f) {
+        t = 1.0f - Player_Craft(h->player)->crashGrace / 1.0f;
         pal = g_HudHealthPal[0];
         h->lastHealth = frac;
     } else {
@@ -824,11 +860,11 @@ void __cdecl Hud_UpdateTimers(Hud* h)
     u8 icon, level;
     u32 f = g_PlayerCtrlFlags[0];
     switch (g_ProfileSecondary) {
-    case 2: icon = 0; level = (f & 0x800) != 0; break;
+    case 2: icon = 0; level = (f & CTRLF_ADV_MISSILES) != 0; break;
     case 3: icon = 0; level = 2; break;
-    case 4: icon = 3; level = (f & 0x10000) != 0; break;
-    case 5: icon = 2; level = (f & 0x2000) ? 1 : ((f & 0x4000) ? 2 : 0); break;
-    case 7: icon = 1; level = (f & 0x8000) != 0; break;
+    case 4: icon = 3; level = (f & CTRLF_ADV_BOMBS) != 0; break;
+    case 5: icon = 2; level = (f & CTRLF_ADV_TORPEDOES) ? 1 : ((f & CTRLF_SEEKER_TORPEDOES) ? 2 : 0); break;
+    case 7: icon = 1; level = (f & CTRLF_SEEKER_CLUSTER) != 0; break;
     case 8: icon = 2; level = 2; break;
     case 9: icon = 1; level = 2; break;
     default: icon = 0; level = 0; break;
@@ -858,20 +894,20 @@ u8 __cdecl Hud_PauseInput(s32 player, s32 which)
     case 2:
         on = g_CtrlAxes[player][1] < -0.2f;
 #ifdef RE_ENHANCEMENTS
-        on |= (pad & 0x200) != 0;   // a pad's D-pad left (Input_ReadDevices)
+        on |= (pad & MENUKEY_PAD_LEFT) != 0;   // a pad's D-pad left (Input_ReadDevices)
 #endif
         break;
     case 3:
         on = g_CtrlAxes[player][1] > 0.2f;
 #ifdef RE_ENHANCEMENTS
-        on |= (pad & 0x100) != 0;   // D-pad right
+        on |= (pad & MENUKEY_PAD_RIGHT) != 0;   // D-pad right
 #endif
         break;
     case 4:
-        on = (pad & 0x4000) != 0;
+        on = (pad & MENUKEY_CANCEL) != 0;
         break;
     case 6:
-        on = Ctrl_IsActionDown(player, 0xd) || (pad & 0x8000);
+        on = Ctrl_IsActionDown(player, 0xd) || (pad & MENUKEY_CONFIRM);
         break;
     }
     return on != 0;
@@ -915,13 +951,13 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
         h->repeat = 0.0f;
         h->unk_d60 = 0.0f;
         h->menuNode.children = NULL;
-        h->menuNode.unk_08 = 0;
+        h->menuNode.parent = NULL;
         h->menuNode.prev = NULL;
         h->menuNode.next = NULL;
         h->menuNode.objects = &h->menuObj;
         h->menuNode.unk_14 = 0;
         hud_MtxSetTranslation(&h->menuNode.local, 0.0f, 0.0f, 1.0f);
-        h->menuObj.unk_04 = 0;
+        h->menuObj.prev = NULL;
         h->menuObj.next = NULL;
         h->menuObj.source = NULL;
         h->menuObj.flags = 0x2560000;
@@ -933,7 +969,7 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
         h->menuObj.verts = h->menuVerts;
         h->menuObj.normals = NULL;
         hud_ClearObjectViewFlags(&h->menuObj);
-        h->menuMesh.unk_04 = 0;
+        h->menuMesh.prev = NULL;
         h->menuMesh.next = NULL;
         h->menuMesh.polys = h->menuPoly;
         h->menuMesh.numPolys = 1;
@@ -970,7 +1006,7 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
             h->savedLatch[i] = g_CtrlLatchJoy[i];
             g_CtrlLatchJoy[i] = 0;
         }
-        if (!(g_GameFlags2 & 1)) {
+        if (!(g_GameFlags2 & GAMEF_HIGH_RES)) {
             g_HudFlags = (g_HudFlags & ~0x11u) | 4;
             g_GameFlags704fe8 = (g_GameFlags704fe8 | 0x11) & ~4u;
         } else {
@@ -992,12 +1028,12 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
         h->menuFade = h->menuFade - dt / 1.0f;
         if (!(h->menuFade > 0.0f)) {
             h->menuState = 0;
-            g_LoopEvents |= 0x20;
+            g_LoopEvents |= LOOPEV_UNPAUSE;
             hud_FXAssignVolGroup(0x18, 0xfe);
             hud_FXAssignVolGroup(0x17, 0xfe);
             for (s32 i = 0; i < 3; i++)
                 g_CtrlLatchJoy[i] = h->savedLatch[i];
-            if (!(g_GameFlags2 & 1)) {
+            if (!(g_GameFlags2 & GAMEF_HIGH_RES)) {
                 g_HudFlags &= ~0x15u;
                 g_GameFlags704fe8 |= 0x15;
             } else {
@@ -1009,8 +1045,8 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
             option_SaveMasterVolume();
 #endif
         }
-        if (g_PauseKeepMenu && (g_LoopFlags & 0x100) && h->menuFade < 0.5f)
-            g_LoopFlags &= ~0x100u;
+        if (g_PauseKeepMenu && (g_LoopFlags & LOOP_NO_HUD) && h->menuFade < 0.5f)
+            g_LoopFlags &= ~LOOP_NO_HUD;
         return;
     }
     if (h->menuState != 3)
@@ -1025,10 +1061,10 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
     }
     s32 count = 0;
     for (s32 i = 0; items[i].flags != 0xffff; i++) {
-        if ((items[i].flags & 1) && count++ == h->cursor)
+        if ((items[i].flags & HUDMENU_SELECT) && count++ == h->cursor)
             cur = &items[i];
     }
-    if (!(g_GameFlags2 & 8) && h->menuId == 0 && hud_SpeechCurrent(NULL) < 0) {
+    if (!(g_GameFlags2 & GAMEF_SPEECH_OFF) && h->menuId == 0 && hud_SpeechCurrent(NULL) < 0) {
         h->speechTimer = h->speechTimer - dt;
         if (!(h->speechTimer > 0.0f))
             Hud_ReadGoal(h);
@@ -1044,9 +1080,9 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
         g_HudFlags &= ~0x1du;
         g_GameFlags704fe8 |= 0x1d;
         if (g_MissionOver)
-            g_LoopFlags &= ~1u;
+            g_LoopFlags &= ~LOOP_PAUSED;
         else
-            g_LoopFlags |= 1;
+            g_LoopFlags |= LOOP_PAUSED;
         return;
     }
 
@@ -1061,13 +1097,13 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
     } else if (Hud_PauseInput(h->player, 6) || Hud_PauseInput(h->player, 5)) {
         if (!h->inputLatch) {
             h->inputLatch = 1;
-            if (cur->flags & 0x20) {
+            if (cur->flags & HUDMENU_SUBMENU) {
                 HudMenuItem* sub = Hud_MenuItems(cur->arg);
                 count = 0;
                 for (s32 i = 0; sub[i].flags != 0xffff; i++) {
-                    if (sub[i].flags & 1) {
+                    if (sub[i].flags & HUDMENU_SELECT) {
                         count++;
-                        if ((sub[i].flags & 0x20) && sub[i].arg == h->menuId)
+                        if ((sub[i].flags & HUDMENU_SUBMENU) && sub[i].arg == h->menuId)
                             break;
                     }
                 }
@@ -1075,26 +1111,26 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
                 h->cursor = (s16)(count - 1);
                 h->speechTimer = 8.0f;
                 h->goalSpeech = 0;
-            } else if (cur->flags & 0x80) {
+            } else if (cur->flags & HUDMENU_QUIT) {
                 g_MissionResult = 0;
-                g_LoopEvents |= 1;
+                g_LoopEvents |= LOOPEV_QUIT;
                 hud_ShellSettingsStore();
-            } else if (cur->flags & 0x10000) {
+            } else if (cur->flags & HUDMENU_RESTART) {
                 g_MissionResult = 6;
-                g_LoopEvents |= 1;
+                g_LoopEvents |= LOOPEV_QUIT;
                 hud_ShellSettingsStore();
-            } else if (cur->flags & 4) {
+            } else if (cur->flags & HUDMENU_CTRL_BIT) {
                 g_PlayerCtrlFlags[h->player] ^= 1u << cur->arg;
                 h->saveDelay = 3;
-            } else if (cur->flags & 8) {
+            } else if (cur->flags & HUDMENU_GAME_BIT) {
                 g_GameFlags2 ^= 1u << cur->arg;
                 h->saveDelay = 3;
                 if (cur->arg == 7)
                     hud_ApplyAudio();
-            } else if (cur->flags & 2) {
+            } else if (cur->flags & HUDMENU_LOOP_BIT) {
                 g_LoopFlags ^= 1u << cur->arg;
                 h->saveDelay = 3;
-            } else if (cur->flags & 0x40) {
+            } else if (cur->flags & HUDMENU_RESUME) {
                 h->menuState = 2;
             }
             hud_FXStart(0x18, 0x5f, 0x40);
@@ -1103,7 +1139,7 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
         h->inputLatch = 0;
     }
 
-    if (cur->flags & 0x200) {
+    if (cur->flags & HUDMENU_VOLUME) {
         s32 changed = 0;
         f32 v = (f32)Hud_RowVolume(cur->arg);
         f32 step = dt * 32.0f;
@@ -1161,10 +1197,10 @@ void __cdecl Hud_UpdateMenu(Hud* h, f32 dt)
     } else {
         h->repeat = 0.0f;
     }
-    if (g_PlayerCtrlFlags[h->player] & 0x10)
-        g_LoopFlags &= ~0x80u;
+    if (g_PlayerCtrlFlags[h->player] & CTRLF_DISPLAYS)
+        g_LoopFlags &= ~LOOP_DISPLAYS_OFF;
     else
-        g_LoopFlags |= 0x80;
+        g_LoopFlags |= LOOP_DISPLAYS_OFF;
     if (g_LoopMode != 5)
         h->menuState = 2;
 }
@@ -1175,9 +1211,9 @@ RE_HOOK(0x0047C45D, Hud_UpdateMenu);
 
 // 0x0047d455: lays out the pause menu rows (one text sprite each, two passes: measure, then
 // align), the dark backdrop quad, and the spinning logo with its canopy reflection.
-void __cdecl Hud_Draw(void** args, Hud* h)
+void __cdecl Hud_Draw(DrawMsgArgs* args, Hud* h)
 {
-    HalView* view = args[0];
+    HalView* view = args->view;
     s32 tmp = 0;                // wrap index, toggle state, then the top offset (shared)
     s32 maxCol = 0x1b;
     s32 lineH = 0;
@@ -1216,12 +1252,12 @@ void __cdecl Hud_Draw(void** args, Hud* h)
         s->next = &MENU_SPR(h)[n + 1];
         SPR_ROWS(s) = 1;
         SPR_COLS(s) = 1;
-        s->tex = n == 0 ? h->menuTex : s->prev->tex + SPR_COLS(s->prev);
-        s->unk_10 = n == 0 ? (u32)h->menuPos : (u32)(SPR_POS(s->prev) + SPR_COLS(s->prev));
-        s->unk_14 = 0x32;
-        s->unk_20 = *(u32*)&view->zNear;
-        s->height = 1.0f;
-        s->width = 1.0f;
+        s->tiles = n == 0 ? h->menuTex : s->prev->tiles + SPR_COLS(s->prev);
+        s->positions = n == 0 ? h->menuPos[0] : SPR_POS(s->prev)[SPR_COLS(s->prev)];
+        s->flags = HALBMP_OWN_COLOUR | HALBMP_TILE_POS | HALBMP_POINT_FILTER;
+        s->fog = view->zNear;
+        s->scaleY = 1.0f;
+        s->scaleX = 1.0f;
         s->rgba[0] = 0xe1;
         s->rgba[1] = 0xaf;
         s->rgba[2] = 0;
@@ -1241,17 +1277,17 @@ void __cdecl Hud_Draw(void** args, Hud* h)
         }
         if (barW == 0)
             barW = 100;
-        if (it->flags & 0x4000) {
+        if (it->flags & HUDMENU_DIM) {
             s->rgba[0] = 0xa0;
             s->rgba[1] = 0x7d;
             s->rgba[2] = 0;
         }
-        if (it->flags & 0x8000) {
+        if (it->flags & HUDMENU_WHITE) {
             s->rgba[0] = 0xff;
             s->rgba[1] = 0xff;
             s->rgba[2] = 0xff;
         }
-        if (it->flags & 1) {
+        if (it->flags & HUDMENU_SELECT) {
             if (h->cursor == sel) {
                 double r = (double)s->rgba[0];
                 s->rgba[0] = (u8)(s32)(crt_sin((double)(h->blink * HUD_PI * 2.0f)) * 40.0 + r);
@@ -1261,7 +1297,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
             sel++;
         }
 
-        if (it->flags & 0x10) {             // goal: "# text", wrapped at maxCol with indent
+        if (it->flags & HUDMENU_GOAL) {             // goal: "# text", wrapped at maxCol with indent
             u8 slot = g_LevelGoalSlots[it->text + g_LevelNo * 4];
             if (slot == 0 || (g_GoalsHidden & (1 << it->text))) {
                 n--;
@@ -1311,22 +1347,22 @@ void __cdecl Hud_Draw(void** args, Hud* h)
             }
             goalEnd = y + SPR_POS(s)[SPR_COLS(s) + 1][1];
             y += lineH / 3;
-        } else if (it->flags & 0x1000) {    // gap
+        } else if (it->flags & HUDMENU_GAP) {    // gap
             y += it->text * lineH / 2;
             n--;
             continue;
-        } else if (it->flags & 0xe) {       // toggle: "text" and On/Off below
-            if (it->flags & 4)
+        } else if (it->flags & HUDMENU_TOGGLE) {       // toggle: "text" and On/Off below
+            if (it->flags & HUDMENU_CTRL_BIT)
                 tmp = g_PlayerCtrlFlags[h->player] & (1u << it->arg);
-            else if (it->flags & 8)
+            else if (it->flags & HUDMENU_GAME_BIT)
                 tmp = g_GameFlags2 & (1u << it->arg);
-            else if (it->flags & 2)
+            else if (it->flags & HUDMENU_LOOP_BIT)
                 tmp = g_LoopFlags & (1u << it->arg);
             else
                 tmp = 1;
-            if (it->flags & 0x100)
+            if (it->flags & HUDMENU_INVERTED)
                 tmp = tmp == 0;
-            if ((it->flags & 8) && it->arg == 4 && g_Volume[2] == 0)
+            if ((it->flags & HUDMENU_GAME_BIT) && it->arg == 4 && g_Volume[2] == 0)
                 tmp = 0;
             score_sprintf(buf, "%s  A", hud_Text(it->text));
             hud_FontLayout(g_subtitleWindow, s, 0x50, buf, 0, 0);
@@ -1336,38 +1372,38 @@ void __cdecl Hud_Draw(void** args, Hud* h)
             hud_FontLayout(g_subtitleWindow, s, 0x50, buf, 0, 0);
             s->y = (f32)y;
             SPR_COLS(s) -= 2;
-        } else if (it->flags & 0x400) {     // two-line header
+        } else if (it->flags & HUDMENU_HEADER) {     // two-line header
             score_sprintf(buf, "%sAA\nA%sAA", hud_Text(0x36), hud_Text(0x37));
             hud_FontLayout(g_subtitleWindow, s, 0x50, buf, 0, 0);
             s->y = (f32)y;
             SPR_COLS(s) -= 2;
             y -= SPR_POS(s)[SPR_COLS(s) + 1][1];
-        } else if (it->flags & 0x800) {     // volume bar (arg 0) or its frame
+        } else if (it->flags & HUDMENU_VOLUME_BAR) {     // volume bar (arg 0) or its frame
             score_sprintf(buf, "O\nAA");
             hud_FontLayout(g_subtitleWindow, s, 0x50, buf, 0, 0);
-            *s->tex = h->wipeTex[0];
+            *s->tiles = h->wipeTex[0];
             s->y = (f32)y;
             if (it->arg == 0) {
                 tmp = Hud_RowVolume(it->text);
                 s->rgba[3] = 0xff;
-                s->width = (f32)barW / 16.0f / 127.0f * (f32)tmp;
-                if (s->width < 0.01f) {
-                    s->width = 1.0f;
+                s->scaleX = (f32)barW / 16.0f / 127.0f * (f32)tmp;
+                if (s->scaleX < 0.01f) {
+                    s->scaleX = 1.0f;
                     s->rgba[3] = 0;
                 }
-                s->height = 0.8f;
-                s->unk_14 |= 1;
+                s->scaleY = 0.8f;
+                s->flags |= HALBMP_TRANSLUCENT;
                 s->x = (f32)(-barW / 2);
                 s->y = s->y + 1.0f;
                 y -= SPR_LAST(s, 1);
             } else {
-                s->width = ((f32)barW + 2.0f) / 16.0f;
-                s->height = 1.0f;
+                s->scaleX = ((f32)barW + 2.0f) / 16.0f;
+                s->scaleY = 1.0f;
                 s->rgba[2] = 0;
                 s->rgba[1] = 0;
                 s->rgba[0] = 0;
                 s->rgba[3] = 0x7f;
-                s->unk_14 |= 1;
+                s->flags |= HALBMP_TRANSLUCENT;
                 s->x = (f32)(-(barW + 2) / 2);
             }
             SPR_COLS(s) -= 2;
@@ -1399,17 +1435,17 @@ void __cdecl Hud_Draw(void** args, Hud* h)
     it = Hud_MenuItems(h->menuId);
     for (n = 0; it->flags != 0xffff; n++, it++) {
         HudSprite* s = &MENU_SPR(h)[n];
-        if (it->flags & 0x1000) {
+        if (it->flags & HUDMENU_GAP) {
             n--;
             continue;
         }
-        if (it->flags & 0x10) {
+        if (it->flags & HUDMENU_GOAL) {
             if (g_LevelGoalSlots[it->text + g_LevelNo * 4] == 0 || (g_GoalsHidden & (1 << it->text))) {
                 n--;
                 continue;
             }
             s->x = (f32)(-maxW / 2);
-        } else if (it->flags & 0xe) {
+        } else if (it->flags & HUDMENU_TOGGLE) {
             // The On/Off line goes right-aligned onto the first line.
             s32 j;
             SPR_COLS(s) -= 1;
@@ -1420,15 +1456,15 @@ void __cdecl Hud_Draw(void** args, Hud* h)
                 SPR_POS(s)[j][1] = SPR_POS(s)[0][1];
             }
             s->x = (f32)(-maxW / 2);
-        } else if (it->flags & 0x400) {
+        } else if (it->flags & HUDMENU_HEADER) {
             // The second header line goes onto the first, after the bar width; the "AA\nA"
             // glyphs between are hidden.
             s32 j;
             for (j = 0; j < SPR_COLS(s) && SPR_POS(s)[0][1] >= SPR_POS(s)[j][1]; j++)
                 ;
-            s->tex[j] = 0xffff;
-            s->tex[j - 1] = 0xffff;
-            s->tex[j - 2] = 0xffff;
+            s->tiles[j] = 0xffff;
+            s->tiles[j - 1] = 0xffff;
+            s->tiles[j - 2] = 0xffff;
             s->x = (f32)(-barW / 2 - SPR_POS(s)[j - 1][0]);
             tmp = SPR_POS(s)[j - 1][0] + barW;
             for (; j < SPR_COLS(s); j++) {
@@ -1445,8 +1481,8 @@ void __cdecl Hud_Draw(void** args, Hud* h)
 #ifdef RE_ENHANCEMENTS
         s->x *= scaleX;
         s->y *= scaleY;
-        s->width *= scaleX;
-        s->height *= scaleY;
+        s->scaleX *= scaleX;
+        s->scaleY *= scaleY;
 #endif
     }
     if (n > 0 && h->menuState == 3) {
@@ -1459,7 +1495,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
 
     // Backdrop one unit in front of the camera (the frame computed first is overwritten).
     ObjFrame f;
-    HalMatrix* cam = (HalMatrix*)((u8*)Viewport_Camera(0) + 0x28);
+    HalMatrix* cam = &Viewport_Camera(0)->view;
     Frame_FromMatrix(&f, cam);
     f.pos.x = f.pos.x + f.fwd.x;
     f.pos.y = f.pos.y + f.fwd.y;
@@ -1481,7 +1517,7 @@ void __cdecl Hud_Draw(void** args, Hud* h)
         h->menuVerts[1][0] = h->menuVerts[2][0] = half;
     }
 #endif
-    Hud_PushNode(args[3], &h->menuNode);
+    Hud_PushNode(args->drawList[VPLIST_COCKPIT], &h->menuNode);
 
     // Logo: grows and turns half round with the fade, wobbles; shown front or back by angle.
     f32 scale = (f32)((1.0 - (crt_cos((double)(h->menuFade * HUD_PI)) + 1.0) / 2.0) * (double)0.18f);
@@ -1500,18 +1536,18 @@ void __cdecl Hud_Draw(void** args, Hud* h)
     w = crt_sin((double)(h->time * 30.0f / 47.0f)) * 2.5;
     v.y = (f32)((crt_sin((double)(h->time * 30.0f / 53.0f)) * (double)1.1f + w) * (double)0.8f + ang);
     v.z = 0.0f;
-    ModelNode* node = (ModelNode*)((u8*)h->logo + 0xc);
+    ModelNode* node = &((ModelInst*)h->logo)->nodes[0];
     hal_MtxSetScale(&node->local, scale, scale, scale);
     hal_MtxRotateX(&node->local, v.x);
     hal_MtxRotateY(&node->local, v.y + (front ? 0.0f : 180.0f));
     hal_MtxAddTranslation(&node->local, 0.0f, 0.0f, 1.0f);
-    Hud_PushNode(args[4], node);
+    Hud_PushNode(args->drawList[VPLIST_SCREEN], node);
     if (h->logoWnd != NULL) {
-        (*h->logoWnd)->lights = g_LogoLight;
+        h->logoWnd->obj->lights = g_LogoLights;
         v.x = (f32)(crt_cos((double)(h->time * 30.0f * 1.1f * HUD_PI / 180.0f)) * (double)0.1f);
         v.y = (f32)(crt_sin((double)(h->time * 30.0f * 1.3f * HUD_PI / 180.0f)) * (double)0.1f);
         v.z = (f32)(crt_sin((double)(h->time * 30.0f * HUD_PI / 180.0f)) * (double)0.1f - 0.0);
-        Glow_MapCanopy(*h->logoWnd, &node->local, &v);
+        Glow_MapCanopy(h->logoWnd->obj, &node->local, &v);
     }
 #ifndef RE_FIXES
     // Quirk: the view is the world's (viewport 0), and its lights are the level's sun, which nothing links again: from the
@@ -1530,7 +1566,7 @@ void __cdecl Hud_Create(void)
             n++;
     }
     g_HudNumGoals = (u8)n;
-    g_HudObj = Obj_Create(Hud_Handler, NULL, 4, 100);
+    g_HudObj = Obj_Create(Hud_Handler, NULL, OBJF_NO_MEM, 100);
 }
 RE_HOOK(0x0047EECC, Hud_Create);
 
@@ -1554,9 +1590,9 @@ RE_HOOK(0x0047EF53, Hud_StartWipe);
 // 0x0047ef78: health / max health, 0 when dead.
 f32 __cdecl Player_GetHealthFraction(s32 player)
 {
-    if (g_PlayerHealth(player) <= 0.0f)
+    if (Player_Craft(player)->health <= 0.0f)
         return 0.0f;
-    return g_PlayerHealth(player) / g_PlayerMaxHealth(player);
+    return Player_Craft(player)->health / Player_Craft(player)->maxHealth;
 }
 RE_HOOK(0x0047EF78, Player_GetHealthFraction);
 
@@ -1570,15 +1606,15 @@ u16 __cdecl Craft_SpawnSmoke(u16 objId, ObjBody* at, f32 life, f32 rate, f32 siz
     p.frames = g_ExplosionTex;
     p.numFrames = 0xb;
     p.pad6e = 0x1e00;
-    p.colors = g_particleColors + 0x10;
+    p.colors = g_ParticleColors + 0x10;
     p.numColors = 0x10;
-    p.flags |= 0x18;
+    p.flags |= PF_RANDOM_FLIP | PF_CLAMP_ANIM;
     if (life < 0.0f) {
         p.numFrames = 0x14;
         p.pad6e = 0;
         p.colors = NULL;
         p.numColors = 0;
-        p.flags &= 0xffef;
+        p.flags &= (u16)~PF_CLAMP_ANIM;
         life = -life;
     }
     p.sizeStart = (u16)(s32)(size / 8.0f * 256.0f);

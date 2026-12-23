@@ -94,7 +94,7 @@ static s32 run(int which, u32 seed) {
       }
       break;
     case 4: for (int i = 0; i < 4; i++) dargs[i] = blk(0x40); data = dargs; break;
-    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; hitgood = rnd() % 3 == 0; h->unk_02 = rnd() % 5; h->type = rnd() % 3 == 0 ? 0xc : 10; h->damage = rnd() % 4 == 0 ? rnd() % 4000 : rnd() % 20;
+    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; hitgood = rnd() % 3 == 0; h->shooterId = rnd() % 5; h->type = rnd() % 3 == 0 ? 0xc : 10; h->damage = rnd() % 4 == 0 ? rnd() % 4000 : rnd() % 20;
       { u8* rec = blk(0x40); static const char* parts[] = {"body", "head", "neck", "leg", 0}; *(const char**)(rec + 0x24) = parts[rnd() % 5]; h->pos = rnd() % 5 ? (f32*)rec : 0; } data = h; break; }
     case 9: { u8* d = blk(0x30); d[0x18] = (u8[]){8, 8, 8, 0xc, 0xd, 0xe, 0xe, 0x9, 0xa, 0xb, 1, 0xff, 0x80}[rnd() % 13];
       if (d[0x18] == 8) *(u32*)d = rnd() % 3;

@@ -23,7 +23,8 @@ typedef struct LogWindow {
     HWND hwnd;                  // +0x804c
 } LogWindow;                    // 0x8050
 
-#define g_LogWindows   RE_ARRAY(0x007482C0, LogWindow)
+RE_VAR(0x007482C0, LogWindow[9], g_LogWindows);
+RE_VAR_DEF(0x007482C0, 0x482d0, LogWindow[9], g_LogWindows);
 #define g_CurLogWindow RE_GLOBAL(0x006E0D94, u16)
 
 void __fastcall LogWin_Clear(HDC hdc)   // 00589a40
@@ -144,8 +145,9 @@ RE_HOOK(0x00589E50, LogWin_Print);
 // Hook timing: rogue_re.dll is mapped before the EXE entry point, so all of these are hooked before the first window
 // could be created (this code only runs when the log window is enabled at build time of the original; the game as
 // shipped never calls it). Not run in the game, compared against the listing only.
-#define g_hInstance   RE_GLOBAL(0x00796620, HINSTANCE)
-#define g_LogWndClass RE_GLOBAL(0x007905A0, WNDCLASSA)
+RE_VAR(0x00796620, HINSTANCE, g_hInstance);
+RE_VAR(0x007905A0, WNDCLASSA, g_LogWndClass);
+RE_VAR_DEF(0x007905A0, 0x28, WNDCLASSA, g_LogWndClass);
 #define LOGWIN_COUNT  9                                  // window 0 is the placeholder for "no window", 1..8 are real
 #define LOGWIN_CLASS  ((const char*)RE_ADDR(0x0063EBF8))          // "ShellClass"
 

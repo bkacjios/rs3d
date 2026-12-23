@@ -11,7 +11,7 @@
 #include "dx_glue/d3d.h"
 #include "gsys/gsys.h"
 
-typedef unsigned long long u64;
+typedef uint64_t u64;
 
 enum { HAL_DRIVER_MODERN = 2 };       // g_halDriverType
 enum { VIDEO_DRIVER_MODERN = 3 };     // VideoDeviceList.driverType (1 Glide, 2 Direct3D 6)
@@ -108,6 +108,7 @@ typedef struct ModernDraw {
                               // light painted in
     f32 up[3];                // shiny: the world's up in view space
     f32 pixel[4];             // clip space: pixel x = x / w * [0] + [1], pixel y = y / w * [2] + [3]
+    f32 depth[2];             // clip space: the depth is [0] * (1 - [1] / w); [0] 0: it is z
     f32 fogZ[4];              // clip space: z where the fog starts, 255 / (its end - start); fog "distance": the
                               // distance from the eye where it starts, 1 / (its end - start), 0: by the depth
     u32 first, count;         // vertices; not compared

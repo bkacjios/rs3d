@@ -3,6 +3,9 @@
 #include "gsys/base.h"
 #include "gsys/gsys.h"
 #include "gsys/input.h"
+#include "main/game_flags.h"
+#include "main/viewport.h"
+#include "craft/craft.h"
 
 /* global game state (src/main/main.c, GameLoop.c, controller.c, ?pc shell).
  * Block 0x704220-0x705510. Partial: unknown bytes are unk_XXX (hex struct offset).
@@ -17,31 +20,32 @@ typedef struct GameInfo {
     u8  level;          /* +0x00 704220 mission index 0..18 (0x10 = bonus/end, 10 = special) */
     u8  craft;          /* +0x01 704221 selected craft (index into g_CraftNames 005f8670: 0 xwing,
                            1 ywing, 2 awing, 3 vwing, 4 snowspeeder, 5 falcon, 6 tieinter, 7 t16, 8 koelsch) */
-    u8  unk_02;         /* +0x02 704222 copied to g_Unk705508 at mission start */
-    u8  unk_03;
-    u8  unk_04;
-    u8  unk_05;         /* +0x05 704225 */
-    u8  unk_06;         /* +0x06 704226 */
-    u8  unk_07;
-    u8  unk_08[0x14];
+    u8  difficulty;     /* +0x02 704222 copied to g_Difficulty at mission start; only the debug menu sets it to
+                           anything but 0 */
+    u8  secondaryWeapon; /* +0x03 704223 type of the craft's secondary weapon (Craft_GetSecondaryWeapon), 0xff = none */
+    u8  saveSlot;       /* +0x04 704224 slot of the current pilot (Save_LoadSlot, Save_NewGame) */
+    u8  controlScheme;  /* +0x05 704225 0..3: Luke's, Wedge's, Janson's, Hobbie's settings */
+    u8  language;       /* +0x06 704226 g_language: 0 EN, 1 DE, 2 FR, 3 IT, 4 ES */
+    u8  unk_07;         /* +0x07 704227 first letter of the pilot's name (g_ProfileName): 21 bytes with the 0, up to +0x1b */
+    u8  unk_08[0x14];   /* +0x08 the rest of the name */
     u32 cheatFlags;     /* +0x1c 70423c bit4: ?, bit27 (0x8000000): show position debug text */
-    u32 flags;          /* +0x20 704240 bit0 ?, 0x20 demo/playback, 0x40 ?, 0x100 skip cutscene,
-                           0x200 ?, 0x400 attract (play all cutscenes), 0x800 cutscene aborted */
+    u32 flags;          /* +0x20 704240 bit0 the extra detail of the N64 memory expansion, 0x20 demo/playback, 0x40 ?,
+                           0x100 skip cutscene, 0x200 ?, 0x400 attract (play all cutscenes), 0x800 cutscene aborted */
     u8  demoIndex;      /* +0x24 704244 recorded-input index for playback */
-    u8  unk_25;
-    u8  unk_26;
+    u8  demoSet;        /* +0x25 704245 0..4 counts the sets of demos played (Demo_NextIndex) */
+    u8  inputLocked;    /* +0x26 704246 nonzero = the menus get no input (g_InputLocked) */
     u8  unk_27;
     u32 progressFlags;  /* +0x28 704248 persistent progress bits; 0x2 rmobil, 0x20, 0x400000;
                          * copied to/from ProfileSettings.passcodeMask[0]. Bit 31 changes the stick response
                          * in Ctrl_Update; bits 0x80000/0x100000 select shell result 0xb. */
-    u32 unk_2c;         /* +0x2c 70424c */
+    u32 progressFlags2; /* +0x2c 70424c bits 32.. of the progress bits = ProfileSettings.passcodeMask[1] */
     u8  volume[3];      /* +0x30 704250 = ProfileSettings.volume[0..2] (0..127); [2] (704252) is the speech
                          * volume passed to 0048af00. Demo playback forces all three to 0x7f. */
-    u8  unk_33;
-    u32 unk_34;         /* +0x34 704254 */
-    u32 unk_38;         /* +0x38 704258 */
+    u8  expansionPak;   /* +0x33 704253 N64 memory expansion present (title screen, "Expansion Pak enhanced"); never set here */
+    u32 highScoreRank;  /* +0x34 704254 g_HighScoreRank (low byte): 1 + place of the pilot in the table, 0 = none */
+    u32 nabooKey;       /* +0x38 704258 g_NabooKey */
     u8  unk_3c;
-    u8  unk_3d;         /* +0x3d 70425d written by the frontend */
+    u8  cutsceneType;   /* +0x3d 70425d chosen in the debug menu; nothing reads it */
     u8  unk_3e[2];
 } GameInfo;
 
@@ -56,17 +60,6 @@ typedef enum MissionResult {
     MISSION_RESULT_FRONTEND      = 6
 } MissionResult;
 
-/* Game loop flags (g_LoopFlags 704d24) */
-typedef enum LoopFlag {
-    LOOP_PAUSED                  = 0x001,
-    LOOP_CUTSCENE_CAM            = 0x004,
-    LOOP_FIXED_CAMERA            = 0x008,
-    LOOP_EXIT                    = 0x040,
-    LOOP_NO_X                    = 0x080, /* set when !(cheatFlags & 0x10) */
-    LOOP_MENU                    = 0x100,
-    LOOP_LEVEL10                 = 0x200
-} LoopFlag;
-
 /* Game loop modes (g_LoopMode 704d28) */
 typedef enum LoopMode {
     LOOPMODE_PLAY                = 0,
@@ -79,7 +72,8 @@ typedef enum LoopMode {
 } LoopMode;
 
 /* Per-frame conditional handlers, table at 005f8620 ({id, fn}, id 0xff ends).
- * A handler runs when bit id is set in g_LoopEvents (704d38); it returns nonzero to clear the bit. */
+ * A handler runs when bit id is set in g_LoopEvents (704d38); it returns nonzero to clear the bit.
+ * Bits: LOOPEV_ (game_flags.h). */
 typedef int (*LoopEventFn)(int id, f32 dt);
 typedef struct LoopEventEntry {
     s32         id;
@@ -93,49 +87,13 @@ typedef struct PlayerState {
     u8  active;         /* +0x000 704d40 */
     u8  unk_001;
     u16 objId;          /* +0x002 704d42 player craft object id (Player_GetObjId) */
-    /* +0x004 .. +0x2a0: the CraftVars (0x29c bytes, types/31_craft.h). Parse order
-     * (31 after 12) forbids embedding by value, so it is an opaque blob here; craft code
-     * addresses it as (CraftVars *)(&player->craftVars). Known fields inside the blob:
-     * +0xb8 u16 state, +0xba u16 craftNode, +0x184 u16 statusFlags, +0x278 f32 pos[3],
-     * +0x292 u16 craftObject, +0x294 u32 craftType, +0x298 u32 timer, +0x29c u32 timer2. */
-    u8  craftVars[0x29c];
+    CraftVars craftVars; /* +0x004 (craft/craft.h) */
 } PlayerState;
+RE_LAYOUT32(PlayerState, 0x2a0);
+RE_VAR(0x00704D40, PlayerState[1], g_Players);
 
 /* ------------------------------------------------------------------ */
-/* Viewport, 300 (0x12c) bytes, array at 0x705000 (loop bound 1 in this build). */
-typedef struct Viewport {
-    u8    active;       /* +0x000 705000 */
-    u8    unk_001[3];
-    void *camera;       /* +0x004 705004 camera object; view built from camera+0x28 */
-    void *overlayHead;  /* +0x008 705008 overlay draw list head (tex_anim 0048bd5c) */
-    u32   unk_00c;
-    u32   unk_010;
-    u32   unk_014;
-    u32   unk_018;
-    u32   screenHeight; /* +0x01c 70501c */
-    u32   unk_020;
-    u32   unk_024;
-    f32   fov;          /* +0x028 705028 degrees (65.0 normal, 46.04 cutscene) */
-    u8    unk_02c[0x38];
-    void *drawList[5];  /* +0x064 705064 per-frame draw list heads, cleared each frame */
-    void *poolNext;     /* +0x078 705078 -> pool (+0x7c) */
-    u8    pool[0x20];   /* +0x07c */
-    u8    overlayNode[0x18]; /* +0x09c sentinel node; +0x10 (= +0xac) points to +0xe8 */
-    u8    unk_0b4[0x34];
-    u8    node2[0x24];  /* +0x0e8 */
-    u8    unk_10c[0x20];
-} Viewport;
-
-/* Draw message argument (message 4) built per viewport in GameLoop_Run. */
-typedef struct DrawMsgArgs {
-    void *overlayHead;  /* &vp->overlayHead */
-    void *drawList0;    /* &vp->drawList[0] */
-    void *drawList1;
-    void *drawList2;
-    void *drawList3;
-    void *drawList4;
-    /* followed by the view matrix built by 0046f44c, then local_3c = &vp->node2 */
-} DrawMsgArgs;
+/* Viewport: main/viewport.h */
 
 /* ------------------------------------------------------------------ */
 /* Object list ids (u16), array at 0x7071a0 (g_ObjLists[32]). Lists are message broadcast targets:
@@ -169,16 +127,17 @@ typedef enum ObjListId {
  * Accessors in src/main/main.c (0046c925..0046ca64). */
 typedef struct LevelParams {
     u32 unk_00;         /* +0x00 0x38/0x40/0x64/0x80 */
-    u32 unk_04;         /* +0x04 Level_GetParam04 (0 when flags&1 on levels 6,7,13) */
+    u32 terrainFlags;   /* +0x04 extra HalObject flags of the terrain (Level_GetFarTerrainFlags, Level_GetNearTerrainFlags;
+                           0 when GameInfo.flags & 1 on levels 6, 7, 13) */
     u32 unk_08;
-    u32 unk_0c;         /* +0x0c Level_GetParam0C */
-    u32 unk_10;         /* +0x10 Level_GetParam10 */
-    f32 unk_14;         /* +0x14 Level_GetParam14 */
-    f32 unk_18;         /* +0x18 Level_GetParam18 */
-    u32 color1C;        /* +0x1c ARGB, Level_GetColor1C */
-    u8  rgb20[3];       /* +0x20 Level_GetRGB20 */
+    u32 skyDomeFlags;   /* +0x0c extra HalObject flags of the sky dome */
+    u32 skyStripFlags;  /* +0x10 extra HalObject flags of the strips below the dome */
+    f32 skyHeightOfs;   /* +0x14 dome height = viewer height / skyHeightDiv + skyHeightOfs */
+    f32 skyHeightDiv;   /* +0x18 */
+    u32 horizonColor;   /* +0x1c ARGB, Level_GetHorizonColor */
+    u8  fogColor[3];    /* +0x20 Level_GetFogColor */
     u8  unk_23;
-    s16 unk_24;         /* +0x24 Level_GetParam24 */
+    s16 skyStripDepth;  /* +0x24 height of the strips from the horizon colour to the fog colour */
     u8  unk_26[2];
     u32 unk_28;
     u32 unk_2c;         /* +0x2c two u16 */
@@ -206,7 +165,7 @@ typedef struct ProfileSettings {     /* 904 bytes */
     s32  gammaX10;
     s32  videoOption;
     u32  passcode30;
-    u32  videoFeature;
+    u32  vsync;
     u32  generalOption[5];
     u32  passcodeMask[2];
     char passcodeText[35][11];

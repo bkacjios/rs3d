@@ -36,7 +36,7 @@ typedef struct GsysJoystickState {
 typedef struct GsysKeyChar {
     u32 ch;             /* +0x00 character (ToAscii result) */
     u16 scan;           /* +0x04 DirectInput scan code; 0x200 set = key released [I] */
-    u8  unk_06[2];
+    u8  unk_06[2];      /* +0x06 [0]: the key was released (only in the queue of gsys_QueueKeyChar) */
 } GsysKeyChar;
 
 typedef struct GsysKeyboardState {
@@ -84,21 +84,69 @@ typedef struct GsysMouseInfo {
     u8   nul;
 } GsysMouseInfo;        /* 0x103 */
 
+/* DirectInput structures (DirectX 3 sizes). */
+typedef struct DiDeviceInstance {   /* DIDEVICEINSTANCEA */
+    u32  size;              /* +0x000 */
+    u8   guidInstance[16];  /* +0x004 */
+    u8   guidProduct[16];   /* +0x014 */
+    u32  devType;           /* +0x024 type, sub type << 8 */
+    char instanceName[260]; /* +0x028 */
+    char productName[260];  /* +0x12c */
+} DiDeviceInstance;
+RE_LAYOUT(DiDeviceInstance, 0x230);
+
+typedef struct DiDevCaps {          /* DIDEVCAPS */
+    u32 size;               /* +0x00 */
+    u32 flags;              /* +0x04 0x100 force feedback */
+    u32 devType;            /* +0x08 */
+    u32 axes;               /* +0x0c */
+    u32 buttons;            /* +0x10 */
+    u32 povs;               /* +0x14 */
+    u32 unk_18[5];
+} DiDevCaps;
+RE_LAYOUT(DiDevCaps, 0x2c);
+
+typedef struct DiObjectInstance {   /* DIDEVICEOBJECTINSTANCEA */
+    u32  size;              /* +0x00 */
+    u8   guidType[16];      /* +0x04 */
+    u32  ofs;               /* +0x14 */
+    u32  type;              /* +0x18 */
+    u32  flags;             /* +0x1c */
+    char name[260];         /* +0x20 */
+} DiObjectInstance;
+
+/* Objects of a joystick, filled by the EnumObjects callback (00584f30), and its default effect. */
+typedef struct GsysJoystickObject {
+    u8   kind;              /* +0x00 */
+    u8   unk_01;
+    u8   flags;             /* +0x02 */
+    u8   unk_03;
+    u8   guidType[16];      /* +0x04 */
+    char name[0x100];       /* +0x14 */
+} GsysJoystickObject;
+RE_LAYOUT(GsysJoystickObject, 0x114);
+
+typedef struct GsysJoystickObjects {
+    u32  count;             /* +0x0000 */
+    GsysJoystickObject list[0x40]; /* +0x0004 */
+    u8   ffAvailable;       /* +0x4504 */
+    u8   unk_4505[3];
+    void *ffEffect;     /* +0x4508 IDirectInputEffect* (default effect) */
+} GsysJoystickObjects;
+RE_LAYOUT32(GsysJoystickObjects, 0x450c);
+
 /* Per-joystick DirectInput record, 4 at 007acfac (count g_JoystickCount 007acfa9). */
 typedef struct GsysJoystick {
     void *device;       /* +0x0000 IDirectInputDevice* */
     void *device2;      /* +0x0004 IDirectInputDevice2* (Poll, CreateEffect) */
-    u8   instance[0x230]; /* +0x0008 DIDEVICEINSTANCEA (DX3 size): dwDevType at +0x24, product name at +0x12c */
-    u8   caps[0x2c];    /* +0x0238 DIDEVCAPS: dwFlags +4, dwButtons +0x10, dwPOVs +0x14 */
-    u32  objectCount;   /* +0x0264 filled by the EnumObjects callback (00584f30) */
-    u8   objects[0x4500]; /* +0x0268 */
-    u8   ffAvailable;   /* +0x4768 */
-    u8   unk_4769[3];
-    void *ffEffect;     /* +0x476c IDirectInputEffect* (default effect) */
+    DiDeviceInstance instance; /* +0x0008 */
+    DiDevCaps caps;         /* +0x0238 */
+    GsysJoystickObjects objects; /* +0x0264 */
     u16  axisMask;      /* +0x4770 bit2 z, bit3 rx, bit4 ry, bit5 rz present */
     u8   lost;          /* +0x4772 1 = needs Acquire */
     u8   unk_4773;
-} GsysJoystick;         /* 0x4774 */
+} GsysJoystick;
+RE_LAYOUT32(GsysJoystick, 0x4774);
 
 /* Force-feedback effect handle table, 16 at 007acee0 (ids are increasing serials). */
 typedef struct GsysFFEffectData {
@@ -107,6 +155,7 @@ typedef struct GsysFFEffectData {
     u8    joystick;     /* +0x08 */
     u8    unk_09[3];
 } GsysFFEffectData;
+RE_LAYOUT32(GsysFFEffectData, 0xc);
 
 typedef struct GsysFFEffectSlot {
     u8                persistent; /* +0x00 nonzero: not stopped by gsys_FFStopAll */
@@ -145,7 +194,7 @@ void pad_UpdateUntouched(struct ProfileSettings* settings);
 typedef struct CifrEffect {
     s32   count;                /* +0x000 number of DirectInput effects created for this name */
     void **effects;             /* +0x004 IDirectInputEffect*[count] from IFCreateEffects */
-    /* +0x008 DIEFFECT, dwSize = 0x34 */
+    /* +0x008 DIEFFECT (FFDiEffect in gsys_ff.c), dwSize = 0x34 */
     u32   diSize;               /* +0x008 */
     u32   diFlags;              /* +0x00c 0x21 */
     u32   duration;             /* +0x010 microseconds (Cifr_SetDuration takes ms) */
@@ -167,6 +216,8 @@ typedef struct CifrEffect {
     char  name[24];             /* +0x158 effect name in the IFR project */
     u32   lastId;               /* +0x170 highest effect id served by this slot */
 } CifrEffect;                   /* 0x174 */
+RE_LAYOUT32(CifrEffect, 0x174);
+#define CIFR_DIEFFECT_SIZE (__builtin_offsetof(CifrEffect, direction) - __builtin_offsetof(CifrEffect, diSize))   /* 0x34 */
 
 typedef struct CifrProject {
     u8          unk_00[0x40];
@@ -174,6 +225,7 @@ typedef struct CifrProject {
     void       *device;         /* +0x44 */
     CifrEffect  slots[6];       /* +0x48 */
 } CifrProject;                  /* 0x900, instance at 0x653158 */
+RE_LAYOUT32(CifrProject, 0x900);
 
 #ifdef RE_ENHANCEMENTS
 int InputUnfocused(void);   // gsys_input_di.c: the game runs in a window (or borderless) that does not have the focus or the mouse

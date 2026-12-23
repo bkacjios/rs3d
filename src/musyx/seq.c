@@ -8,12 +8,16 @@
 #include "musyx/lib.h"
 
 #define g_sndActive         RE_GLOBAL(0x006E1940, u8)
-#define g_seqNoteFreeList   RE_GLOBAL(0x007C3BC4, SEQ_NOTE*)
-#define g_seqInstance       ((SEQ_INSTANCE*)RE_ADDR(0x007C3BE0))
+RE_VAR(0x007C3BC4, SEQ_NOTE *, g_seqNoteFreeList);
+RE_VAR_DEF(0x007C3BC4, 0x4, SEQ_NOTE *, g_seqNoteFreeList);
+RE_VAR(0x007C3BE0, SEQ_INSTANCE[8], g_seqInstance);
+RE_VAR_DEF(0x007C3BE0, 0x77c0, SEQ_INSTANCE[8], g_seqInstance);
 #define g_seqCurFadingOut   RE_GLOBAL(0x007CB3A0, u8)
 #define g_seqCurSlot        RE_GLOBAL(0x007CB3A4, u32)
-#define g_seqNotePool       ((SEQ_NOTE*)RE_ADDR(0x007CB3C0))
-#define g_seqCur            RE_GLOBAL(0x007CCBC0, SEQ_INSTANCE*)
+RE_VAR(0x007CB3C0, SEQ_NOTE[256], g_seqNotePool);
+RE_VAR_DEF(0x007CB3C0, 0x1800, SEQ_NOTE[256], g_seqNotePool);
+RE_VAR(0x007CCBC0, SEQ_INSTANCE *, g_seqCur);
+RE_VAR_DEF(0x007CCBC0, 0x4, SEQ_INSTANCE *, g_seqCur);
 #define g_seqNextId         RE_GLOBAL(0x006E1944, u32)
 #define g_hwChunkFrames     RE_GLOBAL(0x007CCBCC, u32)
 #define g_synthOutputRate   RE_GLOBAL(0x007DE90C, u32)
@@ -700,7 +704,7 @@ RE_HOOK(0x00596985, seqInit);
 // ---- starting songs ----
 
 #define g_synthStudioVolume RE_ARRAY(0x007CEC00, u8)
-#define g_groupStack        RE_ARRAY(0x007C3B80, u8*)
+RE_VAR(0x007C3B80, u8*[16], g_groupStack);
 #define g_groupStackDepth   RE_GLOBAL(0x007C3BC0, s16)
 
 // 005945ec: map[prog] = index of the page entry for that program, 0xff = none. The page ends at the
@@ -860,12 +864,13 @@ u32 __fastcall sndSeqPlayEx(u16 sgid, u16 sid, void* arrfile, void* para, u8 irq
 {
     if (!g_sndActive) return 0xffffffff;
     for (s32 i = 0; i < g_groupStackDepth; i++) {
-        u8* g = g_groupStack[i];
-        if (*(u16*)(g + 4) != sgid) continue;
-        if (*(s16*)(g + 6) == 0) {
-            MUSYX_PAGE_ENTRY* norm = (MUSYX_PAGE_ENTRY*)(g + *(s32*)(g + 0x1c) + 8);
-            MUSYX_PAGE_ENTRY* drum = (MUSYX_PAGE_ENTRY*)(g + *(s32*)(g + 0x20) + 8);
-            for (MUSYX_MIDISETUP* m = (MUSYX_MIDISETUP*)(g + *(s32*)(g + 0x24) + 8); m->songId != 0xffff; m++) {
+        const MUSYX_GROUP_HEADER* g = (const MUSYX_GROUP_HEADER*)g_groupStack[i];
+        u8* base = (u8*)&g->macroIdsOff;    // the offsets count from here
+        if (g->groupId != sgid) continue;
+        if (g->type == 0) {
+            MUSYX_PAGE_ENTRY* norm = (MUSYX_PAGE_ENTRY*)(base + (s32)g->pageOrFxOff);
+            MUSYX_PAGE_ENTRY* drum = (MUSYX_PAGE_ENTRY*)(base + (s32)g->drumPageOff);
+            for (MUSYX_MIDISETUP* m = (MUSYX_MIDISETUP*)(base + (s32)g->midiSetupOff); m->songId != 0xffff; m++) {
                 if (m->songId != sid) continue;
                 u32 r;
                 if (irq_call == 0) {

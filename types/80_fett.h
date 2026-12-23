@@ -21,7 +21,7 @@ typedef struct FettObject {
     s32 animEaseOut;          /* +0x084 */
     s32 unk_088;              /* +0x088 */
     s32 unk_08c;              /* +0x08c */
-    s32 unk_090;              /* +0x090 */
+    s32 unrolloverSound;      /* +0x090 */
     u32 unk_094;              /* +0x094 */
     u32 flags;                /* +0x098 bit0 visible, bit2 hidden, bit3 goes to a view (linkView), bit4 has code, bit8 disabled */
     void *code;               /* +0x09c clami thread/code handle of the object code (~CODE block) */

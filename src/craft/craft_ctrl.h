@@ -46,17 +46,17 @@ static inline void Craft_StepSpeed(CraftVars* cv, f32 target, f32 dt)
         cv->speed = target;
 }
 
-// Model node of a moving part: its local matrix is at +0x1c.
+// Model node of a moving part: its local matrix.
 static inline HalMatrix* Node_Matrix(void* node)
 {
-    return ((HalMatrix*)(((u8*)(node)) + 0x1c));
+    return &((ModelNode*)node)->local;
 }
 
 // One-shot sound at the craft: 2D when the camera is in the cockpit (mode 3), else a 3D
 // emitter at the craft (maxDis 20, no emitter handle kept).
 static inline void Craft_PlayFoilSound(CraftVars* cv, s32 player, u16 fx2d, u16 fx3d)
 {
-    if (Viewport_Camera(player)[2] == 3)
+    if (Viewport_Camera(player)->mode == 3)
         sndFXStart(fx2d, 0x78, 0x40);
     else
         sndAddEmitter(NULL, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.0f, 0, fx3d, 0x5a, 0);

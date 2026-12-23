@@ -51,7 +51,7 @@ compiler output. Nothing was run. Names are those of this source.
 - `hal_BlitI4ToAI88` got flag 8, "write two bytes per pixel", and `d3dtex_ConvertImage` passes it. In 1.0 4-bit textures
   were written at one byte per pixel into a 16-bit AI88 surface on cards that have that format. This is probably the
   Voodoo 3 / Banshee corruption fix; nothing in the code names those cards.
-- `Frontend_ApplyScreenMode` can switch hardware 3D off for the shell and menus, depending on the driver and a setting.
+- `Frontend_ApplyScreenMode` can switch the wait for the vertical retrace off for the shell and menus, depending on the driver and a setting.
   1.0 always had it on.
 
 **Languages**

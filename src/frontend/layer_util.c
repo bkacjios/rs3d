@@ -1,5 +1,4 @@
 // frontend/layer_util.c: LayerPool, a priority-sorted list of FontLayers that are drawn together.
-// (The JPEG block decoder shares this address range in the EXE and is not decompiled yet.)
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\layer_util.c.
 #include "frontend/common.h"
 
@@ -7,9 +6,9 @@
 LayerPool* __cdecl LayerPool_Create(u16 maxLayers)
 {
     FE_ASSERT(maxLayers < 256, "num_layers < 256", "layer_util.c", 0x29);
-    LayerPool* pool = (LayerPool*)gsys_malloc(8, 0);
+    LayerPool* pool = (LayerPool*)gsys_malloc(sizeof(LayerPool), 0);
     FE_ASSERT(pool != NULL, "p", "layer_util.c", 0x2b);
-    pool->items = (LayerPoolItem*)gsys_malloc((u32)maxLayers << 3, 0);
+    pool->items = (LayerPoolItem*)gsys_malloc(maxLayers * sizeof(LayerPoolItem), 0);
     FE_ASSERT(pool->items != NULL, "p->Items", "layer_util.c", 0x2d);
     pool->count = 0;
     pool->capacity = maxLayers;
@@ -109,15 +108,15 @@ RE_HOOK(0x0043A9D7, LayerPool_SetPriority);
 // and links them through FontLayer::next/prev in pool order. Returns the first one or NULL.
 FontLayer* __cdecl LayerPool_BuildDrawList(LayerPool* pool)
 {
-    FontLayer** list = (FontLayer**)gsys_malloc(0x400, 0);
+    FontLayer** list = (FontLayer**)gsys_malloc(256 * sizeof(FontLayer*), 0);
     FE_ASSERT(list != NULL, "layers", "layer_util.c", 0xbc);
     u8 n = 0;
     list[0] = NULL;
     for (u8 i = 0; i < pool->count; i++) {
         const LayerPoolItem* item = &pool->items[i];
         FontLayer* l = (*item).layer;
-        if ((*item).visible != 0 && ((l->flags & 1) == 0 || l->rgba[3] != 0) && l->numChars != 0 &&
-            l->unk_0a != 0)
+        if ((*item).visible != 0 && ((l->flags & HALBMP_TRANSLUCENT) == 0 || l->rgba[3] != 0) && l->cols != 0 &&
+            l->rows != 0)
             list[n++] = l;
     }
     for (u8 i = 0; i < n; i++) {

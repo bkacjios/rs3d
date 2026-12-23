@@ -38,7 +38,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define g_hMainWnd RE_GLOBAL(0x00796628, HWND)
+RE_VAR(0x00796628, void *, g_hMainWnd);
+RE_VAR_DEF(0x00796628, 0x4, void *, g_hMainWnd);
 #define g_FrontendState RE_GLOBAL(0x00647CE4, u16)   // main_frontend.c
 #define g_ShellResult   RE_GLOBAL(0x00605464, u16)
 // DirectInput overlay: written by the replay thread, read by gsys_PollInput (single bytes: no lock).
@@ -139,7 +140,7 @@ static void Click(int x, int y, bool right)
 
 static bool Peek(u32 addr, const char* type, double* out)
 {
-    const void* p = (const void*)(uintptr_t)addr;
+    const void* p = addr >= 0x005BF000 && addr < 0x007E0274 ? (const void*)RE_ADDR(addr) : (const void*)(uintptr_t)addr;
     static const struct { const char* name; int size; } kTypes[] = {
         {"u8", 1}, {"s8", 1}, {"u16", 2}, {"s16", 2}, {"u32", 4}, {"s32", 4}, {"f32", 4}};
     int size = 0;

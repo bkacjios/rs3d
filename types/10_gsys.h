@@ -26,28 +26,28 @@ typedef struct AppVideoMode {
     u16 height;         /* +0x04 480 */
     u16 bpp;            /* +0x06 16, passed to hal_Init */
     u8  fullscreen;     /* +0x08 1 [I] page flip / fullscreen */
-    u8  unk_09;         /* +0x09 passed to hal_Init / hal_SetMode */
+    u8  unk_09;         /* +0x09 passed to hal_Init / hal_SetMode, which do not use it */
     u8  unk_0a[2];
 } AppVideoMode;
 
 /* Sound block, copied as 16 bytes by gsys_ChangeMode. */
 typedef struct AppSoundConfig {
     u32 sampleRate;     /* +0x00 22050; -f 1/2/4 -> 11025/22050/44100 */
-    u8  enabled;        /* +0x04 0 = no sound (set by -s 0 or registry SoundCard=FALSE) */
-    u8  voices;         /* +0x05 0x10 [I] */
-    u8  channels;       /* +0x06 0x07 [I] */
+    u8  enabled;        /* +0x04 number of voices; 0 = no sound (set by -s 0 or registry SoundCard=FALSE) */
+    u8  voices;         /* +0x05 0x10; how many of them music may use */
+    u8  channels;       /* +0x06 7; how many of them effects may use */
     u8  unk_07;
-    u16 unk_08;         /* +0x08 passed to snd_Init */
+    u16 numStudios;     /* +0x08 0; of the mixer (hw_InitMixer) */
     u8  unk_0a[2];
     u32 qualityFlags;   /* +0x0c -s: 1 = 2ch interpolated, 2 = 4ch non-interp, 3 = 2ch non-interp, 0 = best */
 } AppSoundConfig;
 
 /* HAL block, copied as 16 bytes by gsys_ChangeMode. */
 typedef struct AppHalConfig {
-    u32 unk_00;         /* +0x00 1, passed to hal_Init */
+    u32 vsync;          /* +0x00 bit 0: page flips wait for the vertical retrace (hal_Init, hal_SetMode) */
     u32 flags;          /* +0x04 2; bit0 = do not enumerate joysticks (gsys_InitJoystick checks it) */
-    u16 unk_08;         /* +0x08 passed to hal_Init */
-    u16 unk_0a;         /* +0x0a passed to hal_Init */
+    u16 borderTop;      /* +0x08 black bands above and below the picture, lines (hal_Init, hal_SetMode) */
+    u16 borderBottom;   /* +0x0a */
     u8  videoDevice;    /* +0x0c index into VideoDeviceList, 0xff = none (use AppVideoMode.driverPref) */
     u8  unk_0d[3];
 } AppHalConfig;

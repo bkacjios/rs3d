@@ -1,6 +1,10 @@
 // tile_cache.c (funcmap 0x004cf5e0..0x004d0920): cached terrain tiles.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "tile_local.h"
+RE_VAR_DEF(0x00704018, 0x8, u8*[2], g_DynColorBufs);
+RE_VAR_DEF(0x00704034, 0x4, CachedTile *, g_TilePool);
+RE_VAR_DEF(0x00704024, 0x4, HalVec3 *, g_CnormPool);
+RE_VAR_DEF(0x0070400C, 0x4, u16 *, g_CnormFree);
 
 static const char kTileCacheFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\tile_cache.c";
 
@@ -250,7 +254,7 @@ void __cdecl TileCache_Touch(CachedTile* t, f32 use)
                 g_MapNodes[map->cells[cell]].prev = n;
             node->prev = 0xffff;
             node->kind = MAPNODE_TILE;
-            node->unk_06 = (u16)cell;
+            node->cell = (u16)cell;
             map->cells[cell] = n | 0x8000;
             node->data = t;
             t->mapNode = n;
@@ -260,9 +264,9 @@ void __cdecl TileCache_Touch(CachedTile* t, f32 use)
             t->flags |= TILEF_AREA8;
         if (map->tiles[cell] & 0x4000)
             t->flags |= TILEF_AREA4;
-        if (rec->flags & 8)
+        if (rec->flags & TILERECF_WATER)
             t->flags |= TILEF_WATER;
-        if (rec->flags & 0x10)
+        if (rec->flags & TILERECF_SHORE)
             t->flags |= TILEF_SHORE;
         for (s32 k = 3; k >= 0; k--)
             t->patch.edgeLod[k] = 0;

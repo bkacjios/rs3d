@@ -15,13 +15,17 @@
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\RESOURCE\\Image.c";
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_ibMemory          RE_GLOBAL(0x006CF650, MemoryVtbl *)
-#define g_ibBitmap          RE_GLOBAL(0x006CF654, BitmapVtbl *)    // "BITMAP.storage"
-#define g_ibHost            RE_GLOBAL(0x006CF658, LecShareHost *)
-#define g_ibHostParam       RE_GLOBAL(0x006CF65C, void *)
+RE_VAR(0x006CF650, MemoryVtbl *, g_ibMemory);
+RE_VAR_DEF(0x006CF650, 0x4, MemoryVtbl *, g_ibMemory);
+RE_VAR(0x006CF654, BitmapVtbl *, g_ibBitmap);  // "BITMAP.storage"
+RE_VAR_DEF(0x006CF654, 0x4, BitmapVtbl *, g_ibBitmap);
+RE_VAR(0x006CF658, LecShareHost *, g_ibHost);
+RE_VAR_DEF(0x006CF658, 0x4, LecShareHost *, g_ibHost);
+RE_VAR(0x006CF65C, void *, g_ibHostParam);
+RE_VAR_DEF(0x006CF65C, 0x4, void *, g_ibHostParam);
 
-#define g_ibModuleTable     RE_ARRAY(0x00639618, void *)           // LECMODULE=insane_imagebank
-#define g_ibTable           RE_ARRAY(0x00639628, void *)           // IMAGEBANK=insane (ImageBankVtbl)
+RE_VAR(0x00639618, void *[4], g_ibModuleTable);  // LECMODULE=insane_imagebank
+RE_VAR(0x00639628, void *[8], g_ibTable);  // IMAGEBANK=insane (ImageBankVtbl)
 #define kNameModule         RE_ARRAY(0x00639648, char)             // "LECMODULE=insane_imagebank"
 #define kNameImageBank      RE_ARRAY(0x00639664, char)             // "IMAGEBANK=insane"
 
@@ -330,3 +334,14 @@ void __cdecl ImageBank_LoadSlot(ImageBankSlot *slot, ImageBankEntry *entry)
     }
 }
 RE_HOOK(0x00552380, ImageBank_LoadSlot);
+
+RE_VAR_DATA(0x00639618, 0x10, void *[4], g_ibModuleTable,
+{
+    (void*)ImageBank_Register, (void*)ImageBank_Unregister, (void*)ImageBank_Startup, (void*)ImageBank_Shutdown,
+});
+
+RE_VAR_DATA(0x00639628, 0x20, void *[8], g_ibTable,
+{
+    (void*)ImageBank_Create, (void*)ImageBank_Destroy, (void*)ImageBank_Insert, (void*)ImageBank_Delete,
+    (void*)ImageBank_GetWidth, (void*)ImageBank_GetHeight, (void*)ImageBank_GetCount, (void*)ImageBank_Lock,
+});

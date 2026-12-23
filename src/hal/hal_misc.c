@@ -513,22 +513,22 @@ static x87 CotHalfFov(f32 fovDeg)
 }
 
 // 00569100: is a bounding sphere (centre in the space of m, radius in world units; radius 0 =
-// point) inside the view frustum? camera is a HalView-like record (+0x10 width, +0x14 height,
-// +0x20 fov, +0x24 zNear, +0x28 zFar, +0x2c default view matrix). m == NULL uses camera+0x2c.
+// point) inside the view frustum? camera is a HalView with its view matrix; m == NULL
+// uses that matrix.
 // outDepth, if given, receives the view-space z of the centre. The original returns garbage in
 // the upper bits of EAX when it answers "outside"; callers only look at AL, so we return 0/1.
 // The sphere is treated as a circle in the projected x/y plane (distance of its centre to the
 // screen rectangle corners/edges against the projected radius).
 u32 __fastcall hal_SphereInView(void* camera, HalMatrix* m, HalVec3* center, f32 radius, f32* outDepth)
 {
-    const u8* cam = (const u8*)camera;
-    const f32 zNear = *(const f32*)(cam + 0x24);
-    const f32 zFar = *(const f32*)(cam + 0x28);
-    const f32 fov = *(const f32*)(cam + 0x20);
-    const s32 viewW = *(const s32*)(cam + 0x10);
-    const s32 viewH = *(const s32*)(cam + 0x14);
+    HalView* cam = (HalView*)camera;
+    const f32 zNear = cam->zNear;
+    const f32 zFar = cam->zFar;
+    const f32 fov = cam->fovDeg;
+    const s32 viewW = cam->width;
+    const s32 viewH = cam->height;
     if (!m)
-        m = (HalMatrix*)(cam + 0x2c);
+        m = &cam->matrix;
     HalVec3 p;
     hal_MtxTransformPoint(m, center, &p);
     if (outDepth)
@@ -624,12 +624,11 @@ void __fastcall hal_Mtx44MulVec4(f32* dst, f32* mat, f32* vec)
 }
 RE_HOOK(0x00569610, hal_Mtx44MulVec4);
 
-// 00569510: one cubic (Catmull-Rom style) segment of a key spline. k0->+4 points at the key
-// positions (HalVec3 each); the segment uses keys idx-3 .. idx. t in [0,1]. Basis matrix at
-// 0063af6c. out = (t^3, t^2, t, 1) * Basis * [P(idx-3); P(idx-2); P(idx-1); P(idx)].
-void __fastcall hal_SplineSegment(void* k0, int idx, f32 t, HalVec3* out)
+// 00569510: one cubic (Catmull-Rom style) segment of a key spline. The segment uses keys idx-3 .. idx. t in [0,1]. Basis
+// matrix at 0063af6c. out = (t^3, t^2, t, 1) * Basis * [P(idx-3); P(idx-2); P(idx-1); P(idx)].
+void __fastcall hal_SplineSegment(const HalSpline* spline, int idx, f32 t, HalVec3* out)
 {
-    const HalVec3* keys = *(const HalVec3**)((u8*)k0 + 4);
+    const HalVec3* keys = (const HalVec3*)spline->keys;
     f32 pts[16];
     for (int i = 0; i < 4; i++) {
         const HalVec3* k = &keys[idx - 3 + i];
@@ -648,11 +647,11 @@ void __fastcall hal_SplineSegment(void* k0, int idx, f32 t, HalVec3* out)
 }
 RE_HOOK(0x00569510, hal_SplineSegment);
 
-// 005694b0: keyed spline at time t. keys+8 -> sorted key times. Finds the first time > t (index
+// 005694b0: keyed spline at time t. Finds the first time > t (index
 // 0 if even times[0] > t, which reads times[-1]: original quirk) and evaluates segment idx+2.
-void __fastcall hal_SplineEval(void* keys, HalVec3* out, f32 t)
+void __fastcall hal_SplineEval(const HalSpline* spline, HalVec3* out, f32 t)
 {
-    const f32* times = *(const f32**)((u8*)keys + 8);
+    const f32* times = spline->times;
     int idx = 0;
     if (times[0] <= t) {
         const f32* p = times;
@@ -661,7 +660,7 @@ void __fastcall hal_SplineEval(void* keys, HalVec3* out, f32 t)
             idx++;
         } while (*p <= t);
     }
-    hal_SplineSegment(keys, idx + 2, (t - times[idx - 1]) / (times[idx] - times[idx - 1]), out);
+    hal_SplineSegment(spline, idx + 2, (t - times[idx - 1]) / (times[idx] - times[idx - 1]), out);
 }
 RE_HOOK(0x005694B0, hal_SplineEval);
 

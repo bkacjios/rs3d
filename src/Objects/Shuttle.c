@@ -1,12 +1,13 @@
 // Object type Shuttle (original src/Objects/Shuttle.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "Objects/objects.h"
+#include "Objects/Flyers.h"
+#include "main/viewport.h"
 #include "main/frame_step.h"
 
 // 0x004A9BB7: one-shot positional sound 0x50
 __attribute__((noinline)) void __cdecl Shuttle_PlaySfx_50_A(HalVec3* pos)
 {
-    if (*((const u8*)pos + 0xC5) == 3)   // original: no sound in this state (byte at vars+0xC5)
+    if (((const ShuttleVars*)pos)->kind == SHUTTLE_RAPTOR)   // original: no sound in this state
         return;
     Obj_PlaySfx3D(pos, 10.0f, 0.1f, 0x50, 0x78, 0x28);
 }
@@ -15,7 +16,7 @@ RE_HOOK(0x004A9BB7, Shuttle_PlaySfx_50_A);
 // 0x004A9BEF: one-shot positional sound 0x50
 __attribute__((noinline)) void __cdecl Shuttle_PlaySfx_50_B(HalVec3* pos)
 {
-    if (*((const u8*)pos + 0xC5) == 3)   // original: no sound in this state (byte at vars+0xC5)
+    if (((const ShuttleVars*)pos)->kind == SHUTTLE_RAPTOR)   // original: no sound in this state
         return;
     Obj_PlaySfx3D(pos, 10.0f, 0.1f, 0x50, 0x78, 0x28);
 }
@@ -23,22 +24,22 @@ RE_HOOK(0x004A9BEF, Shuttle_PlaySfx_50_B);
 
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
-// 0x004A9B34: engine loop (+0xc4 = running, emitter at +0x80); +0xc5 == 3 selects the heavier sound 0x53
-__attribute__((noinline)) void __cdecl Shuttle_StartLoopSfx_39(void* vars)
+// 0x004A9B34: engine loop; the SHUTTLE_RAPTOR has the heavier sound 0x53
+__attribute__((noinline)) void __cdecl Shuttle_StartLoopSfx_39(ShuttleVars* vars)
 {
-    VarAt(u8, vars, 0xc4) = 1;
-    if (VarAt(u8, vars, 0xc5) != 3)
-        Obj_StartLoopSfx(vars, 0x80, 14.0f, 0.4f, 0xf, 0x39, 0x78, 0x28);
+    vars->engineOn = 1;
+    if (vars->kind != SHUTTLE_RAPTOR)
+        Obj_StartLoopSfxAt(&vars->engine, &vars->body.frame.pos, 14.0f, 0.4f, 0xf, 0x39, 0x78, 0x28);
     else
-        Obj_StartLoopSfx(vars, 0x80, 18.0f, 0.6f, 0xf, 0x53, 0x7f, 0x28);
+        Obj_StartLoopSfxAt(&vars->engine, &vars->body.frame.pos, 18.0f, 0.6f, 0xf, 0x53, 0x7f, 0x28);
 }
 RE_HOOK(0x004A9B34, Shuttle_StartLoopSfx_39);
 
-// 0x004A9A7A: one-shot 0x22; kind +0xc5 == 3 is louder and closer
-__attribute__((noinline)) void __cdecl Shuttle_PlaySfx_22(void* vars)
+// 0x004A9A7A: one-shot 0x22; the SHUTTLE_RAPTOR's is louder and closer
+__attribute__((noinline)) void __cdecl Shuttle_PlaySfx_22(ShuttleVars* vars)
 {
-    HalVec3* pos = ((HalVec3*)(vars));
-    if (VarAt(u8, vars, 0xc5) != 3)
+    HalVec3* pos = &vars->body.frame.pos;
+    if (vars->kind != SHUTTLE_RAPTOR)
         Obj_PlaySfx3D(pos, 24.0f, 0.3f, 0x22, 0x7d, 0x50);
     else
         Obj_PlaySfx3D(pos, 24.0f, 0.8f, 0x22, 0x7f, 0x50);
@@ -46,10 +47,10 @@ __attribute__((noinline)) void __cdecl Shuttle_PlaySfx_22(void* vars)
 RE_HOOK(0x004A9A7A, Shuttle_PlaySfx_22);
 
 // 0x004A9AD7: one-shot 0x4f by kind
-__attribute__((noinline)) void __cdecl Shuttle_PlaySfx_4f(void* vars)
+__attribute__((noinline)) void __cdecl Shuttle_PlaySfx_4f(ShuttleVars* vars)
 {
-    HalVec3* pos = ((HalVec3*)(vars));
-    if (VarAt(u8, vars, 0xc5) != 3)
+    HalVec3* pos = &vars->body.frame.pos;
+    if (vars->kind != SHUTTLE_RAPTOR)
         Obj_PlaySfx3D(pos, 18.0f, 0.1f, 0x4f, 0x78, 0x50);
     else
         Obj_PlaySfx3D(pos, 20.0f, 0.3f, 0x4f, 0x78, 0x50);
@@ -57,85 +58,85 @@ __attribute__((noinline)) void __cdecl Shuttle_PlaySfx_4f(void* vars)
 RE_HOOK(0x004A9AD7, Shuttle_PlaySfx_4f);
 
 
-// 0x004A955E: AI gun callback of the Imperial shuttle kind 0 (also used by kind 1/2's first guns): fires only while the
-// opening animation value (+0x60) is >= 90. The barrel locator alternates by +0x5c: "a_c"/"b_d" pairs, `which` 0 aims
+// 0x004A955E: AI gun callback of the SHUTTLE_IMPERIAL: fires only while
+// wingAngle is >= 90. The gun alternates by `barrel`: locators "a_c"/"b_d" in pairs, `which` 0 aims
 // (re-arms the AI target), 1 flips the barrel.
 __attribute__((noinline)) s32 __cdecl Shuttle_AimGun_A(GameObj* obj, s32 which)
 {
     static const f32 kSpread[3] = {0.4f, 0.4f, 0.8f};
-    void* vars = obj->mem;
-    if (VarAt(f32, vars, 0x60) >= 90.0f) {
+    ShuttleVars* vars = obj->mem;
+    if (vars->wingAngle >= 90.0f) {
         ObjFrame gun;
         const char* name;
-        if (VarAt(s16, vars, 0x5c) == 0)
+        if (vars->barrel == 0)
             name = "a_c";
         else
             name = "b_d";
-        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)(name)), which == 0 ? 0 : 1, &gun, NULL, 0);
+        Model_GetLocator(vars->inst, ((char*)(name)), which == 0 ? 0 : 1, &gun, NULL, 0);
         if (which == 0)
-            Ai_SetGunTarget(VarAt(void*, vars, 0x38), 1.0f / 6.0f, 0);
+            Ai_SetGunTarget(vars->ai, 1.0f / 6.0f, 0);
         else
-            VarAt(u16, vars, 0x5c) ^= 1;
-        f32 rate = *(f32*)(VarAt(u8*, vars, 0x34) + 0xe0 + g_Difficulty * 4);
+            vars->barrel ^= 1;
+        f32 rate = ByDifficulty(vars->actor->light.aimTurn);
         if (rate < 0.0f || rate > 0.0f)   // (the original skips equal and NaN: test ah,0x40)
-            Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, 10.0f, rate);
+            Ai_TurnToLeader(vars->ai, &gun, 10.0f, rate);
         f32 delay;
-        if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 0, &delay) == 1) {
-            Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, kSpread, 1, 10.0f, delay);
-            Obj_PlaySfx3D(((HalVec3*)(vars)), 18.0f, 0.3f, 0x48, 0x6e, 0x28);
+        if (AiMove_GunAimSpeed(vars->ai, &gun, 0, &delay) == 1) {
+            Ai_FireWeapon(vars->ai, 2, &gun, kSpread, 1, 10.0f, delay);
+            Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.3f, 0x48, 0x6e, 0x28);
         }
     }
     return 0;
 }
 RE_HOOK(0x004A955E, Shuttle_AimGun_A);
 
-// 0x004A971F: second kind of shuttle gun callback: needs the opening value >= 70, locators "a_b" / "c_d" by +0x5c; the turn rate
-// comes from actor +0xe0 for kind 1 and +0x100 otherwise.
+// 0x004A971F: gun callback of the SHUTTLE_HLS and SHUTTLE_M: needs a wingAngle >= 70, locators "a_b" / "c_d" by `barrel`;
+// the turn rate is the actor's aimTurn (light or heavy).
 __attribute__((noinline)) s32 __cdecl Shuttle_AimGun_B(GameObj* obj, s32 which)
 {
     static const f32 kSpread[3] = {1.0f, 1.0f, 1.0f};
-    void* vars = obj->mem;
-    if (VarAt(f32, vars, 0x60) >= 70.0f) {
+    ShuttleVars* vars = obj->mem;
+    if (vars->wingAngle >= 70.0f) {
         ObjFrame gun;
-        const char* name = VarAt(s16, vars, 0x5c) == 0 ? "a_b" : "c_d";
-        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)(name)), which == 0 ? 0 : 1, &gun, NULL, 0);
+        const char* name = vars->barrel == 0 ? "a_b" : "c_d";
+        Model_GetLocator(vars->inst, ((char*)(name)), which == 0 ? 0 : 1, &gun, NULL, 0);
         if (which == 0)
-            Ai_SetGunTarget(VarAt(void*, vars, 0x38), 1.0f / 6.0f, 0);
+            Ai_SetGunTarget(vars->ai, 1.0f / 6.0f, 0);
         else
-            VarAt(u16, vars, 0x5c) ^= 1;
+            vars->barrel ^= 1;
         f32 rate;
-        if (VarAt(u8, vars, 0xc5) == 1)
-            rate = *(f32*)(VarAt(u8*, vars, 0x34) + 0xe0 + g_Difficulty * 4);
+        if (vars->kind == SHUTTLE_HLS)
+            rate = ByDifficulty(vars->actor->light.aimTurn);
         else
-            rate = *(f32*)(VarAt(u8*, vars, 0x34) + 0x100 + g_Difficulty * 4);
+            rate = ByDifficulty(vars->actor->heavy.aimTurn);
         if (rate < 0.0f || rate > 0.0f)   // (the original skips equal and NaN: test ah,0x40)
-            Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, 10.0f, rate);
+            Ai_TurnToLeader(vars->ai, &gun, 10.0f, rate);
         f32 delay;
-        if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 0, &delay) == 1) {
-            Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, kSpread, 1, 10.0f, delay);
-            Obj_PlaySfx3D(((HalVec3*)(vars)), 18.0f, 0.3f, 0x48, 0x6e, 0x28);
+        if (AiMove_GunAimSpeed(vars->ai, &gun, 0, &delay) == 1) {
+            Ai_FireWeapon(vars->ai, 2, &gun, kSpread, 1, 10.0f, delay);
+            Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.3f, 0x48, 0x6e, 0x28);
         }
     }
     return 0;
 }
 RE_HOOK(0x004A971F, Shuttle_AimGun_B);
 
-// 0x004A990E: heavy gun of the kind 2 shuttle ("scnd" locator, sub index +0x5c which flips every call). Fires a shell
+// 0x004A990E: heavy gun of the SHUTTLE_M ("scnd" locator, sub index `barrel` which flips every call). Fires a shell
 // (weapon 0xb) and tells it who leads the group.
 __attribute__((noinline)) s32 __cdecl Shuttle_AimGun_C(GameObj* obj)
 {
     static const f32 kSpread[3] = {1.0f, 1.0f, 1.0f};
-    void* vars = obj->mem;
-    if (VarAt(f32, vars, 0x60) >= 70.0f) {
+    ShuttleVars* vars = obj->mem;
+    if (vars->wingAngle >= 70.0f) {
         ObjFrame gun;
-        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("scnd")), VarAt(s16, vars, 0x5c), &gun, NULL, 0);
-        VarAt(u16, vars, 0x5c) ^= 1;
-        f32 rate = *(f32*)(VarAt(u8*, vars, 0x34) + 0x100 + g_Difficulty * 4);
+        Model_GetLocator(vars->inst, "scnd", vars->barrel, &gun, NULL, 0);
+        vars->barrel ^= 1;
+        f32 rate = ByDifficulty(vars->actor->heavy.aimTurn);
         if (rate < 0.0f || rate > 0.0f)   // (the original skips equal and NaN: test ah,0x40)
-            Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, 5.0f, rate);
+            Ai_TurnToLeader(vars->ai, &gun, 5.0f, rate);
         f32 delay;
-        if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 1, &delay) == 1) {
-            u16 shell = Ai_FireWeapon(VarAt(void*, vars, 0x38), 0xb, &gun, kSpread, 0, 5.0f, delay);
+        if (AiMove_GunAimSpeed(vars->ai, &gun, 1, &delay) == 1) {
+            u16 shell = Ai_FireWeapon(vars->ai, 0xb, &gun, kSpread, 0, 5.0f, delay);
             ShellInit init;
             init.type = 0;
             init.p8 = 0.0f;
@@ -143,48 +144,49 @@ __attribute__((noinline)) s32 __cdecl Shuttle_AimGun_C(GameObj* obj)
             init.pC = 0.0f;
             init.minusOne = -1.0f;
             init.mode = 1;
-            init.leader = AiGroup_GetLeader(VarAt(void*, vars, 0x38));
+            init.leader = AiGroup_GetLeader(vars->ai);
             msg_SendToList(shell, 10, &init);
-            Obj_PlaySfx3D(((HalVec3*)(vars)), 18.0f, 0.3f, 0x30, 0x78, 0x50);
+            Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.3f, 0x30, 0x78, 0x50);
         }
     }
     return 0;
 }
 RE_HOOK(0x004A990E, Shuttle_AimGun_C);
 
-// 0x004A9295: AI reset by kind (+0xc5): 0 uses gun A, 1 gun B, 2 gun B plus the heavy gun C on slot 1.
+// 0x004A9295: AI reset by kind: SHUTTLE_IMPERIAL uses gun A, SHUTTLE_HLS gun B, SHUTTLE_M gun B plus the heavy
+// gun C on slot 1.
 __attribute__((noinline)) void __cdecl Shuttle_OnAiReset(GameObj* obj)
 {
-    void* vars = obj->mem;
-    VarAt(u16, vars, 0x5e) = 0;
-    VarAt(u16, vars, 0x5c) = 0;
-    u8* a = VarAt(u8*, vars, 0x34);
-    Ai_InitHealth(VarAt(void*, vars, 0x38), ((s32*)(a + 0x6c)), a);
-    Ai_SetMode(VarAt(AiRec*, vars, 0x38), *(s16*)(VarAt(u8*, vars, 0x34) + 0xbc));
-    u8 kind = VarAt(u8, vars, 0xc5);
-    void* ai = VarAt(void*, vars, 0x38);
+    ShuttleVars* vars = obj->mem;
+    vars->state = SHUTTLE_PARKED;
+    vars->barrel = 0;
+    ShuttleActor* a = vars->actor;
+    Ai_InitHealth(vars->ai, &a->base.health, a);
+    Ai_SetMode(vars->ai, (s16)vars->actor->side);
+    u8 kind = vars->kind;
+    void* ai = vars->ai;
     if (kind == 0 || kind == 1) {
-        Ai_InitWander(ai, *(f32*)(a + g_Difficulty * 4 + 0xc8), *(f32*)(a + g_Difficulty * 4 + 0xcc),
-                      *(f32*)(a + g_Difficulty * 4 + 0xc8), *(f32*)(a + g_Difficulty * 4 + 0xcc));
-        Ai_SetupGun(ai, *(s32*)(a + 0xd0), *(s32*)(a + 0xd4), *(s32*)(a + 0xd8), *(s32*)(a + 0xdc),
+        Ai_InitWander(ai, ByDifficulty(a->light.cone), ByDifficulty(a->light.range),
+                      ByDifficulty(a->light.cone), ByDifficulty(a->light.range));
+        Ai_SetupGun(ai, a->light.gunPeriod, a->light.gunPause, a->light.gunShots, a->light.gunVariance,
                     ((void*)(kind == 0 ? Shuttle_AimGun_A : Shuttle_AimGun_B)), 0, 10.0f, 15.0f, 0);
     } else if (kind == 2) {
-        Ai_InitWander(ai, *(f32*)(a + g_Difficulty * 4 + 0xcc), *(f32*)(a + g_Difficulty * 4 + 0xd0),
-                      *(f32*)(a + g_Difficulty * 4 + 0xcc), *(f32*)(a + g_Difficulty * 4 + 0xd0));
-        Ai_SetupGun(ai, *(s32*)(a + 0xd4), *(s32*)(a + 0xd8), *(s32*)(a + 0xdc), *(s32*)(a + 0xe0),
-                    ((void*)(Shuttle_AimGun_B)), 0, 10.0f, 15.0f, 0);
-        Ai_SetupGun(ai, *(s32*)(a + 0xf0), *(s32*)(a + 0xf4), *(s32*)(a + 0xf8), *(s32*)(a + 0xfc),
-                    ((void*)(Shuttle_AimGun_C)), 1, 5.0f, 50.0f, 0);
+        Ai_InitWander(ai, ByDifficulty(a->heavy.cone), ByDifficulty(a->heavy.range),
+                      ByDifficulty(a->heavy.cone), ByDifficulty(a->heavy.range));
+        Ai_SetupGun(ai, a->heavy.gunPeriod, a->heavy.gunPause, a->heavy.gunShots, a->heavy.gunVariance,
+                    (void*)Shuttle_AimGun_B, 0, 10.0f, 15.0f, 0);
+        Ai_SetupGun(ai, a->heavy.shellPeriod, a->heavy.shellPause, a->heavy.shellShots, a->heavy.shellVariance,
+                    (void*)Shuttle_AimGun_C, 1, 5.0f, 50.0f, 0);
     }
 }
 RE_HOOK(0x004A9295, Shuttle_OnAiReset);
 
-// 0x004A9C27: eased opening timer: +0x68 is the rate (positive opens, negative closes), +0x64 the phase 0..1 and
-// +0x60 the opening angle = (1 - (cos(pi * phase) + 1) / 2) * 110 degrees. The rate clears when a limit is reached.
-__attribute__((noinline)) void __cdecl Shuttle_UpdateTimers(void* vars, f32 dt)
+// 0x004A9C27: opens (wingRate positive) or closes (negative) the wings: wingPhase runs 0..1 and
+// wingAngle = (1 - (cos(pi * phase) + 1) / 2) * 110 degrees. The rate clears when a limit is reached.
+__attribute__((noinline)) void __cdecl Shuttle_UpdateTimers(ShuttleVars* vars, f32 dt)
 {
-    f32* rate = &VarAt(f32, vars, 0x68);
-    f32* phase = &VarAt(f32, vars, 0x64);
+    f32* rate = &vars->wingRate;
+    f32* phase = &vars->wingPhase;
     if ((*rate) <= 0.0f) {
         if ((*rate) < 0.0f) {
             (*phase) = (*rate) * dt + (*phase);
@@ -192,7 +194,7 @@ __attribute__((noinline)) void __cdecl Shuttle_UpdateTimers(void* vars, f32 dt)
                 (*phase) = 0.0f;
                 (*rate) = 0.0f;
             }
-            VarAt(f32, vars, 0x60) = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
+            vars->wingAngle = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
         }
     } else {
         (*phase) = (*rate) * dt + (*phase);
@@ -200,46 +202,47 @@ __attribute__((noinline)) void __cdecl Shuttle_UpdateTimers(void* vars, f32 dt)
             (*phase) = 1.0f;
             (*rate) = 0.0f;
         }
-        VarAt(f32, vars, 0x60) = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
+        vars->wingAngle = ((f32)((1.0 - (crt_cos((*phase) * 3.1415927410125732) + 1.0) / 2.0) * 110.0));
     }
 }
 RE_HOOK(0x004A9C27, Shuttle_UpdateTimers);
 
-// 0x004AA13E: state 2 (falling wreck): moves by the velocity, ends (state 3) near a target or on the ground, gains 2.2/s
-// downward speed and tumbles about the axis +0x70 at +0x7c.
-__attribute__((noinline)) void __cdecl Shuttle_UpdateDying(void* vars, f32 dt)
+// 0x004AA13E: SHUTTLE_FALLING: moves by the velocity, ends (SHUTTLE_CRASHED) near a target or on the ground, gains 2.2/s
+// downward speed and tumbles about tumbleAxis at tumbleRate.
+__attribute__((noinline)) void __cdecl Shuttle_UpdateDying(ShuttleVars* vars, f32 dt)
 {
-    if (VarAt(s16, vars, 0x5e) != 2)
+    if (vars->state != SHUTTLE_FALLING)
         return;
-    VarAt(f32, vars, 0) = VarAt(f32, vars, 0x24) * dt + VarAt(f32, vars, 0);
-    VarAt(f32, vars, 4) = VarAt(f32, vars, 0x28) * dt + VarAt(f32, vars, 4);
-    VarAt(f32, vars, 8) = VarAt(f32, vars, 0x2c) * dt + VarAt(f32, vars, 8);
-    if (Ai_FindTargetNear(VarAt(void*, vars, 0x38), dt, 100) == 1)
-        VarAt(u16, vars, 0x5e) = 3;
-    VarAt(f32, vars, 0x28) = 2.2f * dt + VarAt(f32, vars, 0x28);
-    f32 ground = World_GetHeight(VarAt(f32, vars, 0), VarAt(f32, vars, 8), g_HeightCache, NULL);
-    if (ground < VarAt(f32, vars, 4)) {
-        VarAt(f32, vars, 4) = ground;
-        VarAt(u16, vars, 0x5e) = 3;
+    vars->body.frame.pos.x = vars->body.vel.x * dt + vars->body.frame.pos.x;
+    vars->body.frame.pos.y = vars->body.vel.y * dt + vars->body.frame.pos.y;
+    vars->body.frame.pos.z = vars->body.vel.z * dt + vars->body.frame.pos.z;
+    if (Ai_FindTargetNear(vars->ai, dt, 100) == 1)
+        vars->state = SHUTTLE_CRASHED;
+    vars->body.vel.y = 2.2f * dt + vars->body.vel.y;
+    f32 ground = World_GetHeight(vars->body.frame.pos.x, vars->body.frame.pos.z, g_HeightCache, NULL);
+    if (ground < vars->body.frame.pos.y) {
+        vars->body.frame.pos.y = ground;
+        vars->state = SHUTTLE_CRASHED;
     }
     HalQuat q;
-    hal_QuatFromUnitAxisAngle(&q, ((HalVec3*)(((u8*)(vars)) + 0x70)), -VarAt(f32, vars, 0x7c));
+    hal_QuatFromUnitAxisAngle(&q, &vars->tumbleAxis, -vars->tumbleRate);
     HalVec3 out;
-    hal_QuatRotateVector(&q, ((HalVec3*)(((u8*)(vars)) + 0xc)), &out);
-    VarAt(f32, vars, 0xc) = out.x;
-    VarAt(f32, vars, 0x10) = out.y;
-    VarAt(f32, vars, 0x14) = out.z;
-    hal_QuatRotateVector(&q, ((HalVec3*)(((u8*)(vars)) + 0x18)), &out);
-    VarAt(f32, vars, 0x18) = out.x;
-    VarAt(f32, vars, 0x1c) = out.y;
-    VarAt(f32, vars, 0x20) = out.z;
+    hal_QuatRotateVector(&q, &vars->body.frame.fwd, &out);
+    vars->body.frame.fwd.x = out.x;
+    vars->body.frame.fwd.y = out.y;
+    vars->body.frame.fwd.z = out.z;
+    hal_QuatRotateVector(&q, &vars->body.frame.up, &out);
+    vars->body.frame.up.x = out.x;
+    vars->body.frame.up.y = out.y;
+    vars->body.frame.up.z = out.z;
 }
 RE_HOOK(0x004AA13E, Shuttle_UpdateDying);
 
-// 0x004A9D3F: effects when the shuttle is hit (arg4 == 0xc: only the tumble): the kill (state 0) starts the tumble state
-// +0x5e = 4, with an explosion, a ring shockwave (smaller when +0xc5 is set), smoke and 5..9 debris pieces; mode 1 (damaged)
-// sets +0x5e = 2 and starts a smoke / fire trail. Both then pick a random tumble axis (+0x70) and rate (+0x7c).
-__attribute__((noinline)) void __cdecl Shuttle_SpawnEffects(void* vars, s32 arg2, s32 arg3, s32 arg4)
+// 0x004A9D3F: effects when the shuttle is shot down (arg4 == 0xc: only the tumble): mode 0 blows it up at once
+// (SHUTTLE_VANISH) with an explosion, a ring shockwave (smaller for all but the SHUTTLE_IMPERIAL), smoke and 5..9 debris
+// pieces; mode 1 makes it fall (SHUTTLE_FALLING) with a smoke / fire trail. Both then pick a random tumbleAxis and
+// tumbleRate.
+__attribute__((noinline)) void __cdecl Shuttle_SpawnEffects(ShuttleVars* vars, s32 arg2, s32 arg3, s32 arg4)
 {
     (void)arg2;
     (void)arg3;
@@ -247,24 +250,24 @@ __attribute__((noinline)) void __cdecl Shuttle_SpawnEffects(void* vars, s32 arg2
     if (arg4 == 0xc)
         mode = 2;
     if (mode == 0) {
-        f32 size = VarAt(f32, vars, 0x4c);
-        Explosion_Spawn(((HalVec3*)(vars)), size * 4.0f);
-        VarAt(u16, vars, 0x5e) = 4;
-        u8 frame[0x30];
-        hal_MemCopy(frame, vars, 0x30);
-        f32 velScale = VarAt(u8, vars, 0xc5) == 0 ? 1.0f : 0.6f;
-        *(f32*)(frame + 0x24) = size * velScale;
-        *(f32*)(frame + 0x28) = size * velScale;
-        *(f32*)(frame + 0x2c) = size * velScale;
-        Sfx_SpawnShockwave(2, frame, NULL, size * 0.8f, size * 1.2f, 0.5f);
-        Sfx_SpawnSmokeEmitter(((HalVec3*)(vars)), 0xffff, 1.0f, 0.7f, 1.2f, 0.5f);
+        f32 size = vars->radius;
+        Explosion_Spawn(&vars->body.frame.pos, size * 4.0f);
+        vars->state = SHUTTLE_VANISH;
+        ObjBody frame;
+        frame = vars->body;
+        f32 velScale = vars->kind == SHUTTLE_IMPERIAL ? 1.0f : 0.6f;
+        frame.vel.x = size * velScale;
+        frame.vel.y = size * velScale;
+        frame.vel.z = size * velScale;
+        Sfx_SpawnShockwave(2, &frame, NULL, size * 0.8f, size * 1.2f, 0.5f);
+        Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, 0xffff, 1.0f, 0.7f, 1.2f, 0.5f);
         s32 count = crt_rand() % 5 + 5;
         for (s32 i = 0; i < count; i++) {
             HalVec3 p, v;
-            Sfx_RandomConeDir(&p, &v, VarAt(f32, vars, 0x4c) / 2.0f, 0x87, 0, 0);
-            p.x = p.x + VarAt(f32, vars, 0);
-            p.y = p.y + VarAt(f32, vars, 4);
-            p.z = p.z + VarAt(f32, vars, 8);
+            Sfx_RandomConeDir(&p, &v, vars->radius / 2.0f, 0x87, 0, 0);
+            p.x = p.x + vars->body.frame.pos.x;
+            p.y = p.y + vars->body.frame.pos.y;
+            p.z = p.z + vars->body.frame.pos.z;
             Sfx_RandomRange(&v.x, 3.0f, 4.0f);
             f32 scale = ((f32)(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.30000001192092896));
             f32 life = ((f32)(crt_fabs(Obj_RandSigned(128.0f)) + 1.0));
@@ -272,262 +275,258 @@ __attribute__((noinline)) void __cdecl Shuttle_SpawnEffects(void* vars, s32 arg2
             Sfx_SpawnDebris(&p, &v, spin, life, scale);
         }
     } else if (mode == 1) {
-        VarAt(u16, vars, 0x5e) = 2;
-        Obj_SpawnCrippleTrail(vars);
+        vars->state = SHUTTLE_FALLING;
+        Obj_SpawnCrippleTrail(&vars->body, vars->ai->objId);
     } else {
-        VarAt(u16, vars, 0x5e) = 2;
+        vars->state = SHUTTLE_FALLING;
     }
-    Obj_RandomTumble(vars, 0x70, 0x7c, 16.0f, 4.0);
+    Obj_RandomTumble(&vars->tumbleAxis, &vars->tumbleRate, 16.0f, 4.0);
 }
 RE_HOOK(0x004A9D3F, Shuttle_SpawnEffects);
 
 // ---- round 10: the message handler -----------------------------------------------------------------------------
 
 static const char kShuttleFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Shuttle.c";
-typedef void(__cdecl* ShuttleFreeGlowsFn)(u8* glow, ModelInst* inst);   // Sfx_FreeGlows takes the instance (the annotated prototype lists one)
 
-// The wing nodes rock about Z by the opening angle (+0x60), the second wing the other way. (Obj_NodeMatrixBegin / End
+// The wing nodes rock about Z by wingAngle, the second wing the other way. (Obj_NodeMatrixBegin / End
 // are the common pivot / scale / quaternion and offset parts.)
-static inline void Shuttle_PoseWing(u8* node, u8* info, f32 angle)
+static inline void Shuttle_PoseWing(ModelNode* node, const void* info, f32 angle)
 {
-    HalMatrix* m = (HalMatrix*)(node + 0x1c);
+    HalMatrix* m = &node->local;
     Obj_NodeMatrixBegin(m, info);
     hal_MtxRotateZ(m, angle);
     Obj_NodeMatrixEnd(m, info);
 }
 
-// 0x004A7A20: message handler of the Imperial shuttles. The actor type picks the kind (+0xc5): 0x24 shuttle ("imp_shuttle"),
-// 0x2c "v_hls_hi" (1), 0x48 "mshuttle" (2), 0x4d "raptor" (3, no wing nodes).
-// Vars: +0x30 model, +0x34 actor, +0x38 AI, +0x3c/+0x40 wing nodes (infos +0x44/+0x48), +0x4c draw radius, +0x50 scale,
-// +0x54/+0x56/+0x58/+0x5a object list nodes, +0x5c gun flip, +0x5e state (0 parked, 1 flying, 2 falling wreck, 3 gone with
-// an explosion, 4 gone), +0x60 opening angle, +0x64 / +0x68 opening phase / rate, +0x6c frames out of sight, +0x70 tumble
-// axis, +0x7c tumble rate, +0x80 engine loop emitter (+0xc4 running), +0xc5 kind, +0xc8 glows.
+// 0x004A7A20: message handler of the Imperial shuttles. The actor type picks the kind: 0x24 SHUTTLE_IMPERIAL
+// ("imp_shuttle"), 0x2c SHUTTLE_HLS ("v_hls_hi"), 0x48 SHUTTLE_M ("mshuttle"), 0x4d SHUTTLE_RAPTOR ("raptor", without
+// wing nodes).
 s32 __cdecl Shuttle_Handler(GameObj* obj, s16 msg, void* data)
 {
-    void* vars = obj->mem;
+    ShuttleVars* vars = obj->mem;
     switch ((u16)msg) {
     case MSG_CREATE:
     case MSG_CREATE_ALT: {
-        u8* a = (u8*)data;
+        ShuttleActor* a = data;
         SpawnAltParams* alt = (SpawnAltParams*)data;
         const char* pathName;
         s32 kind = 0;
-        if (obj->flags & 1)
+        if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(SHUTTLE_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kShuttleFile, 0x2d4);
-        if (!(obj->flags & 0x20)) {
-            VarAt(u8*, vars, 0x34) = a;
-            VarAt(u32, vars, 0) = *(u32*)(a + 0x10);
-            VarAt(u32, vars, 4) = *(u32*)(a + 0x14);
-            VarAt(u32, vars, 8) = *(u32*)(a + 0x18);
-            pathName = (const char*)a + *(s32*)(a + 0x8c);
+        if (!(obj->flags & OBJF_CLONE)) {
+            vars->actor = a;
+            vars->body.frame.pos.x = a->base.hdr.pos.x;
+            vars->body.frame.pos.y = a->base.hdr.pos.y;
+            vars->body.frame.pos.z = a->base.hdr.pos.z;
+            pathName = (const char*)a + a->path.name;
         } else {
-            a = (u8*)alt->clone;
-            VarAt(u8*, vars, 0x34) = a;
-            if (((u8*)alt->appearObj)[2] == 3) {
-                memcpy(vars, alt->appearPos, 12);
+            a = alt->clone;
+            vars->actor = a;
+            if (((const LevelActor*)alt->appearObj)->noHealth == 3) {
+                vars->body.frame.pos = *alt->appearPos;
                 pathName = alt->name;
             } else {
-                VarAt(u32, vars, 0) = 0;
-                VarAt(u32, vars, 4) = 0;
-                VarAt(u32, vars, 8) = 0;
+                vars->body.frame.pos.x = 0.0f;
+                vars->body.frame.pos.y = 0.0f;
+                vars->body.frame.pos.z = 0.0f;
                 pathName = "-";
             }
         }
-        switch (*(u16*)a) {
+        switch (a->base.hdr.type) {
         case 0x24:
             kind = 0;
-            VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("imp_shuttle");
+            vars->inst = Model_CreateInst("imp_shuttle");
             break;
         case 0x2c:
             kind = 1;
-            VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("v_hls_hi");
+            vars->inst = Model_CreateInst("v_hls_hi");
             break;
         case 0x48:
             kind = 2;
-            VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("mshuttle");
+            vars->inst = Model_CreateInst("mshuttle");
             break;
         case 0x4d:
             kind = 3;
-            VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("raptor");
+            vars->inst = Model_CreateInst("raptor");
             break;
         default: break;
         }
-        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+        if (vars->inst == NULL)
             Assert_Fail("shuttle->inst != NULL", kShuttleFile, 0x306);
-        *(u16*)((u8*)VarAt(ModelInst*, vars, 0x30) + 8) |= 0x40;
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FEDD8);
-        VarAt(u8, vars, 0xc5) = (u8)kind;
-        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
-        VarAt(u32, vars, 0x2c) = 0x38d1b717;                // 1e-4 in each velocity component
-        VarAt(u32, vars, 0x28) = 0x38d1b717;
-        VarAt(u32, vars, 0x24) = 0x38d1b717;
-        f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
-        VarAt(f32, vars, 0x50) = inv * *(f32*)(a + 0x28);
-        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
-        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
-        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
-        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
-        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
-        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
-        if (VarAt(u8, vars, 0xc5) != 3) {
-            VarAt(void*, vars, 0x3c) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "wngrot_a", (void**)((u8*)vars + 0x44));
-            if (VarAt(void*, vars, 0x3c) == NULL)
+        vars->inst->flags |= INSTF_BIG_SPHERE;
+        vars->inst->lodDist = (f32*)RE_ADDR(0x005FEDD8);
+        vars->kind = (u8)kind;
+        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        vars->body.vel.z = 0.0001f;                // 1e-4 in each velocity component
+        vars->body.vel.y = 0.0001f;
+        vars->body.vel.x = 0.0001f;
+        f32 inv = 1.0f / vars->inst->def->radius;
+        vars->scale = inv * a->base.scale.x;
+        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        hal_MtxSetScale(mtx, inv * a->base.scale.x, inv * a->base.scale.y, inv * a->base.scale.z);
+        hal_MtxRotateX(mtx, a->base.hdr.euler.x);
+        hal_MtxRotateY(mtx, a->base.hdr.euler.y);
+        hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
+        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
+        if (vars->kind != SHUTTLE_RAPTOR) {
+            vars->wing1 = Model_FindNode(vars->inst, "wngrot_a", &vars->wing1Info);
+            if (vars->wing1 == NULL)
                 Assert_Fail("shuttle->tnode_Wing1 != NULL", kShuttleFile, 0x31d);
-            VarAt(void*, vars, 0x40) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "wngrot_b", (void**)((u8*)vars + 0x48));
-            if (VarAt(void*, vars, 0x40) == NULL)
+            vars->wing2 = Model_FindNode(vars->inst, "wngrot_b", &vars->wing2Info);
+            if (vars->wing2 == NULL)
                 Assert_Fail("shuttle->tnode_Wing2 != NULL", kShuttleFile, 0x31f);
         }
-        obj->frame = vars;
-        obj->inst = VarAt(ModelInst*, vars, 0x30);
-        s32 cls = *(s32*)(a + 0xbc);
-        VarAt(u16, vars, 0x54) = List_Insert(g_ObjLists[14], obj);
-        VarAt(u16, vars, 0x56) = List_Insert(g_ObjLists[0x19 - (cls != 1)], obj);
-        VarAt(u16, vars, 0x58) = List_Insert(g_ObjLists[5 - 5 * (cls != 1)], obj);
-        if (*(s32*)(a + 0xc0) != 0)
-            VarAt(u16, vars, 0x5a) = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+        obj->frame = &vars->body.frame;
+        obj->inst = vars->inst;
+        s32 cls = a->side;
+        vars->objNode = List_Insert(g_ObjLists[14], obj);
+        vars->targetNode = List_Insert(g_ObjLists[0x19 - (cls != 1)], obj);
+        vars->sideNode = List_Insert(g_ObjLists[5 - 5 * (cls != 1)], obj);
+        if (a->inRadarList != 0)
+            vars->radarNode = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
         else
-            VarAt(u16, vars, 0x5a) = 0xffff;
-        VarAt(f32, vars, 0x4c) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * *(f32*)(VarAt(u8*, vars, 0x34) + 0x28);
-        AiSys_Create((AiRec**)((u8*)vars + 0x38), 0, obj, (void*)Shuttle_OnAiReset, (u16)msg != 1 ? (u8*)data : NULL);
+            vars->radarNode = 0xffff;
+        vars->radius = vars->inst->def->sphereScale * vars->actor->base.scale.x;
+        AiSys_Create(&vars->ai, 0, obj, (void*)Shuttle_OnAiReset, (u16)msg != 1 ? (u8*)data : NULL);
         if (pathName[0] == '+') {                           // follow the "+area" a leader pointed at
             u16 flags = 0;
-            AiMove_StartFollow(VarAt(AiRec*, vars, 0x38), (char*)pathName + 1, *(f32*)(VarAt(u8*, vars, 0x34) + 0x90),
-                               *(f32*)(VarAt(u8*, vars, 0x34) + 0xac), *(s32*)(VarAt(u8*, vars, 0x34) + 0xa8));
-            if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa0) != 0)
-                flags |= 0x40;
-            if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa4) != 0)
-                flags |= 0x80;
-            AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), flags, (u16)~flags);
+            AiMove_StartFollow(vars->ai, (char*)pathName + 1, vars->actor->path.speed,
+                               vars->actor->follow_ac, vars->actor->follow_a8);
+            if (vars->actor->followFlag40 != 0)
+                flags |= MOVEF_BLIND_GROUND;
+            if (vars->actor->followFlag80 != 0)
+                flags |= MOVEF_BLIND_OBJECTS;
+            AiMove_SetFlags(vars->ai, flags, (u16)~flags);
         } else if (pathName[0] != '-') {
             u8* link = Actor_Find(pathName);
             if (link == NULL)
                 Assert_Fail("Spline != NULL", kShuttleFile, 0x34b);
-            u8* act = VarAt(u8*, vars, 0x34);
-            AiMove_StartPathA(VarAt(AiRec*, vars, 0x38), link, *(f32*)(act + 0x90), *(f32*)(act + 0x9c),
-                              *(u32*)(act + 0x94), *(u32*)(act + 0x98), 0x3f000000);   // (last argument is the float 0.5)
-            VarAt(u16, vars, 0x5e) = 1;
-            u32 flags = 2;
-            if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xb8) != 0)
-                flags |= 8;
-            AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), (u16)flags, 0);
-            if (*(s32*)((u8*)VarAt(u8*, vars, 0x34) + 0xb4) != 0)
-                AiMove_ResetBlend(VarAt(AiRec*, vars, 0x38));
+            ShuttleActor* act = vars->actor;
+            AiMove_StartPathA(vars->ai, link, act->path.speed, act->path.start,
+                              act->path.liftDist, act->path.liftRoll, 0x3f000000);   // (last argument is the float 0.5)
+            vars->state = SHUTTLE_FLYING;
+            u32 flags = MOVEF_NOTE_WAITED;
+            if (vars->actor->pathFlag != 0)
+                flags |= MOVEF_LEVEL;
+            AiMove_SetFlags(vars->ai, (u16)flags, 0);
+            if (((ShuttleActor*)vars->actor)->resetBlend != 0)
+                AiMove_ResetBlend(vars->ai);
         }
-        VarAt(u32, vars, 0x6c) = 0;
-        if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xb0) != 0) {      // starts with the wings open
-            VarAt(f32, vars, 0x60) = 110.0f;
-            VarAt(f32, vars, 0x64) = 1.0f;
+        vars->farTicks = 0;
+        if (vars->actor->wingsOpen != 0) {      // starts with the wings open
+            vars->wingAngle = 110.0f;
+            vars->wingPhase = 1.0f;
         } else {
-            VarAt(u32, vars, 0x60) = 0;
-            VarAt(u32, vars, 0x64) = 0;
+            vars->wingAngle = 0.0f;
+            vars->wingPhase = 0.0f;
         }
-        VarAt(u32, vars, 0x68) = 0;
+        vars->wingRate = 0.0f;
         Shuttle_StartLoopSfx_39(vars);
-        Sfx_AttachCraftGlows((u8*)vars + 0xc8, VarAt(ModelInst*, vars, 0x30));
+        Sfx_AttachCraftGlows(&vars->glows, vars->inst);
         break;
     }
     case MSG_DESTROY: {
-        if (VarAt(u8, vars, 0xc4) == 1)                     // (the running flag stays set)
-            sndRemoveEmitter((u8*)vars + 0x80);
-        u8* a = VarAt(u8*, vars, 0x34);
-        Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) <= 0, a, 0, (s32*)(a + 0x70));
-        AiSys_Destroy((AiRec**)((u8*)vars + 0x38));
-        ((ShuttleFreeGlowsFn)Sfx_FreeGlows)((u8*)vars + 0xc8, VarAt(ModelInst*, vars, 0x30));
-        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        if (vars->engineOn == 1)                     // (the running flag stays set)
+            sndRemoveEmitter(&vars->engine);
+        ShuttleActor* a = vars->actor;
+        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0, &a->base.destroyed.counter);
+        AiSys_Destroy(&vars->ai);
+        Sfx_FreeGlows(&vars->glows);
+        Model_FreeInst(vars->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
-        switch (VarAt(s16, vars, 0x5e)) {
-        case 0:
+        L3d_CheckZone(&vars->body, dt, vars->actor->base.zones);
+        switch (vars->state) {
+        case SHUTTLE_PARKED:
             Shuttle_UpdateTimers(vars, dt);
             break;
-        case 1:
-            AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+        case SHUTTLE_FLYING:
+            AiMove_Update(vars->ai, dt);
             Shuttle_UpdateTimers(vars, dt);
-            switch (VarAt(u8, vars, 0xc5)) {
-            case 0:
-            case 1:
-                Ai_SelectTarget(VarAt(AiRec*, vars, 0x38), *(s32*)(VarAt(u8*, vars, 0x34) + 0xc4), 6, dt);
-                if (Ai_TargetInPlayerRange(VarAt(AiRec*, vars, 0x38)) == 1)
-                    Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
+            switch (vars->kind) {
+            case SHUTTLE_IMPERIAL:
+            case SHUTTLE_HLS:
+                Ai_SelectTarget(vars->ai, vars->actor->targetMode, 6, dt);
+                if (Ai_TargetInPlayerRange(vars->ai) == 1)
+                    Ai_UpdateGun(vars->ai, dt, 0, 0);
                 break;
-            case 2: {
-                u8* a = VarAt(u8*, vars, 0x34);
-                Ai_SelectTarget(VarAt(AiRec*, vars, 0x38), *(s32*)(a + 0xc4), *(s32*)(a + 0xc8), dt);
-                if (Ai_TargetInPlayerRange(VarAt(AiRec*, vars, 0x38)) == 1)
-                    Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
-                if (Ai_TargetInCone(VarAt(AiRec*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xec),
-                                    *(f32*)(a + g_Difficulty * 4 + 0xe8)) == 1)
-                    Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 1);
+            case SHUTTLE_M: {
+                ShuttleActor* a = vars->actor;
+                Ai_SelectTarget(vars->ai, a->targetMode, a->heavy.targetMode2, dt);
+                if (Ai_TargetInPlayerRange(vars->ai) == 1)
+                    Ai_UpdateGun(vars->ai, dt, 0, 0);
+                if (Ai_TargetInCone(vars->ai, ByDifficulty(a->heavy.shellCone),
+                                    ByDifficulty(a->heavy.shellRange)) == 1)
+                    Ai_UpdateGun(vars->ai, dt, 0, 1);
                 break;
             }
             default: break;
             }
             break;
-        case 2:
+        case SHUTTLE_FALLING:
             Shuttle_UpdateDying(vars, dt);
             break;
-        case 3: {                                           // landed wreck: debris, smoke, flash, shockwave and a big explosion
+        case SHUTTLE_CRASHED: {                                           // landed wreck: debris, smoke, flash, shockwave and a big explosion
             s32 count = crt_rand() % 5 + 5;
             for (s32 i = 0; i < count; i++) {
                 HalVec3 p, v;
-                Sfx_RandomConeDir(&p, &v, VarAt(f32, vars, 0x4c) / 2.0f, 0x5a, 0, 0);
-                p.x = p.x + VarAt(f32, vars, 0);
-                p.y = p.y + VarAt(f32, vars, 4);
-                p.z = p.z + VarAt(f32, vars, 8);
+                Sfx_RandomConeDir(&p, &v, vars->radius / 2.0f, 0x5a, 0, 0);
+                p.x = p.x + vars->body.frame.pos.x;
+                p.y = p.y + vars->body.frame.pos.y;
+                p.z = p.z + vars->body.frame.pos.z;
                 Sfx_RandomRange(&v.x, 3.0f, 4.0f);
                 f32 scale = ((f32)(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.30000001192092896));
                 f32 life = ((f32)(crt_fabs(Obj_RandSigned(128.0f)) + 1.0));
                 f32 spin = ((f32)(crt_fabs(Obj_RandSigned(32.0f) * 5.0f) + 40.0));
                 Sfx_SpawnDebris(&p, &v, spin, life, scale);
             }
-            Sfx_SpawnSmokeEmitter((HalVec3*)vars, 0xffff, 2.0f, 1.5f, 1.2f, 0.8f);
-            Sfx_SpawnFlashDefault((HalVec3*)vars, NULL, NULL, 2.5f, 1.0f);
-            u8 frame[0x30];
-            hal_MemCopy(frame, vars, 0x30);
-            f32 velScale = VarAt(u8, vars, 0xc5) == 0 ? 1.0f : 0.6f;
-            *(f32*)(frame + 0x24) = VarAt(f32, vars, 0x4c) * velScale;
-            *(f32*)(frame + 0x28) = VarAt(f32, vars, 0x4c) * velScale;
-            *(f32*)(frame + 0x2c) = VarAt(f32, vars, 0x4c) * velScale;
-            Sfx_SpawnShockwave(2, frame, NULL, VarAt(f32, vars, 0x4c) * 0.8f, VarAt(f32, vars, 0x4c) * 1.2f, 0.5f);
-            Explosion_Spawn((HalVec3*)vars, VarAt(f32, vars, 0x4c) * 4.0f);
+            Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, 0xffff, 2.0f, 1.5f, 1.2f, 0.8f);
+            Sfx_SpawnFlashDefault(&vars->body.frame.pos, NULL, NULL, 2.5f, 1.0f);
+            ObjBody frame;
+            frame = vars->body;
+            f32 velScale = vars->kind == SHUTTLE_IMPERIAL ? 1.0f : 0.6f;
+            frame.vel.x = vars->radius * velScale;
+            frame.vel.y = vars->radius * velScale;
+            frame.vel.z = vars->radius * velScale;
+            Sfx_SpawnShockwave(2, &frame, NULL, vars->radius * 0.8f, vars->radius * 1.2f, 0.5f);
+            Explosion_Spawn(&vars->body.frame.pos, vars->radius * 4.0f);
             Shuttle_PlaySfx_22(vars);
             Obj_Delete(obj->id);
             return 1;
         }
-        case 4:
+        case SHUTTLE_VANISH:
             Obj_Delete(obj->id);
             return 1;
         default: break;
         }
-        if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
-            VarAt(u32, vars, 0x6c) = 0;
+        if (vars->actor->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
+            vars->farTicks = 0;
         } else {
-            VarAt(s32, vars, 0x6c) = VarAt(s32, vars, 0x6c) + g_FrameTicks;
-            if (VarAt(s32, vars, 0x6c) > 0x14) {            // out of sight for 20 frames
+            vars->farTicks = vars->farTicks + g_FrameTicks;
+            if (vars->farTicks > 0x14) {            // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
-        if (VarAt(u8, vars, 0xc8) != 0xff)
-            Sfx_AnimateGlows((u8*)vars + 0xc8, VarAt(ModelInst*, vars, 0x30), *(f32*)data);
+        Ai_DeleteIfOwned(vars->ai);
+        if (vars->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&vars->glows, vars->inst, *(f32*)data);
         break;
     }
     case MSG_DRAW: {
-        void** args = (void**)data;
-        if (VarAt(u8, vars, 0xc5) != 3) {
-            Shuttle_PoseWing(VarAt(u8*, vars, 0x3c), VarAt(u8*, vars, 0x44), VarAt(f32, vars, 0x60));
-            Shuttle_PoseWing(VarAt(u8*, vars, 0x40), VarAt(u8*, vars, 0x48), -VarAt(f32, vars, 0x60));
+        DrawMsgArgs* args = data;
+        if (vars->kind != SHUTTLE_RAPTOR) {
+            Shuttle_PoseWing(vars->wing1, vars->wing1Info, vars->wingAngle);
+            Shuttle_PoseWing(vars->wing2, vars->wing2Info, -vars->wingAngle);
         }
-        Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x50));
-        if (Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x4c)) != 0 &&
-            VarAt(u8, vars, 0xc8) != 0xff)
-            Sfx_DrawGlows((u8*)vars + 0xc8, VarAt(ModelInst*, vars, 0x30), (u8*)data);
-        if (VarAt(u8, vars, 0xc4) == 1)
-            snd3d_SetEmitter((u8*)vars + 0x80, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), 0x6e);
+        Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
+        if (Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius) != 0 &&
+            vars->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&vars->glows, vars->inst, (u8*)data);
+        if (vars->engineOn == 1)
+            snd3d_SetEmitter(&vars->engine, &vars->body.frame.pos, &vars->body.vel, 0x6e);
         break;
     }
     case 6: {                                               // collision with another object: nudge the AI away from it
@@ -535,22 +534,22 @@ s32 __cdecl Shuttle_Handler(GameObj* obj, s16 msg, void* data)
         if (*other != 0xffff) {
             f32* at = (f32*)Obj_GetFrame(*other);
             HalVec3 away;
-            away.x = VarAt(f32, vars, 0) - at[0];
-            away.y = VarAt(f32, vars, 4) - at[1];
-            away.z = VarAt(f32, vars, 8) - at[2];
+            away.x = vars->body.frame.pos.x - at[0];
+            away.y = vars->body.frame.pos.y - at[1];
+            away.z = vars->body.frame.pos.z - at[2];
             f32 len = hal_VecLength(&away);
             if (len > 0.0f) {
                 away.x = away.x / len * 0.2f;
                 away.y = away.y / len * 0.2f;
                 away.z = away.z / len * 0.2f;
-                AiMove_RandomOffset(VarAt(AiRec*, vars, 0x38), &away);
+                AiMove_RandomOffset(vars->ai, &away);
             }
         }
         break;
     }
     case MSG_HIT: {
-        ObjHitMsg* hit = (ObjHitMsg*)data;
-        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        ObjHitMsg* hit = data;
+        AiRec* ai = vars->ai;
         if (Ai_GetHealth(ai) > 0) {
             if (hit->pos != NULL) {
                 f32 at[3];
@@ -566,16 +565,15 @@ s32 __cdecl Shuttle_Handler(GameObj* obj, s16 msg, void* data)
             if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
                 Speech_Stub(0x1f4);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
-                Shuttle_SpawnEffects(vars, (u16)hit->sourceId, hit->unk_02, hit->type);
-                Node_Remove(VarAt(u16, vars, 0x54), obj);
-                Node_Remove(VarAt(u16, vars, 0x56), obj);
-                Node_Remove(VarAt(u16, vars, 0x58), obj);
-                if (VarAt(u16, vars, 0x5a) != 0xffff)
-                    Node_Remove(VarAt(u16, vars, 0x5a), obj);
+                Shuttle_SpawnEffects(vars, (u16)hit->sourceId, hit->shooterId, hit->type);
+                Node_Remove(vars->objNode, obj);
+                Node_Remove(vars->targetNode, obj);
+                Node_Remove(vars->sideNode, obj);
+                if (vars->radarNode != 0xffff)
+                    Node_Remove(vars->radarNode, obj);
                 List_Insert(g_ObjLists[10], obj);             // (the node id is dropped)
-                u8* a = VarAt(u8*, vars, 0x34);
-                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74),
-                                 *(s32*)(a + 0x80), *(s32*)(a + 0x84));
+                ShuttleActor* a = vars->actor;
+                Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Obj_SetFlag10(obj);
             }
@@ -585,64 +583,64 @@ s32 __cdecl Shuttle_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case 9: {
-        u8* d = (u8*)data;
-        switch ((s8)d[0x18]) {
-        case 0:                                             // user event: param 1 picks closing (0) / opening, param 2 the time
-            if (*(u32*)d == 1) {
-                if ((s32)*(f32*)(d + 4) == 0) {
-                    if (!(*(f32*)(d + 8) > 0.0f))
+        ActorNote* note = data;
+        switch ((s8)note->kind) {
+        case NOTE_USER:    // user event: param 1 picks closing (0) / opening, param 2 the time
+            if (note->user.what == 1) {
+                if ((s32)note->user.param1 == 0) {
+                    if (!(note->user.param2 > 0.0f))
                         Assert_Fail("ev->Kind.User.Param2 > 0.0f", kShuttleFile, 0x4ab);
-                    VarAt(f32, vars, 0x68) = -1.0f / *(f32*)(d + 8);
-                    Shuttle_PlaySfx_50_B((HalVec3*)vars);
+                    vars->wingRate = -1.0f / note->user.param2;
+                    Shuttle_PlaySfx_50_B(&vars->body.frame.pos);
                 } else {
-                    if (!(*(f32*)(d + 8) > 0.0f))
+                    if (!(note->user.param2 > 0.0f))
                         Assert_Fail("ev->Kind.User.Param2 > 0.0f", kShuttleFile, 0x4b2);
-                    VarAt(f32, vars, 0x68) = 1.0f / *(f32*)(d + 8);
-                    Shuttle_PlaySfx_50_A((HalVec3*)vars);
+                    vars->wingRate = 1.0f / note->user.param2;
+                    Shuttle_PlaySfx_50_A(&vars->body.frame.pos);
                 }
             }
             break;
-        case 1:                                             // new path parameters
-            AiMove_SetPathParams(VarAt(AiRec*, vars, 0x38), *(u32*)d, d[9], d[0xa], d[8], *(u32*)(d + 4));
+        case NOTE_PATH_WAIT:                                             // new path parameters
+            AiMove_SetPathParams(vars->ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
             break;
-        case 6:                                             // a fatal hit (type 7) for the object, unless it is the heavy kind
-            if (VarAt(u8, vars, 0xc5) != 2) {
+        case NOTE_RELAY_HIT:    // a fatal hit (type 7) for the object, unless it is the heavy kind
+            if (vars->kind != SHUTTLE_M) {
                 ObjHitMsg hit;
-                hit.sourceId = *(s16*)d;
-                hit.unk_02 = 0xffff;
+                hit.sourceId = note->hit.sourceId;
+                hit.shooterId = 0xffff;
                 hit.type = 7;
-                hit.damage = *(u16*)(d + 2);
+                hit.damage = note->hit.damage;
                 hit.pos = NULL;
                 msg_SendToList(obj->id, 5, &hit);
             }
             break;
-        case 7: {                                           // follow a "+area" at the current speed
-            const char* name = *(const char**)d;
+        case NOTE_FOLLOW: {                                           // follow a "+area" at the current speed
+            const char* name = note->follow;
             if (name[0] == '+') {
                 u16 flags = 0;
-                AiMove_StartFollow(VarAt(AiRec*, vars, 0x38), (char*)name + 1, AiMove_GetSpeed(VarAt(AiRec*, vars, 0x38)),
-                                   *(f32*)(VarAt(u8*, vars, 0x34) + 0xac), *(s32*)(VarAt(u8*, vars, 0x34) + 0xa8));
-                if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa0) != 0)
-                    flags |= 0x40;
-                if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa4) != 0)
-                    flags |= 0x80;
-                AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), flags, (u16)~flags);
+                AiMove_StartFollow(vars->ai, (char*)name + 1, AiMove_GetSpeed(vars->ai),
+                                   vars->actor->follow_ac, vars->actor->follow_a8);
+                if (vars->actor->followFlag40 != 0)
+                    flags |= MOVEF_BLIND_GROUND;
+                if (vars->actor->followFlag80 != 0)
+                    flags |= MOVEF_BLIND_OBJECTS;
+                AiMove_SetFlags(vars->ai, flags, (u16)~flags);
             }
             break;
         }
         case 8:                                             // side change
-            if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
-                u32 side = *(u32*)d;
-                Node_Remove(VarAt(u16, vars, 0x56), obj);
-                VarAt(u16, vars, 0x56) = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-                Node_Remove(VarAt(u16, vars, 0x58), obj);
-                VarAt(u16, vars, 0x58) = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
-                if (VarAt(u16, vars, 0x5a) != 0xffff) {
-                    Node_Remove(VarAt(u16, vars, 0x5a), obj);
-                    if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xc0) != 0)
-                        VarAt(u16, vars, 0x5a) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+            if (Ai_GetHealth(vars->ai) > 0) {
+                u32 side = note->side;
+                Node_Remove(vars->targetNode, obj);
+                vars->targetNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
+                Node_Remove(vars->sideNode, obj);
+                vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
+                if (vars->radarNode != 0xffff) {
+                    Node_Remove(vars->radarNode, obj);
+                    if (vars->actor->inRadarList != 0)
+                        vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
                 }
-                Ai_SetMode(VarAt(AiRec*, vars, 0x38), (s16)side);
+                Ai_SetMode(vars->ai, (s16)side);
             }
             break;
         default: break;

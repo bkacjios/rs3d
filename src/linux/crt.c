@@ -77,10 +77,10 @@ int _getch(void) { return getchar(); }
 // ole32
 int WINAPI StringFromGUID2(const void* guid, uint16_t* out, int size)
 {
-    const u8* g = guid;
+    const struct { u32 a; u16 b, c; u8 d[8]; }* g = guid;
     char s[39];
-    sprintf(s, "{%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}", *(const u32*)g, *(const u16*)(g + 4), *(const u16*)(g + 6),
-            g[8], g[9], g[10], g[11], g[12], g[13], g[14], g[15]);
+    sprintf(s, "{%08X-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}", g->a, g->b, g->c,
+            g->d[0], g->d[1], g->d[2], g->d[3], g->d[4], g->d[5], g->d[6], g->d[7]);
     if (size < 39)
         return 0;
     for (int i = 0; i < 39; i++)

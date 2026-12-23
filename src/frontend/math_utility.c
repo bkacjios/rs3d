@@ -21,17 +21,17 @@ void __cdecl Medals_UpdateCheatUnlocks(u8* medals)
             bronze = false;
     }
     if (bronze)
-        g_GameInfo.cheatFlags |= 0x200000;
+        g_GameInfo.cheatFlags |= CTRLF_LEVEL_16;
     bool announce = bronze && (before & 0x200000) == 0;
     if (silver) {
-        if ((g_GameInfo.cheatFlags & 0x400000) == 0)
+        if ((g_GameInfo.cheatFlags & CTRLF_LEVEL_17) == 0)
             announce = true;
-        g_GameInfo.cheatFlags |= 0x400000;
+        g_GameInfo.cheatFlags |= CTRLF_LEVEL_17;
     }
     if (gold) {
-        if ((g_GameInfo.cheatFlags & 0x800000) == 0)
+        if ((g_GameInfo.cheatFlags & CTRLF_LEVEL_18) == 0)
             announce = true;
-        g_GameInfo.cheatFlags |= 0x800000;
+        g_GameInfo.cheatFlags |= CTRLF_LEVEL_18;
     }
     g_FrontendFlag65 = announce;
     bronze = silver = gold = true;
@@ -44,11 +44,11 @@ void __cdecl Medals_UpdateCheatUnlocks(u8* medals)
             bronze = false;
     }
     if (bronze)
-        g_GameInfo.cheatFlags |= 0x40000;
+        g_GameInfo.cheatFlags |= CTRLF_FALCON;
     if (silver)
-        g_GameInfo.cheatFlags |= 0x80000;
+        g_GameInfo.cheatFlags |= CTRLF_TIE;
     if (gold)
-        g_GameInfo.cheatFlags |= 0x100000;
+        g_GameInfo.cheatFlags |= CTRLF_ALL_CRAFT;
 }
 RE_HOOK(0x0043D2F8, Medals_UpdateCheatUnlocks);
 
@@ -76,7 +76,7 @@ void __cdecl Vec3_Lerp(f32* out, f32* a, f32* b, f32 t)
 }
 RE_HOOK(0x0043E04E, Vec3_Lerp);
 
-RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (void* keys, HalVec3* out, f32 t));
+RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (const HalSpline* spline, HalVec3* out, f32 t));
 RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
 RE_FUNC(0x00568950, void, __fastcall, hal_MtxTransformPoint, (HalMatrix* m, HalVec3* in, HalVec3* out));
 RE_FUNC(0x00568820, void, __thiscall, hal_MtxSetRotY, (HalMatrix* m, f32 deg));
@@ -119,11 +119,12 @@ void __cdecl Camera_SplineLookAtEx(void* spline, f32* offset, f32* outPos, f32* 
     v.y = 0.0f;
     hal_VecNormalize(&v);
     const f32 deg = 57.29578f;
-    if (v.x < 0.0f && v.z < 0.0f)
+    // "!(x >= 0)": a spline that stands still or goes straight up normalises to NaN, which counts as negative
+    if (!(v.x >= 0.0f) && !(v.z >= 0.0f))
         angles[1] = (f32)(crt_fabs(Math_Asin(-v.x) * deg) - 180.0);
-    else if (!(v.x < 0.0f) && v.z < 0.0f)
+    else if (v.x >= 0.0f && !(v.z >= 0.0f))
         angles[1] = (f32)(-crt_fabs(Math_Asin(v.x) * deg) - 180.0);
-    else if (v.x < 0.0f && !(v.z < 0.0f))
+    else if (!(v.x >= 0.0f) && v.z >= 0.0f)
         angles[1] = (f32)-crt_fabs(Math_Asin(-v.x) * deg);
     else
         angles[1] = (f32)crt_fabs(Math_Asin(v.x) * deg);
@@ -131,11 +132,11 @@ void __cdecl Camera_SplineLookAtEx(void* spline, f32* offset, f32* outPos, f32* 
     hal_MtxTransformPoint(&rot, &dir, &v);
     v.x = 0.0f;
     hal_VecNormalize(&v);
-    if (v.y < 0.0f && v.z < 0.0f)
+    if (!(v.y >= 0.0f) && !(v.z >= 0.0f))
         angles[0] = (f32)(crt_fabs(Math_Asin(-v.z) * deg) - 270.0);
-    else if (!(v.y < 0.0f) && v.z < 0.0f)
+    else if (v.y >= 0.0f && !(v.z >= 0.0f))
         angles[0] = (f32)(-crt_fabs(Math_Asin(-v.z) * deg) - 90.0);
-    else if (v.y < 0.0f && !(v.z < 0.0f))
+    else if (!(v.y >= 0.0f) && v.z >= 0.0f)
         angles[0] = (f32)(-crt_fabs(Math_Asin(v.z) * deg) - 270.0);
     else
         angles[0] = (f32)(crt_fabs(Math_Asin(v.z) * deg) - 90.0);
@@ -171,18 +172,18 @@ RE_FUNC(0x005682E0, void, __fastcall, Frustum_MtxMul, (HalMatrix* a, HalMatrix* 
 #define FRUSTUM_CORNERS RE_ARRAY(0x005F1220, HalVec3)   // 8 corner signs (-1 = min, +1 = max)
 #define FRUSTUM_EDGES   RE_ARRAY(0x005F1280, u8)        // 12 corner pairs
 
-// 0043da43: is the box min..max (in model space, placed by matrix m) visible in `view`? view+0x2c is
-// the camera matrix, view+0x24 the near plane. The 8 corners are transformed; unless skipDepth, a
+// 0043da43: is the box min..max (in model space, placed by matrix m) visible in `view`?
+// The 8 corners are transformed; unless skipDepth, a
 // corner in front of the near plane whose perspective projection (1/z) lands inside +-1 makes the
 // box visible at once (a corner at z == 0 too). Then x/y are scaled by 4/3 (aspect) and every box
 // edge not completely behind the near plane is tested against the frustum with 4-bit outcodes
 // (x < -z, x > z, y < -z, y > z); an edge whose ends share no outside plane makes the box visible.
-u8 __cdecl Frustum_TestBox(s32 view, HalMatrix* m, f32* min, f32* max, s8 skipDepth)
+u8 __cdecl Frustum_TestBox(HalView* view, HalMatrix* m, f32* min, f32* max, s8 skipDepth)
 {
     HalMatrix mtx;
     HalVec3 c[8];
     f32 nearZ;
-    Frustum_MtxMul((HalMatrix*)(view + 0x2c), m, &mtx);
+    Frustum_MtxMul(&view->matrix, m, &mtx);
     for (u8 i = 0; i < 8; i++) {
         c[i].x = (FRUSTUM_CORNERS[i].x < 0.0f) ? min[0] : max[0];
         c[i].y = (FRUSTUM_CORNERS[i].y < 0.0f) ? min[1] : max[1];
@@ -194,7 +195,7 @@ u8 __cdecl Frustum_TestBox(s32 view, HalMatrix* m, f32* min, f32* max, s8 skipDe
             f32 px = (f32)(1.0L / c[i].z * c[i].x);
             f32 py = (f32)(1.0L / c[i].z * c[i].y);
             f32 pz = (f32)(1.0L / c[i].z * c[i].z);
-            if (pz > *(f32*)(view + 0x24) && crt_fabs(px) < 1.0 && crt_fabs(py) < 1.0)
+            if (pz > view->zNear && crt_fabs(px) < 1.0 && crt_fabs(py) < 1.0)
                 return 1;
         }
 #ifdef RE_ENHANCEMENTS
@@ -207,7 +208,7 @@ u8 __cdecl Frustum_TestBox(s32 view, HalMatrix* m, f32* min, f32* max, s8 skipDe
     for (u8 i = 0; i < 12; i++) {
         HalVec3* a = &c[FRUSTUM_EDGES[i * 2]];
         HalVec3* b = &c[FRUSTUM_EDGES[i * 2 + 1]];
-        nearZ = *(f32*)(view + 0x24);
+        nearZ = view->zNear;
         if (!(a->z > nearZ) && !(b->z > nearZ))
             continue;
         u8 ca = 0, cb = 0;

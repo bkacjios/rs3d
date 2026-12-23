@@ -131,7 +131,7 @@ void __cdecl Bitmap_StretchBlit(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 
             bool dstIndexed = dst->kind == 0 && dst->bytesPerPixel == 1;
             u8 *dstPtr = dst->bits + dst->pitch * y + x * dst->bytesPerPixel;
             u8 *srcPtr = src->bits + src->pitch * skipY + skipX * src->bytesPerPixel;
-            u32 *pal = src->fmt24 ? (u32 *)src->fmt24 : palette;
+            u32 *pal = src->fmt24 ? (u32 *)(uintptr_t)src->fmt24 : palette;
             if (srcIndexed && dstIndexed)
                 Bitmap_StretchSetup(dstPtr, dst, srcPtr, src, pal, w, h, alpha & 0xffff, color);
             else if (srcIndexed)

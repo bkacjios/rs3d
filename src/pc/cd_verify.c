@@ -16,14 +16,16 @@ RE_FUNC(0x0059EC20, char*, __cdecl, CRT_strcat, (char* dst, const char* src));
 RE_FUNC(0x0059E470, int,  __cdecl, CRT_sprintf, (char* dst, const char* fmt, ...));
 
 #define g_CdCheckEnabled RE_GLOBAL(0x0060DB0C, u8)
-// Host interface tables: registry access (+0x14 = read string value) and file access
+// Host interface tables: registry access ([5] = read string value) and file access
 // ([0] open, [1] close, [7] length).
 typedef int (__cdecl *RegReadFn)(const char* key, char* out, int size);
-typedef int (__cdecl *FileOpenFn)(const char* name, const char* mode);
-typedef void (__cdecl *FileCloseFn)(int file);
-typedef int (__cdecl *FileLengthFn)(int file);
-#define g_RegIface  RE_GLOBAL(0x00708628, u8*)
-#define g_FileIface RE_GLOBAL(0x00708644, void**)
+typedef void* (__cdecl *FileOpenFn)(const char* name, const char* mode);
+typedef void (__cdecl *FileCloseFn)(void* file);
+typedef int (__cdecl *FileLengthFn)(void* file);
+RE_VAR(0x00708628, void **, g_registrySvc);
+typedef struct FettFileSvc FettFileSvc;
+RE_VAR(0x00708644, FettFileSvc *, g_fettFile);
+#define g_fettFile_slots RE_VIEW(void* *, g_fettFile)
 
 #define STR(addr) (((const char*)(addr)))
 
@@ -46,7 +48,7 @@ void __cdecl CD_VerifyDisc()
 #else
     const bool checkCd = g_CdCheckEnabled != 0;
 #endif
-    RegReadFn regRead = *((RegReadFn*)(g_RegIface + 0x14));
+    RegReadFn regRead = (RegReadFn)g_registrySvc[5];
 
     if (!checkCd) {
 #if defined(RE_SDL) && defined(_WIN32)   // on Linux src/linux/files.c does this
@@ -68,11 +70,11 @@ void __cdecl CD_VerifyDisc()
             char bundle[128];
             CRT_strcpy(bundle, path);
             CRT_strcat(bundle, STR(RE_ADDR(0x0060DDB0)));                // "\Rogue\Data\bundle.000"
-            FileOpenFn fopenFn = ((FileOpenFn)(g_FileIface[0]));
-            FileCloseFn fcloseFn = ((FileCloseFn)(g_FileIface[1]));
-            FileLengthFn flenFn = ((FileLengthFn)(g_FileIface[7]));
-            int f = fopenFn(bundle, STR(RE_ADDR(0x0060DDC8)));           // opened for writing must FAIL
-            if (f == 0) {
+            FileOpenFn fopenFn = ((FileOpenFn)(g_fettFile_slots[0]));
+            FileCloseFn fcloseFn = ((FileCloseFn)(g_fettFile_slots[1]));
+            FileLengthFn flenFn = ((FileLengthFn)(g_fettFile_slots[7]));
+            void* f = fopenFn(bundle, STR(RE_ADDR(0x0060DDC8)));           // opened for writing must FAIL
+            if (f == NULL) {
                 char label[16];
                 char volume[128];
                 CRT_sprintf(label, STR(RE_ADDR(0x0060DDEC)), 1.0);       // "ROGUE_%.3f" -> "ROGUE_1.000"
@@ -84,8 +86,8 @@ void __cdecl CD_VerifyDisc()
                             CRT_strcpy(dir, path);
                             CRT_strcat(dir, STR(RE_ADDR(0x0060DE58)));   // "\Rogue\Data\"
                             Bundle_Config(6, dir, 0);
-                            int tga = fopenFn(STR(RE_ADDR(0x0060DE6C)), STR(RE_ADDR(0x0060DE68)));
-                            if (tga != 0) {
+                            void* tga = fopenFn(STR(RE_ADDR(0x0060DE6C)), STR(RE_ADDR(0x0060DE68)));
+                            if (tga != NULL) {
                                 int size = flenFn(tga);
                                 if (size == 0xB00000) {
                                     fcloseFn(tga);

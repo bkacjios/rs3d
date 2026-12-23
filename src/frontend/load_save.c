@@ -3,19 +3,23 @@
 // persists them (Game_SetSetting / HighScores_Save). Original source path
 // D:\Scoundrel\Code\RoguePC\src\frontend\load_save.c.
 #include "frontend/common.h"
+#include "Libs/insane/source/clami/value.h"
 
 #define g_Lives            RE_ARRAY(0x00704940, s8)
+#define g_ProfileRank      RE_GLOBAL(0x00704941, u8)
+#define g_ProfileSecondary RE_GLOBAL(0x00704942, u8)     // secondary weapon type
+#define g_ProfileSecAmmo   RE_GLOBAL(0x00704943, u8)
 #define g_HighestLevel     RE_GLOBAL(0x0070495F, u8)
 #define g_ProfileOwnerId   RE_GLOBAL(0x00704964, u8)
 #define g_SaveSlots        RE_ARRAY(0x00647804, ProfileProgress)     // [11]
 #define g_SaveSlotUsedMask RE_GLOBAL(0x00647AF0, u8)
 #define g_CurrentSaveSlot  RE_GLOBAL(0x00647AF1, u8)
 #define g_HighScoreTable   RE_ARRAY(0x00647AF2, HighScoreRecord)     // [10]
-#define g_HighScoreDefaultNames RE_ARRAY(0x005F0CA0, const char*)    // [10]
+#define HighScore_DefaultName(i) ((const char*)RE_IMAGE_PTR(RE_IMAGE(0x005F0CA0, u32)[i]))   // [10]
 #define g_SeenBits         RE_ARRAY(0x00647BF7, u8)
 #define g_PakDirty         RE_GLOBAL(0x005F0C98, u32)
 #define g_PakState         RE_GLOBAL(0x00647C90, u32)
-#define g_Language         RE_GLOBAL(0x00704226, u8)
+#define g_language         RE_GLOBAL(0x00704226, u8)
 #define g_ProfileName      RE_ARRAY(0x00704227, char)                // GameInfo+7, 21 bytes
 #define g_MissionFlags     RE_ARRAY(0x00704945, u8)                  // [3] cleared per mission
 #define g_MissionScratch   RE_ARRAY(0x007041D0, u8)                  // [0x10] cleared per mission
@@ -25,9 +29,9 @@
 #define g_SavedCheatBits   RE_GLOBAL(0x006477F4, u32)    // cheatFlags & 0x116
 #define g_SavedProgress    RE_ARRAY(0x006477F8, u32)     // [2] savable progress/passcode bits
 #define g_SavedVolume      RE_ARRAY(0x00647800, u8)      // [3] music, effects, speech
-#define g_SavedGameInfo05  RE_GLOBAL(0x00647803, u8)
+#define g_SavedControlScheme  RE_GLOBAL(0x00647803, u8)
 #define g_SavedLanguage    RE_GLOBAL(0x00647BFC, u8)
-#define g_SavedSoundFlag   RE_GLOBAL(0x00647BFD, u8)
+#define g_SavedExpansionPak   RE_GLOBAL(0x00647BFD, u8)
 
 RE_FUNC(0x0059EC10, char*, __cdecl, crt_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0059ED80, char*, __cdecl, crt_strupr, (char* s));
@@ -56,11 +60,11 @@ RE_HOOK(0x0043B49D, HighScores_GetTable);
 void __cdecl Save_ResetLives(void) { g_Lives[0] = 3; }
 RE_HOOK(0x0043AE82, Save_ResetLives);
 
-// 0043be72: starting lives per craft (0xff = unlimited); the X-wing is unlimited on level 1
-u8 __cdecl Craft_GetStartingLives(u8 craft, s8 level)
+// 0043be72: ammo of the craft's secondary weapon (0xff = unlimited); the X-wing's ion cannon (type 1) is unlimited
+u8 __cdecl Craft_GetSecondaryAmmo(u8 craft, s8 weapon)
 {
     switch (craft) {
-        case 0: return level == 1 ? 0xff : 6;
+        case 0: return weapon == 1 ? 0xff : 6;
         case 1: return 0x14;
         case 2: return 8;
         case 3: return 6;
@@ -72,13 +76,13 @@ u8 __cdecl Craft_GetStartingLives(u8 craft, s8 level)
     }
     return 0;
 }
-RE_HOOK(0x0043BE72, Craft_GetStartingLives);
+RE_HOOK(0x0043BE72, Craft_GetSecondaryAmmo);
 
-// 0043afed: g_Lives[2] = GameInfo+3, g_Lives[3] = starting lives of the chosen craft
+// 0043afed: the secondary weapon of the mission and its ammo; clears the goals and counters
 void __cdecl Save_ResetMission(void)
 {
-    g_Lives[2] = *(s8*)RE_ADDR(0x00704223);
-    g_Lives[3] = (s8)Craft_GetStartingLives(g_GameInfo.craft, *(s8*)RE_ADDR(0x00704223));
+    g_ProfileSecondary = g_GameInfo.secondaryWeapon;
+    g_ProfileSecAmmo = Craft_GetSecondaryAmmo(g_GameInfo.craft, (s8)g_GameInfo.secondaryWeapon);
     g_MissionFlags[0] = 0;
     g_MissionFlags[1] = 0;
     g_MissionFlags[2] = 0;
@@ -118,7 +122,7 @@ RE_HOOK(0x0043B355, Save_PackMedals);
 void __cdecl HighScores_InitDefaults(void)
 {
     for (s8 i = 0; i < 10; i++) {
-        crt_strcpy(g_HighScoreTable[i].name, g_HighScoreDefaultNames[i]);
+        crt_strcpy(g_HighScoreTable[i].name, HighScore_DefaultName(i));
         g_HighScoreTable[i].packedScore = (u16)(9 - i);
         g_HighScoreTable[i].mission = (u8)(9 - i);
     }
@@ -171,10 +175,11 @@ RE_HOOK(0x0043B88D, HighScores_Set);
 // 0043bbbe
 void __cdecl Settings_DefaultCheatFlags(void)
 {
-    g_GameInfo.cheatFlags = 0x337;
-    g_GameInfo.flags &= ~1u;
-    if (*(u8*)RE_ADDR(0x00704253) != 0)
-        g_GameInfo.flags |= 1;
+    g_GameInfo.cheatFlags = CTRLF_ALT_MODE | CTRLF_AUTO_PITCH | CTRLF_AUTO_LEVEL | CTRLF_DISPLAYS | CTRLF_COCKPIT |
+                            CTRLF_CROSSHAIRS | CTRLF_LOOK_CENTRE;
+    g_GameInfo.flags &= ~GAMEF_HIGH_RES;
+    if (g_GameInfo.expansionPak != 0)
+        g_GameInfo.flags |= GAMEF_HIGH_RES;
 }
 RE_HOOK(0x0043BBBE, Settings_DefaultCheatFlags);
 
@@ -184,7 +189,7 @@ void __cdecl Settings_DefaultVolume(void)
     g_GameInfo.volume[0] = 0x7f;
     g_GameInfo.volume[1] = 0x7f;
     g_GameInfo.volume[2] = 0x7f;
-    g_GameInfo.flags = (g_GameInfo.flags & 0xffffff73u) | 0x10;
+    g_GameInfo.flags = (g_GameInfo.flags & ~(GAMEF_SFX_OFF | GAMEF_SPEECH_OFF | GAMEF_MONO)) | GAMEF_NO_SUBTITLES;
 }
 RE_HOOK(0x0043BC1F, Settings_DefaultVolume);
 
@@ -212,14 +217,14 @@ void __cdecl Settings_ApplyAudio(void)
 {
     u8 speech = g_GameInfo.volume[2];
     u8 effects = g_GameInfo.volume[1];
-    g_GameInfo.flags &= 0xfffffff1u;
-    if (g_GameInfo.volume[0] == 0) g_GameInfo.flags |= 2;
-    if (g_GameInfo.volume[1] == 0) g_GameInfo.flags |= 4;
-    if (g_GameInfo.volume[2] == 0) g_GameInfo.flags |= 8;
+    g_GameInfo.flags &= ~(GAMEF_MUSIC_OFF | GAMEF_SFX_OFF | GAMEF_SPEECH_OFF);
+    if (g_GameInfo.volume[0] == 0) g_GameInfo.flags |= GAMEF_MUSIC_OFF;
+    if (g_GameInfo.volume[1] == 0) g_GameInfo.flags |= GAMEF_SFX_OFF;
+    if (g_GameInfo.volume[2] == 0) g_GameInfo.flags |= GAMEF_SPEECH_OFF;
     sndMasterVolume(g_GameInfo.volume[0], 0, 1, 0);
     sndMasterVolume(effects, 0, 0, 1);
     Speech_SetVolume(speech);
-    sndOutputMode((u8)g_GameInfo.flags & 0x80);
+    sndOutputMode((u8)g_GameInfo.flags & GAMEF_MONO);
 }
 RE_HOOK(0x0043BD11, Settings_ApplyAudio);
 
@@ -227,12 +232,12 @@ RE_HOOK(0x0043BD11, Settings_ApplyAudio);
 void __cdecl Settings_Store(void)
 {
     g_SavedFlags = g_GameInfo.flags;
-    g_SavedCheatBits = g_GameInfo.cheatFlags & 0x116;
+    g_SavedCheatBits = g_GameInfo.cheatFlags & CTRLF_SAVED_OPTIONS;
     g_SavedVolume[0] = g_GameInfo.volume[0];
     g_SavedVolume[1] = g_GameInfo.volume[1];
     g_SavedVolume[2] = g_GameInfo.volume[2];
-    g_SavedGameInfo05 = g_GameInfo.unk_05;
-    g_SavedLanguage = g_Language;
+    g_SavedControlScheme = g_GameInfo.controlScheme;
+    g_SavedLanguage = g_language;
     g_SavedProgress[0] = 0;
     g_SavedProgress[1] = 0;
     for (u8 i = 0; i < 0x23; i++) {
@@ -244,28 +249,28 @@ void __cdecl Settings_Store(void)
 RE_HOOK(0x0043BAA8, Settings_Store);
 
 // 0043b8fb: saved settings block -> GameInfo. Also keeps the saved copy in step with the
-// platform flag (GameInfo+0x33): flag bit0 of GameInfo.flags and g_SavedSoundFlag.
+// N64 memory expansion (GameInfo.expansionPak): bit 0 of GameInfo.flags and g_SavedExpansionPak.
 void __cdecl Settings_Load(void)
 {
     g_GameInfo.flags = g_SavedFlags;
-    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & 0xfffffee9u) | (g_SavedCheatBits & 0x116);
+    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & ~CTRLF_SAVED_OPTIONS) | (g_SavedCheatBits & CTRLF_SAVED_OPTIONS);
     g_GameInfo.volume[0] = g_SavedVolume[0];
     g_GameInfo.volume[1] = g_SavedVolume[1];
     g_GameInfo.volume[2] = g_SavedVolume[2];
-    g_GameInfo.unk_05 = g_SavedGameInfo05;
-    g_Language = g_SavedLanguage;
+    g_GameInfo.controlScheme = g_SavedControlScheme;
+    g_language = g_SavedLanguage;
     g_ProgressWords[0] = 0;
     g_ProgressWords[1] = 0;
     for (u8 i = 0; i < 0x23; i++) {
         if ((g_SavedProgress[i >> 5] & (1u << (i & 0x1f))) && Cheat_IsSavable(i))
             g_ProgressWords[i >> 5] |= 1u << (i & 0x1f);
     }
-    if (g_GameInfo.unk_33 == 0) {
-        g_GameInfo.flags &= ~1u;
-        if (g_SavedSoundFlag == 1)
+    if (g_GameInfo.expansionPak == 0) {
+        g_GameInfo.flags &= ~GAMEF_HIGH_RES;
+        if (g_SavedExpansionPak == 1)
             Settings_Store();
-    } else if (g_SavedSoundFlag == 0) {
-        g_GameInfo.flags |= 1;
+    } else if (g_SavedExpansionPak == 0) {
+        g_GameInfo.flags |= GAMEF_HIGH_RES;
         Settings_Store();
     }
 }
@@ -277,7 +282,7 @@ void __cdecl GameInfo_Reset(void)
     memset(&g_GameInfo, 0, 0x40);
     memset(g_Lives, 0, 0x28);
     memset(g_MissionScratch, 0, 0x10);
-    g_GameInfo.flags = 0x10;
+    g_GameInfo.flags = GAMEF_NO_SUBTITLES;
     *(u8*)RE_ADDR(0x0070425C) = 0;
     Settings_DefaultCheatFlags();
     Settings_DefaultVolume();
@@ -315,7 +320,7 @@ RE_HOOK(0x0043BE3B, Settings_ResetAll);
 #define g_SlotStaging      RE_GLOBAL(0x00647C08, ProfileProgress)     // scratch slot built by Save_StoreCurrent
 #define g_MedalArray       RE_ARRAY(0x0070494C, u8)                   // [0x13] medal (0..3) per mission
 #define g_ContinueMode     RE_GLOBAL(0x00704961, u8)
-#define g_FettDb           RE_GLOBAL(0x00708638, void*)               // table of function pointers
+RE_VAR(0x00708638, void **, g_gameSvc);  // table of function pointers
 RE_FUNC(0x004DCF42, s32, __cdecl, Game_SetSetting, (s32 category, s32 a, s32 b, s32 c, u32 value));
 RE_FUNC(0x0059ED00, size_t, __cdecl, crt_strlen, (const char* s));
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
@@ -338,7 +343,7 @@ void __cdecl Save_PutSlot(ProfileProgress* p, u8 slot)
     g_SaveSlotUsedMask |= (u8)(1u << (slot & 0x1f));
     g_CurrentSaveSlot = slot;
     Save_Commit();
-    Game_SetSetting(6, 6, 0, 0, (u32)(uintptr_t)p);
+    Game_SetSetting(6, 6, 0, 0, (u32)Clami_ValueOfPointer(p));
     Game_SetSetting(7, 0, 0, 0, 0);
 }
 RE_HOOK(0x0043B1C3, Save_PutSlot);
@@ -346,7 +351,7 @@ RE_HOOK(0x0043B1C3, Save_PutSlot);
 // 0043b145: read a slot from the pilot file (through the Fett table), clamp missionsCompleted to 16.
 ProfileProgress* __cdecl Save_GetSlot(u8 slot)
 {
-    ((FettGetSettingFn)*(void**)((u8*)g_FettDb + 0x18))(6, 6, 0, 0, &g_SaveSlots[slot]);
+    ((FettGetSettingFn)g_gameSvc[6])(6, 6, 0, 0, &g_SaveSlots[slot]);
     FE_ASSERT(slot < 11, "slot_id < MAX_SAVE_SLOT", "load_save.c", 0x1cd);
     ProfileProgress* p = &g_SaveSlots[slot];
     if (p->missionsCompleted > 0x10)
@@ -360,9 +365,9 @@ RE_HOOK(0x0043B145, Save_GetSlot);
 ProfileProgress* __cdecl Save_StoreCurrent(u8 slot)
 {
     crt_strcpy(g_SlotStaging.pilotName, g_ProfileName);
-    g_SlotStaging.rank = (u8)g_Lives[1];
+    g_SlotStaging.rank = g_ProfileRank;
     g_SlotStaging.missionsCompleted = g_HighestLevel;
-    g_SlotStaging.progressFlags = g_GameInfo.cheatFlags & 0xfffc00;
+    g_SlotStaging.progressFlags = g_GameInfo.cheatFlags & CTRLF_PILOT;
     g_SlotStaging.highScoreId = g_ProfileOwnerId;
     Save_PackMedals(&g_SlotStaging, g_MedalArray);
 #ifdef RE_V10
@@ -390,17 +395,17 @@ RE_HOOK(0x0043B062, Save_StoreCurrent);
 void __cdecl Save_NewGame(const char* pilotName, u8 slot)
 {
     Save_ResetLives();
-    g_Lives[1] = 0;
+    g_ProfileRank = 0;
     crt_strcpy(g_ProfileName, pilotName);
     FE_ASSERT(crt_strlen(pilotName) <= 0x14, "strlen(player_name) <= MAX_PLAYERNAME", "load_save.c", 0xf1);
-    g_GameInfo.cheatFlags &= 0xff0003ffu;
+    g_GameInfo.cheatFlags &= ~CTRLF_PILOT;
     g_HighestLevel = 0;
     memset(g_MedalArray, 0, 0x13);
     g_GameInfo.level = 0;
-    g_GameInfo.unk_04 = slot;
+    g_GameInfo.saveSlot = slot;
     g_ContinueMode = 1;
-    if (g_ProgressWords[0] & 0x1000000)
-        g_GameInfo.cheatFlags |= 0x3fc00;
+    if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_ALL_POWERUPS))
+        g_GameInfo.cheatFlags |= CTRLF_UPGRADES;
     g_ProfileOwnerId = HighScores_NextOwnerId();
     Save_StoreCurrent(slot);
 }
@@ -412,19 +417,19 @@ void __cdecl Save_LoadSlot(u8 slot)
 {
     Save_ResetLives();
     ProfileProgress* p = &g_SaveSlots[slot];
-    g_Lives[1] = (s8)p->rank;
+    g_ProfileRank = p->rank;
     crt_strcpy(g_ProfileName, p->pilotName);
-    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & 0xff0003ffu) | (p->progressFlags & 0xfffc00u);
+    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & ~CTRLF_PILOT) | (p->progressFlags & CTRLF_PILOT);
     g_HighestLevel = p->missionsCompleted;
     g_GameInfo.level = p->missionsCompleted;
     g_ProfileOwnerId = p->highScoreId;
-    g_GameInfo.unk_04 = slot;
+    g_GameInfo.saveSlot = slot;
     u8 medals[0x14];
     Save_UnpackMedals(p, medals);
     hal_MemCopy(g_MedalArray, medals, 0x13);
     g_ContinueMode = 1;
-    if (g_ProgressWords[0] & 0x1000000)
-        g_GameInfo.cheatFlags |= 0x3fc00;
+    if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_ALL_POWERUPS))
+        g_GameInfo.cheatFlags |= CTRLF_UPGRADES;
     if (g_CurrentSaveSlot != slot) {
         g_CurrentSaveSlot = slot;
         Save_Commit();
@@ -505,7 +510,7 @@ RE_HOOK(0x0043B55F, HighScores_Insert);
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
 RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
 RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
-RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (HalView* view));
 RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
 RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
 RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
@@ -516,22 +521,22 @@ RE_FUNC(0x0043E41D, u8, __cdecl, Input_GetEnabled, (void));
 // block and GameInfo, reset the front-end flags, 8 more frames, then load the saved settings
 void __cdecl LoadSave_Init(void)
 {
-    u32 view[0x68 / 4];
-    memset(view, 0, 0x5c);
-    view[4] = 0x140;
-    view[5] = 0xe0;
-    view[6] = 0xa0;
-    view[7] = 0x70;
-    view[8] = 0x42340000;       // 45.0f
-    view[9] = 0x3f000000;       // 0.5f
-    view[10] = 0x41200000;      // 10.0f
-    hal_MtxIdentity((HalMatrix*)&view[11]);
+    HalView view;
+    memset(&view, 0, sizeof view);
+    view.width = 0x140;
+    view.height = 0xe0;
+    view.centerX = 0xa0;
+    view.centerY = 0x70;
+    view.fovDeg = 45.0f;
+    view.zNear = 0.5f;
+    view.zFar = 10.0f;
+    hal_MtxIdentity(&view.matrix);
     hal_SetBorderColor(0, 0, 0);
     for (u32 i = 0; i < 0x20; i++) {
         gsys_PollInput();
         hal_IsRenderReady();
         hal_BeginFrame();
-        hal_RenderView(view);
+        hal_RenderView(&view);
         hal_TerminateFrameDL();
         hal_EndFrame();
     }
@@ -547,7 +552,7 @@ void __cdecl LoadSave_Init(void)
         gsys_PollInput();
         hal_IsRenderReady();
         hal_BeginFrame();
-        hal_RenderView(view);
+        hal_RenderView(&view);
         hal_TerminateFrameDL();
         hal_EndFrame();
     }

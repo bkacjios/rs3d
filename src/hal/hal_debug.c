@@ -26,14 +26,13 @@ RE_FUNC(0x0057C590, u8*, __fastcall, d3d_EmitOpaqueOps, (u8* dl, u32 objFlags, u
 #define g_halDebugCursorY      RE_GLOBAL(0x0073D7A8, u16)
 #define g_halDebugFontW        RE_GLOBAL(0x0073D7AA, u16)           // font texture size
 #define g_halDebugFontH        RE_GLOBAL(0x0073D7AC, u16)
-#define g_halDLEnd             RE_GLOBAL(0x007ACE80, u8*)
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 #define g_halFogStart          RE_GLOBAL(0x00743164, f32)
 
 static const char kDebugCharset[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789+-=()!\"$%&/:.,#\\_;<>";   // at 0063b19c
 
 // 0056f650 (ecx thread id): load the "dbg_font" image from the "dbg_data" resource group, create its material and
-// turn the overlay on with the cursor at (16, 16). The image is: +0 kind byte, +4 width, +6 height, +0xc palette,
-// +0x3c texels. Leaves the overlay off if the resource group is missing.
+// turn the overlay on with the cursor at (16, 16). The image (HalImage) has a palette of 16 colours. Leaves the overlay off if the resource group is missing.
 void __fastcall hal_DebugFontInit(u32 thread)
 {
     g_halDebugEnable = 0;
@@ -42,7 +41,7 @@ void __fastcall hal_DebugFontInit(u32 thread)
     if (group == -1)
         return;
     u32 len = gsys_GetResourceLength(group, "dbg_font");
-    u8* img = gsys_malloc(len, 8);
+    HalImage* img = gsys_malloc(len, 8);
     int slot = gsys_LoadResource(thread, NULL, group, "dbg_font", 0);
     gsys_GetData(thread, NULL, slot, 0, len, img);
     gsys_UnloadResource(thread, slot);
@@ -52,15 +51,15 @@ void __fastcall hal_DebugFontInit(u32 thread)
     memset(&mat, 0, sizeof mat);
     memset(&tex, 0, sizeof tex);
     memcpy(mat.name, "dbg_fontmat", 12);
-    tex.mip[0] = img + 0x3c;
-    tex.palette = img + 0xc;
+    tex.mip[0] = img->data + 16 * 3;
+    tex.palette = img->data;
     tex.name = "dbg_fonttex";
-    tex.width = *(u16*)(img + 4);
-    tex.height = *(u16*)(img + 6);
+    tex.width = img->width;
+    tex.height = img->height;
     g_halDebugFontW = tex.width;
     g_halDebugFontH = tex.height;
     tex.mipCount = 1;
-    tex.flags = (u16)(img[0] | 0x4000);
+    tex.flags = (u16)((u8)img->kind | 0x4000);
     g_halDebugFontMaterial = (u16)hal_MaterialCreateAuto(&mat, &tex, 1);
     gsys_free(img);
     gsys_UnregisterResource(group);
@@ -76,7 +75,7 @@ static u8* DLReserve(u8* p, u32 n)
 {
     if (p + n > g_halDLEnd) {
         *p = 0xff;
-        p = (u8*)hal_DLAllocBlock() + 8;
+        p = ((HalDLBlock*)hal_DLAllocBlock())->data;
         g_halDLEnd = p + 0xfff;
     }
     return p;
@@ -118,16 +117,17 @@ u8* __fastcall hal_EmitDebugText(u8* dl)
             f32 u0 = (f32)(col * 8) / (g_halDebugFontW - 1);
             f32 v0 = (f32)(row * 7) / (g_halDebugFontH - 1);
             dl = DLReserve(dl, 0x28);
-            dl[0] = 0x40;
-            *(f32*)(dl + 0x04) = (f32)g_halDebugChars[i].x;
-            *(f32*)(dl + 0x08) = (f32)g_halDebugChars[i].y;
-            *(f32*)(dl + 0x0c) = (f32)(g_halDebugChars[i].x + 8);
-            *(f32*)(dl + 0x10) = (f32)(g_halDebugChars[i].y + 7);
-            *(f32*)(dl + 0x14) = u0;
-            *(f32*)(dl + 0x18) = v0;
-            *(f32*)(dl + 0x1c) = 8.0f / g_halDebugFontW + u0;
-            *(f32*)(dl + 0x20) = 7.0f / g_halDebugFontH + v0;
-            dl[0x24] = dl[0x25] = dl[0x26] = dl[0x27] = 0xff;
+            HalDLRect* r = (HalDLRect*)dl;
+            r->op = DLOP_RECT2D;
+            r->x0 = (f32)g_halDebugChars[i].x;
+            r->y0 = (f32)g_halDebugChars[i].y;
+            r->x1 = (f32)(g_halDebugChars[i].x + 8);
+            r->y1 = (f32)(g_halDebugChars[i].y + 7);
+            r->u0 = u0;
+            r->v0 = v0;
+            r->u1 = 8.0f / g_halDebugFontW + u0;
+            r->v1 = 7.0f / g_halDebugFontH + v0;
+            r->r = r->g = r->b = r->a = 0xff;
             dl += 0x28;
         }
         g_halDebugCharCount = 0;

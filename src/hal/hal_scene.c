@@ -7,6 +7,7 @@
 // a pair of matrices (modelView, viewToModel) stored in the per-frame matrix pool.
 #include "re/hook.h"
 #include "hal/hal.h"
+#include "main/object.h"
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -25,13 +26,14 @@ RE_FUNC(0x005682E0, void, __fastcall, hal_MtxMul, (HalMatrix* a, HalMatrix* b, H
 
 #define g_halDriverType    RE_GLOBAL(0x00790830, u8)
 #define g_halFrameStamp    RE_GLOBAL(0x00790814, u32)
-#define g_halSolidList     RE_ARRAY(0x0073dd20, HalSolidEntry)   // [HAL_MAX_SOLID_LISTS]
+RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);  // [HAL_MAX_SOLID_LISTS]
 #define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
-#define g_halTransList     RE_ARRAY(0x00797e80, HalTransEntry)   // [HAL_MAX_TRANS_LISTS]
+RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);  // [HAL_MAX_TRANS_LISTS]
 #define g_halTransCount    RE_GLOBAL(0x00796654, u32)
-#define g_halTransBuckets  RE_ARRAY(0x00796660, HalTransEntry*)  // [view][0x60]; 64 depth buckets used
+RE_VAR(0x00796660, HalTransEntry*[0x600], g_halTransBuckets);  // [view][0x60]; 64 depth buckets used
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
-#define g_halMatrixPoolCur RE_GLOBAL(0x0073d7c4, HalMatrix*)
+RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
+RE_VAR_DEF(0x0073D7C4, 0x4, HalMatrix *, g_halMatrixPoolCur);
 #define g_halObjectsDrawn  RE_GLOBAL(0x0073d7b0, u32)           // stat: objects submitted this frame
 
 // HalObject.flags2 bits (per-view state, cleared by hal_ClearObjectViewFlags)
@@ -74,7 +76,7 @@ u32 __fastcall hal_CompileObject(HalObject* obj, HalMatrix* parent, HalView* vie
         hal_BuildMeshDL(&modelView, NULL, obj, NULL, 0);
     } else {
         hal_MtxInverse(&viewToModel, parent);
-        hal_MtxInverse(&modelView, (HalMatrix*)((u8*)view + 0x2c)); // view matrix inside HalView
+        hal_MtxInverse(&modelView, &view->matrix);
         hal_MtxMul(&modelView, parent, &modelView);
         hal_BuildMeshDL(&modelView, &viewToModel, obj, view, 0);
     }
@@ -183,8 +185,8 @@ u8 __fastcall hal_DrawNodeList(HalNode* node, HalMatrix* parentModelView, HalMat
     do {
         HalMatrix modelView, viewToModel, tmp;
 #ifdef RE_MODERN_RENDERER
-        // A model instance links its node at +0xc (select_craft.c's Hangar_UpdateVisible).
-        noCast = outerNoCast || (modern_RtShadows() && modern_RtIsNoCast((const u8*)node - 0xc));
+        // A model instance links its first node (select_craft.c's Hangar_UpdateVisible).
+        noCast = outerNoCast || (modern_RtShadows() && modern_RtIsNoCast((const u8*)node - offsetof(ModelInst, nodes)));
 #endif
         hal_MtxMul(parentModelView, &node->local, &modelView);
         if (!parentViewToModel) {

@@ -6,6 +6,9 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
+RE_VAR(0x006C52BC, LecShareHost *, ImgWriteAuto_host);
+RE_VAR(0x006C5C08, LecShareHost *, ImgAuto_host);
 
 #define STR(a) ((char *)(a))
 
@@ -279,8 +282,8 @@ char *__cdecl ImgWriteAuto_Describe(s32 what)
     }
     if (what < 100 || what >= 120)
         return STR(RE_ADDR(0x006C52C4));
-    return imgChainDescribe(RE_GLOBAL(0x006C52BC, LecShareHost *), STR(RE_ADDR(0x0063628C)), STR(RE_ADDR(0x006362A4)),
-                            (void *)RE_ADDR(0x00636048), what, STR(RE_ADDR(0x006C52C4)));
+    return imgChainDescribe(ImgWriteAuto_host, STR(RE_ADDR(0x0063628C)), STR(RE_ADDR(0x006362A4)),
+                            g_imgWriteAutoTable, what, STR(RE_ADDR(0x006C52C4)));
 }
 RE_HOOK(0x0053693D, ImgWriteAuto_Describe);
 
@@ -295,7 +298,7 @@ char *__cdecl ImgAuto_Describe(s32 what)
     }
     if (what < 100 || what >= 120)
         return STR(RE_ADDR(0x006C5C10));
-    return imgChainDescribe(RE_GLOBAL(0x006C5C08, LecShareHost *), STR(RE_ADDR(0x00637B80)), STR(RE_ADDR(0x00637B98)),
-                            (void *)RE_ADDR(0x00637910), what, STR(RE_ADDR(0x006C5C10)));
+    return imgChainDescribe(ImgAuto_host, STR(RE_ADDR(0x00637B80)), STR(RE_ADDR(0x00637B98)),
+                            g_imgAutoTable, what, STR(RE_ADDR(0x006C5C10)));
 }
 RE_HOOK(0x0053CAAD, ImgAuto_Describe);

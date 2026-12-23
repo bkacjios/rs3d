@@ -12,14 +12,19 @@
 #define g_dataFXTab       RE_ARRAY(0x007CCBE0, FxTab)
 #define g_dataNumSDirs    RE_GLOBAL(0x007CD7E0, int32_t)
 #define g_dataNumLayers   RE_GLOBAL(0x007CD7E4, int32_t)
-#define g_dataLayerTab    RE_ARRAY(0x007CD800, DataIdPtr)
-#define g_dataSDirTab     RE_ARRAY(0x007CE000, DataSDirRef)
+RE_VAR(0x007CD800, DataIdPtr[256], g_dataLayerTab);
+RE_VAR_DEF(0x007CD800, 0x800, DataIdPtr[256], g_dataLayerTab);
+RE_VAR(0x007CE000, DataSDirRef[256], g_dataSDirTab);
+RE_VAR_DEF(0x007CE000, 0xc00, DataSDirRef[256], g_dataSDirTab);
 #define g_dataNumCurves   RE_GLOBAL(0x007D0E40, int32_t)
-#define g_dataCurveTab    RE_ARRAY(0x007D0E60, DataIdPtr)
+RE_VAR(0x007D0E60, DataIdPtr[256], g_dataCurveTab);
+RE_VAR_DEF(0x007D0E60, 0x800, DataIdPtr[256], g_dataCurveTab);
 #define g_dataNumKeymaps  RE_GLOBAL(0x007D1740, int32_t)
-#define g_dataKeymapTab   RE_ARRAY(0x007D1760, DataIdPtr)
+RE_VAR(0x007D1760, DataIdPtr[256], g_dataKeymapTab);
+RE_VAR_DEF(0x007D1760, 0x800, DataIdPtr[256], g_dataKeymapTab);
 #define g_dataNumMacros   RE_GLOBAL(0x007D8380, int32_t)
-#define g_dataMacroTab    RE_ARRAY(0x007D83A0, DataIdPtr)
+RE_VAR(0x007D83A0, DataIdPtr[1024], g_dataMacroTab);
+RE_VAR_DEF(0x007D83A0, 0x2000, DataIdPtr[1024], g_dataMacroTab);
 #define g_dataMacroHash   RE_ARRAY(0x007DE920, MacroHash)
 
 static const int kMaxEntries = 256;     // keymaps, layers, curves, sdirs, fx
@@ -315,7 +320,7 @@ int32_t __fastcall dataGetSample(uint16_t id, SampleInfo* out)
     const uint32_t* rec = e->sdirInfo;      // rateKey, lenFormat, loopStart, loopLength
     out->info = rec[0];
     out->addr = e->sampleData;
-    out->extraData = NULL;
+    out->start = 0;
     out->loop = rec[2];
     out->length = rec[1] & 0xFFFFFF;
     out->loopLength = rec[3];

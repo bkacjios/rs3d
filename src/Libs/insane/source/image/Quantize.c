@@ -12,12 +12,13 @@
 // function again (the original recurses without end when no table is loaded).
 RE_FUNC(0x0051CA71, u8, __cdecl, Pal_LookupBoxTable, (void *tab, s32 count, u8 r, u8 g, u8 b));
 RE_FUNC(0x0051C400, s32, __cdecl, Pal_FindNearestColorFwd, (void *pal, s32 first, s32 count, s32 r, s32 g, s32 b));
-#define g_palBoxTable RE_GLOBAL(0x006A5F60, void *)
+RE_VAR(0x006A5F60, void *, g_boxTable);
+RE_VAR_DEF(0x006A5F60, 0x4, void *, g_boxTable);
 
 s32 __cdecl Pal_NearestOrBox(void *pal, s32 first, s32 count, s32 r, s32 g, s32 b)
 {
-    if (g_palBoxTable != 0)
-        return Pal_LookupBoxTable(g_palBoxTable, 0x100, (u8)r, (u8)g, (u8)b);
+    if (g_boxTable != 0)
+        return Pal_LookupBoxTable(g_boxTable, 0x100, (u8)r, (u8)g, (u8)b);
     return Pal_FindNearestColorFwd(pal, first, count, r, g, b);
 }
 RE_HOOK(0x0050163C, Pal_NearestOrBox);

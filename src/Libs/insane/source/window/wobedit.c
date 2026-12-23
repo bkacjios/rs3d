@@ -1,8 +1,6 @@
 // Libs/insane/source/window/wobedit.c (F:\btm\INSANE\source\WINDOW\Wob_edit.c): the multi-line text editor
-// control of the GUI module. The editor state `ed` (reached through window +0x4c) holds, among others:
-//   +0x04 event callback, +0x0c parent, +0x10 id, +0x14 scroll bar window, +0x1c max rows, +0x20 used rows,
-//   +0x24 visible columns, +0x28 visible rows, +0x2c / +0x30 scroll x / y, +0x34 / +0x38 cursor relative to the
-//   view, +0x3c / +0x40 selection anchor (absolute), +0x5c text rows of 256 bytes each.
+// control of the GUI module. The editor state is a
+// WobEditCtl (dialog.h).
 // The clipboard is a pair of globals: 0x72b538 rows (256 bytes each) and 0x72b53c row count.
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include <string.h>
@@ -13,113 +11,117 @@
 #include "Libs/insane/source/window/dialog.h"
 #include "Libs/insane/source/window/bitdraw.h"
 
-#define F(p, off) (*(s32 *)((u8 *)(p) + (off)))
-#define ROW(ed, x, y) ((char *)(ed) + 0x5c + ((y) << 8) + (x))
+#define ROW(ed, x, y) ((char *)(ed)->text + ((y) << 8) + (x))
 
 RE_FUNC(0x00566EE7, void, __cdecl, Win_Invalidate_w, (void *win, void *rect, s32 flag));
 RE_FUNC(0x00567119, void, __cdecl, Win_Update_w, (void *win, void *clip, s32 flag));
 RE_FUNC(0x0055A1F0, s32, __cdecl, Dlg_Slot30_w,
-        (void *parent, const char *title, s32 a, const char *label, s32 *value, s32 lo, s32 hi));
+        (void *parent, const char *title, s32 count, ...));   // text, value, lo, hi of each row
 s32 __cdecl WobEdit_StrLen(const char *s);
-void __cdecl WobEdit_PadRow(u8 *ed, s32 n, s32 row);
+void __cdecl WobEdit_PadRow(WobEditCtl *ed, s32 n, s32 row);
 
 typedef struct WobMemSvc {
     void *(*Alloc)(u32 size, const char *file, s32 line);
     void (*Free)(void *p, const char *file, s32 line);
 } WobMemSvc;
-#define g_wobMem RE_GLOBAL(0x0072B54C, WobMemSvc *)
-#define g_clipRows RE_GLOBAL(0x0072B538, char *)
+#define g_wobMem RE_VIEW(WobMemSvc *, g_svcMemory)
+RE_VAR(0x0063A988, const char *[5], g_editMenuItems);
+RE_VAR_DATA(0x0063A988, 0x14, const char *[5], g_editMenuItems,
+{
+    "Cut     (CTRL-X)", "Copy    (CTRL-C)", "Paste   (CTRL-V)", "", "Goto... (CTRL-G)",
+});
+RE_VAR(0x0072B538, char *, g_clipRows);
+RE_VAR_DEF(0x0072B538, 0x4, char *, g_clipRows);
 #define g_clipCount RE_GLOBAL(0x0072B53C, s32)
 
 // 00560b45: scrolls the view so the cursor (col, row) is visible, then recomputes the cursor position.
-void __cdecl WobEdit_ScrollToCursor(u8 *ed, s32 col, s32 row)
+void __cdecl WobEdit_ScrollToCursor(WobEditCtl *ed, s32 col, s32 row)
 {
-    if (F(ed, 0x30) > row - 1)
-        F(ed, 0x30) = row - 1;
-    else if (F(ed, 0x30) < row + 1 - F(ed, 0x28))
-        F(ed, 0x30) = row + 1 - F(ed, 0x28);
-    if (F(ed, 0x2c) > col - 1)
-        F(ed, 0x2c) = col - 1;
-    else if (F(ed, 0x2c) < col + 1 - F(ed, 0x24))
-        F(ed, 0x2c) = col + 1 - F(ed, 0x24);
-    if (F(ed, 0x2c) < 0)
-        F(ed, 0x2c) = 0;
-    if (F(ed, 0x30) < 0)
-        F(ed, 0x30) = 0;
-    F(ed, 0x34) = col - F(ed, 0x2c);
-    F(ed, 0x38) = row - F(ed, 0x30);
-    F(ed, 0x3c) = F(ed, 0x34) + F(ed, 0x2c);
-    F(ed, 0x40) = F(ed, 0x38) + F(ed, 0x30);
+    if (ed->scrollY > row - 1)
+        ed->scrollY = row - 1;
+    else if (ed->scrollY < row + 1 - ed->rows)
+        ed->scrollY = row + 1 - ed->rows;
+    if (ed->scrollX > col - 1)
+        ed->scrollX = col - 1;
+    else if (ed->scrollX < col + 1 - ed->cols)
+        ed->scrollX = col + 1 - ed->cols;
+    if (ed->scrollX < 0)
+        ed->scrollX = 0;
+    if (ed->scrollY < 0)
+        ed->scrollY = 0;
+    ed->curX = col - ed->scrollX;
+    ed->curY = row - ed->scrollY;
+    ed->anchorX = ed->curX + ed->scrollX;
+    ed->anchorY = ed->curY + ed->scrollY;
 }
 RE_HOOK(0x00560B45, WobEdit_ScrollToCursor);
 
 // 005611e1: updates the two range controls of the scroll bar window (vertical, then horizontal).
-void __cdecl WobEdit_UpdateScrollBars(void *win, u8 *ed)
+void __cdecl WobEdit_UpdateScrollBars(void *win, WobEditCtl *ed)
 {
-    s32 rows = F(ed, 0x20) > F(ed, 0x30) + F(ed, 0x28) ? F(ed, 0x20) : F(ed, 0x30) + F(ed, 0x28);
-    u8 *bar = *(u8 **)(ed + 0x14);
-    typedef s32(__cdecl * BarFn)(void *, s32, s32, s32, s32, s32, s32, s32);
-    BarFn fn = *(BarFn *)(bar + 0x50);
+    s32 rows = ed->usedRows > ed->scrollY + ed->rows ? ed->usedRows : ed->scrollY + ed->rows;
+    GuiWindow *bar = ed->vscroll;
+    GuiWinProc fn = bar->proc;
     if (fn) {
-        s32 v = rows - F(ed, 0x28);
-        fn(bar, 0xB, 0xF, 0, F(ed, 0x30), v < 0 ? 0 : v, 0, 0);
+        s32 v = rows - ed->rows;
+        fn(bar, 0xB, 0xF, 0, ed->scrollY, v < 0 ? 0 : v, 0, 0);
     }
-    fn = *(BarFn *)(bar + 0x50);
+    fn = bar->proc;
     if (fn)
-        fn(bar, 0xB, 0x10, 0, F(ed, 0x28), rows > F(ed, 0x28) ? rows : F(ed, 0x28), 0, 0);
+        fn(bar, 0xB, 0x10, 0, ed->rows, rows > ed->rows ? rows : ed->rows, 0, 0);
 }
 RE_HOOK(0x005611E1, WobEdit_UpdateScrollBars);
 
 // 005610e5: opens `n` blank rows at `row` (shifting the rows below down). Returns -1 if they do not fit.
-s32 __cdecl WobEdit_InsertRows(u8 *ed, s32 row, s32 n)
+s32 __cdecl WobEdit_InsertRows(WobEditCtl *ed, s32 row, s32 n)
 {
-    if (row >= F(ed, 0x20) && row < F(ed, 0x1c)) {
-        while (F(ed, 0x20) <= row && F(ed, 0x20) < F(ed, 0x1c)) {
-            *ROW(ed, 0, F(ed, 0x20)) = 0;
-            F(ed, 0x20)++;
+    if (row >= ed->usedRows && row < ed->maxRows) {
+        while (ed->usedRows <= row && ed->usedRows < ed->maxRows) {
+            *ROW(ed, 0, ed->usedRows) = 0;
+            ed->usedRows++;
         }
     }
-    if (F(ed, 0x20) + n > F(ed, 0x1c))
+    if (ed->usedRows + n > ed->maxRows)
         return -1;
-    memmove(ROW(ed, 0, row + n), ROW(ed, 0, row), (F(ed, 0x20) - row) << 8);
-    F(ed, 0x20) += n;
+    memmove(ROW(ed, 0, row + n), ROW(ed, 0, row), (ed->usedRows - row) << 8);
+    ed->usedRows += n;
     return 0;
 }
 RE_HOOK(0x005610E5, WobEdit_InsertRows);
 
 // 00560aa0: pastes the clipboard rows at the cursor row.
-void __cdecl WobEdit_Paste(u8 *ed)
+void __cdecl WobEdit_Paste(WobEditCtl *ed)
 {
     if (g_clipCount == 0 || g_clipRows == 0)
         return;
-    if (WobEdit_InsertRows(ed, F(ed, 0x30) + F(ed, 0x38), g_clipCount) != 0)
+    if (WobEdit_InsertRows(ed, ed->scrollY + ed->curY, g_clipCount) != 0)
         return;
-    memcpy(ROW(ed, 0, F(ed, 0x38) + F(ed, 0x30)), g_clipRows, g_clipCount << 8);
-    WobEdit_ScrollToCursor(ed, F(ed, 0x2c) + F(ed, 0x34), F(ed, 0x30) + F(ed, 0x38) + g_clipCount);
+    memcpy(ROW(ed, 0, ed->curY + ed->scrollY), g_clipRows, g_clipCount << 8);
+    WobEdit_ScrollToCursor(ed, ed->scrollX + ed->curX, ed->scrollY + ed->curY + g_clipCount);
 }
 RE_HOOK(0x00560AA0, WobEdit_Paste);
 
-// 00560c36: copy and/or cut the selection (anchor 0x3c/0x40 .. cursor). extend: an empty selection means
+// 00560c36: copy and/or cut the selection (anchor .. cursor). extend: an empty selection means
 // the whole current line.
-void __cdecl WobEdit_CopyCut(u8 *ed, s32 copy, s32 cut, s32 extend)
+void __cdecl WobEdit_CopyCut(WobEditCtl *ed, s32 copy, s32 cut, s32 extend)
 {
     s32 x1, y1, x2, y2;
-    s32 curX = F(ed, 0x34) + F(ed, 0x2c);
-    s32 curY = F(ed, 0x38) + F(ed, 0x30);
-    if (F(ed, 0x40) < curY) {
-        x1 = F(ed, 0x3c);
-        y1 = F(ed, 0x40);
+    s32 curX = ed->curX + ed->scrollX;
+    s32 curY = ed->curY + ed->scrollY;
+    if (ed->anchorY < curY) {
+        x1 = ed->anchorX;
+        y1 = ed->anchorY;
         x2 = curX;
         y2 = curY;
-    } else if (F(ed, 0x40) > curY) {
-        x2 = F(ed, 0x3c);
-        y2 = F(ed, 0x40);
+    } else if (ed->anchorY > curY) {
+        x2 = ed->anchorX;
+        y2 = ed->anchorY;
         x1 = curX;
         y1 = curY;
     } else {
-        x1 = curX < F(ed, 0x3c) ? curX : F(ed, 0x3c);
-        x2 = curX > F(ed, 0x3c) ? curX : F(ed, 0x3c);
-        y1 = F(ed, 0x40);
+        x1 = curX < ed->anchorX ? curX : ed->anchorX;
+        x2 = curX > ed->anchorX ? curX : ed->anchorX;
+        y1 = ed->anchorY;
         y2 = y1;
     }
     if (extend && x1 == x2 && y1 == y2) {
@@ -131,14 +133,14 @@ void __cdecl WobEdit_CopyCut(u8 *ed, s32 copy, s32 cut, s32 extend)
         x2 = 0;
         y2++;
     }
-    if (y2 >= F(ed, 0x20)) {
-        y2 = F(ed, 0x20) - 1;
+    if (y2 >= ed->usedRows) {
+        y2 = ed->usedRows - 1;
         x2 = WobEdit_StrLen(ROW(ed, 0, y2));
     }
     WobEdit_PadRow(ed, x1, y1);
     char *p1 = ROW(ed, x1, y1);
     char *p2 = ROW(ed, x2, y2);
-    if (!((u32)p2 > (u32)p1 && strlen(p1) + strlen(p2) < 0x100))
+    if (!((uintptr_t)p2 > (uintptr_t)p1 && strlen(p1) + strlen(p2) < 0x100))
         return;
     if (copy) {
         if (g_clipRows != 0) {
@@ -157,7 +159,7 @@ void __cdecl WobEdit_CopyCut(u8 *ed, s32 copy, s32 cut, s32 extend)
                 strcpy(g_clipRows, ROW(ed, x1, y1));
                 for (s32 i = 1; i <= y2 - y1; i++)
                     strcpy(g_clipRows + (i << 8), ROW(ed, 0, y1 + i));
-                g_clipRows[(u32)p2 + ((y2 - y1) << 8) - (u32)ROW(ed, 0, y2)] = 0;
+                g_clipRows[(uintptr_t)p2 + ((y2 - y1) << 8) - (uintptr_t)ROW(ed, 0, y2)] = 0;
             }
         }
     }
@@ -165,8 +167,8 @@ void __cdecl WobEdit_CopyCut(u8 *ed, s32 copy, s32 cut, s32 extend)
         // the original CRT strcpy (copies forwards, the regions overlap: glibc's strcpy would not give the same bytes)
         Dlg_Strcpy(p1, p2);
         if (y2 > y1) {
-            memmove(ROW(ed, 0, y1 + 1), ROW(ed, 0, y2 + 1), (F(ed, 0x20) - y2 - 1) << 8);
-            F(ed, 0x20) -= y2 - y1;
+            memmove(ROW(ed, 0, y1 + 1), ROW(ed, 0, y2 + 1), (ed->usedRows - y2 - 1) << 8);
+            ed->usedRows -= y2 - y1;
         }
         WobEdit_ScrollToCursor(ed, x1, y1);
     }
@@ -174,17 +176,17 @@ void __cdecl WobEdit_CopyCut(u8 *ed, s32 copy, s32 cut, s32 extend)
 RE_HOOK(0x00560C36, WobEdit_CopyCut);
 
 // 005612dd: scroll bar event callback (msg 5): stores the new top row and refreshes.
-s32 __cdecl WobEdit_ScrollBarProc(void *win, s32 msg, s32 code, u8 *bar, s32 value)
+s32 __cdecl WobEdit_ScrollBarProc(void *win, s32 msg, s32 code, GuiWindow *bar, s32 value)
 {
     if (msg != 5)
         return 2;
-    u8 *ed = *(u8 **)(bar + 0x4c);
-    s32 moved = !(F(ed, 0x3c) == F(ed, 0x34) + F(ed, 0x2c) && F(ed, 0x40) == F(ed, 0x38) + F(ed, 0x30));
-    F(ed, 0x30) = value;
+    WobEditCtl *ed = bar->classData;
+    s32 moved = !(ed->anchorX == ed->curX + ed->scrollX && ed->anchorY == ed->curY + ed->scrollY);
+    ed->scrollY = value;
     if (!moved)
-        F(ed, 0x40) = F(ed, 0x38) + F(ed, 0x30);
+        ed->anchorY = ed->curY + ed->scrollY;
     if (code != 7)
-        WobEdit_UpdateScrollBars(bar, *(u8 **)(bar + 0x4c));
+        WobEdit_UpdateScrollBars(bar, bar->classData);
     Win_Invalidate_w(bar, 0, 0);
     Win_Update_w(bar, 0, 0);
     return 1;
@@ -192,9 +194,9 @@ s32 __cdecl WobEdit_ScrollBarProc(void *win, s32 msg, s32 code, u8 *bar, s32 val
 RE_HOOK(0x005612DD, WobEdit_ScrollBarProc);
 
 // 0056139e: editor command callback (msg 5): 0 copy+cut, 1 copy, 2 paste, 4 goto line.
-s32 __cdecl WobEdit_CommandProc(void *win, s32 msg, s32 unused, u8 *bar, s32 cmd)
+s32 __cdecl WobEdit_CommandProc(void *win, s32 msg, s32 unused, GuiWindow *bar, s32 cmd)
 {
-    u8 *ed = *(u8 **)(bar + 0x4c);
+    WobEditCtl *ed = bar->classData;
     if (msg != 5)
         return 2;
     switch (cmd) {
@@ -208,17 +210,16 @@ s32 __cdecl WobEdit_CommandProc(void *win, s32 msg, s32 unused, u8 *bar, s32 cmd
         WobEdit_Paste(ed);
         break;
     case 4: {
-        s32 line = F(ed, 0x38) + F(ed, 0x30) + 1;
-        if (Dlg_Slot30_w(*(void **)(ed + 0xC), "Goto Line...", 1, "Line", &line, 1, F(ed, 0x20)) == 0)
+        s32 line = ed->curY + ed->scrollY + 1;
+        if (Dlg_Slot30_w((void *)ed->colors, "Goto Line...", 1, "Line", &line, 1, ed->usedRows) == 0)
             WobEdit_ScrollToCursor(ed, 0, line - 1);
         break;
     }
     }
     Win_Invalidate_w(bar, 0, 0);
     Win_Update_w(bar, 0, 0);
-    typedef s32(__cdecl * EdCb)(void *, s32, s32, s32, s32, s32, s32, s32);
-    if (*(EdCb *)(ed + 4))
-        (*(EdCb *)(ed + 4))(bar, 8, 0xD, F(ed, 0x10), 0, 0, 0, 0);
+    if (ed->notify)
+        ed->notify(bar, 8, 0xD, ed->cookie, 0, 0, 0, 0);
     return 1;
 }
 RE_HOOK(0x0056139E, WobEdit_CommandProc);
@@ -245,7 +246,7 @@ static inline s32 WobEdit_Unit(s32 min)
 // "Edit" menu button (Cut / Copy / Paste / Goto, items at 0063a988, keys at 0063a9a0) in the top left corner. `text`
 // (CR LF or LF separated, may be NULL) fills the rows, at most `maxRows` rows of 255 characters (more characters of a
 // line are dropped; CR is skipped). The rows are only cleared when there is text. Returns 0 or the Win_Create error.
-s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie,
+s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie,
                            u32 flags, const GuiColors *colors, const char *text, s32 maxRows)
 {
     GuiWindow *win;
@@ -259,7 +260,7 @@ s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, 
     wf |= (flags & 0x800) ? GWF_H_ADD_PARENT : 0;
     wf |= (flags & 0x1000) ? GWF_X_FROM_RIGHT : 0;
     wf |= (flags & 0x2000) ? GWF_Y_FROM_BOTTOM : 0;
-    s32 res = Win_Create(&win, parent, x, y, w, h, (GuiWinProc)RE_CODE(0x0055F150), 0, wf, 0, (maxRows << 8) + 0x60);
+    s32 res = Win_Create(&win, parent, x, y, w, h, (GuiWinProc)RE_CODE(0x0055F150), 0, wf, 0, (maxRows << 8) + sizeof(WobEditCtl) + 4);
     if (res != 0)
         return res;
     WobEditCtl *ed = win->classData;
@@ -310,13 +311,13 @@ s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, 
     }
     s32 u = WobEdit_Unit(0x10);
     Win_CreateScrollBar(&ed->vscroll, 0x29, win, ((win->surfaceRect.w - u - 2) - win->surfaceRect.w) + u, u + 1, u,
-                        (win->surfaceRect.h - u - 4) - win->surfaceRect.h, (GuiNotifyFn)RE_CODE(0x005612DD), (s32)win, 0x1800, colors, 0,
+                        (win->surfaceRect.h - u - 4) - win->surfaceRect.h, (GuiNotifyFn)RE_CODE(0x005612DD), (intptr_t)win, 0x1800, colors, 0,
                         maxRows, ed->rows, maxRows, ed->rows);
-    Win_CreateChoice(&ed->menu, 0x1e, win, 4, 1, u << 2, u, (GuiNotifyFn)RE_CODE(0x0056139E), (s32)win, 0, colors, (const char *)RE_ADDR(0x0063AA04),
-                     0x4065, (const char **)RE_ADDR(0x0063A988), 5, (const s32 *)RE_ADDR(0x0063A9A0));
+    Win_CreateChoice(&ed->menu, 0x1e, win, 4, 1, u << 2, u, (GuiNotifyFn)RE_CODE(0x0056139E), (intptr_t)win, 0, colors, (const char *)RE_ADDR(0x0063AA04),
+                     0x4065, g_editMenuItems, 5, (const s32 *)RE_ADDR(0x0063A9A0));
     if ((flags & 1) != 0)
         Win_ActivatePrevious(win);
-    WobEdit_UpdateScrollBars(win, (u8 *)ed);
+    WobEdit_UpdateScrollBars(win, ed);
     return 0;
 }
 RE_HOOK(0x0055EB00, Dlg_TextEditor);
@@ -455,10 +456,10 @@ static void WobEdit_CursorLeft(WobEditCtl *ed)
 static void WobEdit_Delete(WobEditCtl *ed)
 {
     if (ed->anchorX != ed->curX + ed->scrollX || ed->anchorY != ed->curY + ed->scrollY) {
-        WobEdit_CopyCut((u8 *)ed, 1, 1, 0);
+        WobEdit_CopyCut(ed, 1, 1, 0);
     } else {
         WobEdit_CursorRight(ed);
-        WobEdit_CopyCut((u8 *)ed, 0, 1, 0);
+        WobEdit_CopyCut(ed, 0, 1, 0);
     }
 }
 
@@ -478,7 +479,7 @@ static void __cdecl WobEdit_Key(GuiWindow *win, WobEditCtl *ed, s32 key)
     char *row = ed->text[ed->curY + ed->scrollY];
     switch (key) {
     case 0xd: // Enter
-        if (WobEdit_InsertRows((u8 *)ed, ed->scrollY + ed->curY, 1) == 0) {
+        if (WobEdit_InsertRows(ed, ed->scrollY + ed->curY, 1) == 0) {
             char *tail = row + (ed->scrollX + ed->curX);
             Dlg_Strcpy(row + 0x100, tail);
             *tail = 0;
@@ -503,7 +504,7 @@ static void __cdecl WobEdit_Key(GuiWindow *win, WobEditCtl *ed, s32 key)
         WobEdit_Delete(ed);
         break;
     case 0x152: // Insert
-        WobEdit_Paste((u8 *)ed);
+        WobEdit_Paste(ed);
         break;
     case 0x147: // Home
         if (g_wobKeyPrev != 0x147) {
@@ -565,7 +566,7 @@ static void __cdecl WobEdit_Key(GuiWindow *win, WobEditCtl *ed, s32 key)
                 ed->usedRows++;
             }
         }
-        WobEdit_PadRow((u8 *)ed, ed->scrollX + ed->curX, ed->scrollY + ed->curY);
+        WobEdit_PadRow(ed, ed->scrollX + ed->curX, ed->scrollY + ed->curY);
         if (key == 9) {
             s32 pad = 3 - ((ed->scrollX + ed->curX) % 3);
             if ((u32)(strlen(row) + pad) < 0x100) {
@@ -595,7 +596,7 @@ static void __cdecl WobEdit_Key(GuiWindow *win, WobEditCtl *ed, s32 key)
     g_wobKeyPrev2 = g_wobKeyPrev;
     g_wobKeyPrev = key;
     if (oldScrollY != ed->scrollY || oldUsed != ed->usedRows)
-        WobEdit_UpdateScrollBars(win, (u8 *)ed);
+        WobEdit_UpdateScrollBars(win, ed);
     if (g_svcKeyboard->GetKey(0) == 0 || (g_wobKeyRepeat++ & 3) == 0) {
         Win_Invalidate(win, 0, 0);
         Win_Update(win, 0, 0);
@@ -609,7 +610,7 @@ RE_HOOK(0x0055FDCA, WobEdit_Key);
 // (allocated with the memory service, to be freed by the caller); returns 0, or -0x65 when the text is empty or
 // the allocation failed. Message 4 (reshape, p2 = new rectangle) recomputes the text area like the creator but keeps
 // the scroll position; mouse move reports a drag only while the button is down and the editor is the active window.
-s32 __cdecl WobEdit_Proc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl WobEdit_Proc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     WobEditCtl *ed = win->classData;
     s32 res = 0;

@@ -1,12 +1,15 @@
 // Projectile spawning (src/weapons/weapons.c, 0x004c3d33..). Decompiled from ROGUE SQUADRON.EXE
 // v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "weapons/weapons.h"
+#include "main/viewport.h"
 #include "main/sfx.h"
 #include "main/frame_step.h"
+RE_VAR_DEF(0x0064C5B8, 0x3c, ModelDef*[15], g_LaserModels);
 
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
 // +0x18 missiles (10, 11, 14), +0x20 type 12, +0x28 type 13, +0x38 default for player 0's shots.
-#define g_WeaponDamage    RE_GLOBAL(0x0064C478, u16*)
+RE_VAR(0x0064C478, u16 *, g_WeaponDamage);
+RE_VAR_DEF(0x0064C478, 0x4, u16 *, g_WeaponDamage);
 #define g_PlayerShotCount RE_GLOBAL(0x007041D4, s32)   // shots fired by player 0 (mission stats) [I]
 
 RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty; called with 0xfa
@@ -34,7 +37,7 @@ static inline void Weapon_SetSize(ProjectileParams* p, f32 s)
 // Hit tests and light flashes (0x004c3a70..0x004c3d33).
 
 // 0x004c3a70: the object of `list` (not ignoreId; 0xffff = none) whose model the sweep
-// src->pos .. + src->vel * lead hits first (smallest out->unk_18 below 2). Quirk: *out is
+// src->pos .. + src->vel * lead hits first (smallest out->frac below 2). Quirk: *out is
 // overwritten by every model hit, so it holds the last hit tested, not necessarily the nearest.
 u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 list, WorldHit* out)
 {
@@ -49,8 +52,8 @@ u16 __cdecl Weapon_FindTargetAhead(ObjBody* src, f32 lead, u16 ignoreId, u16 lis
         if (ignoreId != 0xffff && ignoreId == id)
             continue;
         GameObj* obj = Obj_Get(id);
-        if (obj->inst && Model_RayTest(obj->inst, &src->frame.pos, &delta, out) && !(out->unk_18 >= best)) {
-            best = out->unk_18;
+        if (obj->inst && Model_RayTest(obj->inst, &src->frame.pos, &delta, out) && !(out->frac >= best)) {
+            best = out->frac;
             bestId = id;
         }
     }
@@ -92,8 +95,8 @@ static inline void Shockwave_Create(HalVec3* pos, u8 colour)
     lp.colour = colour;
     lp.colour2 = (u8)(colour + 0x10);
     lp.rate = 20.0f;
-    lp.flags = 0x300;
-    Obj_Create(((void*)(DLight_Handler)), &lp, 2, 0xf);
+    lp.flags = DLIGHT_PALETTE | DLIGHT_ONCE;
+    Obj_Create(((void*)(DLight_Handler)), &lp, OBJF_EXT_MEM, 0xf);
 }
 
 // 0x004c3c64: explosion light, palette entries 0 and 0x10.
@@ -188,29 +191,29 @@ s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* param
     u16 id;
     switch (type) {
     case 1:
-        id = Obj_Create(((void*)(Laser_Handler)), &p, 4, 0x23);
+        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_NO_MEM, 0x23);
         break;
     case 4: case 5:
-        id = Obj_Create(((void*)(Laser_Handler)), &p, 4, 0xc);
+        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_NO_MEM, 0xc);
         break;
     case 8:
-        id = Obj_Create(((void*)(Bomb_Handler)), &p, 4, 0x23);
+        id = Obj_Create(((void*)(Bomb_Handler)), &p, OBJF_NO_MEM, 0x23);
         break;
     case 9:
-        id = Obj_Create(((void*)(Bomb_Handler)), &p, 4, 0xc);
+        id = Obj_Create(((void*)(Bomb_Handler)), &p, OBJF_NO_MEM, 0xc);
         break;
     case 10: case 13: case 14:
-        id = Obj_Create(((void*)(Missile_Handler)), &p, 2, 0x23);
+        id = Obj_Create(((void*)(Missile_Handler)), &p, OBJF_EXT_MEM, 0x23);
         break;
     case 11:
-        id = Obj_Create(((void*)(Missile_Handler)), &p, 2, 0xc);
+        id = Obj_Create(((void*)(Missile_Handler)), &p, OBJF_EXT_MEM, 0xc);
         break;
     case 12:
-        id = Obj_Create(((void*)(Laser_Handler)), &p, 2, 0x23);
+        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_EXT_MEM, 0x23);
         break;
     default:
         // The player's laser (type 0) is created ahead of the AI shots.
-        id = Obj_Create(((void*)(Laser_Handler)), &p, 2, type != 0 ? 0xc : 0x23);
+        id = Obj_Create(((void*)(Laser_Handler)), &p, OBJF_EXT_MEM, type != 0 ? 0xc : 0x23);
         break;
     }
     if (id == 0xffff)
@@ -224,9 +227,10 @@ RE_HOOK(0x004C3D33, Weapon_Fire);
 
 static const char kWeaponsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\weapons\\weapons.c";
 
-static inline void* Laser_Emitter(u8 slot)
+RE_VAR_DEF(0x0064C4A8, 0x110, SND_EMITTER[4], g_LaserEmitters);
+static inline SND_EMITTER* Laser_Emitter(u8 slot)
 {
-    return g_LaserEmitters + slot * 0x44;
+    return &g_LaserEmitters[slot];
 }
 
 // Gives the bolt's MusyX emitter back to the free stack.
@@ -303,9 +307,9 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
     u16 player = Player_GetObjId(0);
     // Every third bolt starts in hit-test phase 1 or 2 (see MSG_UPDATE).
     if (g_LaserProbePhase == 1)
-        obj->flags |= 0x200;
+        obj->flags |= OBJF_PROBE_1;
     else if (g_LaserProbePhase == 2)
-        obj->flags |= 0x400;
+        obj->flags |= OBJF_PROBE_2;
     g_LaserProbePhase = (u8)((g_LaserProbePhase + 1) % 3);
 
     p->type &= LASER_TYPE_MASK;   // written back into the caller's record
@@ -318,8 +322,8 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
     } else if (obj->flags & OBJF_SMALL_MEM) {
         Assert_Fail("sizeof(LASER_VARS) <= OBJ_UMEM_SMALL_SIZE", kWeaponsFile, 0x14b);
     }
-    Model_CreateSingleInst(g_LaserModels[p->type], v);
-    ModelInst* inst = ((ModelInst*)(v->inst));
+    Model_CreateSingleInst(g_LaserModels[p->type], &v->inst.inst);
+    ModelInst* inst = &v->inst.inst;
     inst->lodDist = (u16)p->ownerId == player ? g_LaserLodPlayer : g_LaserLodOther;
 
     v->body = *((ObjBody*)(p->frame));
@@ -330,9 +334,9 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
     v->size.y = p->size[1];
     v->size.z = p->size[2];
     obj->frame = &v->body.frame;
-    // Start one frame (1/30 s) ahead, pushed forward by the model length (def +0x48 holds its
+    // Start one frame (1/30 s) ahead, pushed forward by the model length (def->radiusSq is its
     // square [I]) times the z scale.
-    f32 ahead = (f32)(crt_sqrt((double)*((f32*)(((u8*)(inst->def)) + 0x48))) *
+    f32 ahead = (f32)(crt_sqrt((double)inst->def->radiusSq) *
                       v->size.z);
     v->body.frame.pos.x = v->body.frame.fwd.x * ahead + p->frame->pos.x + v->body.vel.x * 1.0f / 30.0f;
     v->body.frame.pos.y = v->body.frame.fwd.y * ahead + p->frame->pos.y + v->body.vel.y * 1.0f / 30.0f;
@@ -371,8 +375,8 @@ static void Laser_Create(GameObj* obj, ProjectileParams* p)
         lp.colour = g_LaserLightColour[v->type];
         lp.colour2 = (u8)(g_LaserLightColour[v->type] + 0x10);
         lp.rate = 60.0f;
-        lp.flags = 0x100;
-        v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, 2, (s8)(obj->priority + 10));
+        lp.flags = DLIGHT_PALETTE;
+        v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, OBJF_EXT_MEM, (s8)(obj->priority + 10));
     } else {
         // Ask the owner for its class (MSG 0xb); class 0xd gets a ground flash instead.
         s16 query[2] = { -1, -1 };
@@ -428,35 +432,35 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
         WorldHit hit;
         u32 phase = g_RenderFrameCount % 3;
         u16 hitId;
-        if (phase == 0 && (obj->flags & 0x600) == 0) {
+        if (phase == 0 && (obj->flags & (OBJF_PROBE_1 | OBJF_PROBE_2)) == 0) {
             hitId = Laser_Probe(v, *dtp, &hit);
-            if (hitId != 0xffff && hit.unk_18 > 0.34f) {
+            if (hitId != 0xffff && hit.frac > 0.34f) {
                 hitId = 0xffff;
-                if (hit.unk_18 > 0.67f)
-                    obj->flags |= 0x400;
+                if (hit.frac > 0.67f)
+                    obj->flags |= OBJF_PROBE_2;
                 else
-                    obj->flags |= 0x200;
+                    obj->flags |= OBJF_PROBE_1;
             }
-        } else if (phase == 1 && (obj->flags & 0x600) == 0x200) {
+        } else if (phase == 1 && (obj->flags & (OBJF_PROBE_1 | OBJF_PROBE_2)) == OBJF_PROBE_1) {
             hitId = Laser_Probe(v, *dtp, &hit);
-            if (hitId != 0xffff && hit.unk_18 > 0.34f) {
+            if (hitId != 0xffff && hit.frac > 0.34f) {
                 hitId = 0xffff;
-                if (hit.unk_18 > 0.67f) {
-                    obj->flags &= 0xf9ff;
+                if (hit.frac > 0.67f) {
+                    obj->flags &= (u16)~(OBJF_PROBE_1 | OBJF_PROBE_2);
                 } else {
-                    obj->flags &= 0xfdff;
-                    obj->flags |= 0x400;
+                    obj->flags &= (u16)~OBJF_PROBE_1;
+                    obj->flags |= OBJF_PROBE_2;
                 }
             }
-        } else if (phase == 2 && (obj->flags & 0x600) == 0x400) {
+        } else if (phase == 2 && (obj->flags & (OBJF_PROBE_1 | OBJF_PROBE_2)) == OBJF_PROBE_2) {
             hitId = Laser_Probe(v, *dtp, &hit);
-            if (hitId != 0xffff && hit.unk_18 > 0.34f) {
+            if (hitId != 0xffff && hit.frac > 0.34f) {
                 hitId = 0xffff;
-                if (hit.unk_18 > 0.67f) {
-                    obj->flags |= 0x200;
-                    obj->flags &= 0xfbff;
+                if (hit.frac > 0.67f) {
+                    obj->flags |= OBJF_PROBE_1;
+                    obj->flags &= (u16)~OBJF_PROBE_2;
                 } else {
-                    obj->flags &= 0xf9ff;
+                    obj->flags &= (u16)~(OBJF_PROBE_1 | OBJF_PROBE_2);
                 }
             }
         } else {
@@ -467,7 +471,7 @@ static void Laser_Update(GameObj* obj, LaserVars* v, f32* dtp)
                 g_PlayerHitCount = g_PlayerHitCount + 1;
             ObjHitMsg m;
             m.sourceId = (s16)obj->id;
-            m.unk_02 = v->ownerId;
+            m.shooterId = v->ownerId;
             m.type = v->type & LASER_TYPE_MASK;
             m.damage = v->damage;
             m.pos = &hit.pos.x;
@@ -510,7 +514,7 @@ impact:
         DLightParams lp;   // only pos, radius and flags are set (flags 1: move)
         lp.pos = v->body.frame.pos;
         lp.radius = 1.3f;
-        lp.flags = 1;
+        lp.flags = DLIGHT_POS;
         msg_SendToList(v->lightId, 0x1000, &lp);
     }
 
@@ -593,8 +597,8 @@ s32 __cdecl Laser_Handler(GameObj* obj, s16 msg, void* data)
         Laser_Update(obj, v, ((f32*)(data)));
         break;
     case MSG_DRAW:
-        Frame_ToMatrixScaled(((HalMatrix*)(v->inst + 0x28)), &v->body.frame, &v->size);
-        Model_Draw(*((void**)(data)), ((ModelInst*)(v->inst)), &v->body.frame, 1.0f);
+        Frame_ToMatrixScaled(ModelInst_Matrix(&v->inst.inst), &v->body.frame, &v->size);
+        Model_Draw(((DrawMsgArgs*)data)->view, &v->inst.inst, &v->body.frame, 1.0f);
         break;
     case 10:
         Laser_Modify(obj, v, ((LaserModifyMsg*)(data)));
@@ -618,7 +622,7 @@ void __cdecl Bomb_DamageArea(BombVars* v, u16 ignoreId)
 {
     ObjHitMsg m;
     m.sourceId = -1;
-    m.unk_02 = 0xffff;
+    m.shooterId = 0xffff;
     m.type = 9;
     m.pos = NULL;
     ObjListIter it;
@@ -654,9 +658,9 @@ static void Bomb_Create(GameObj* obj, ProjectileParams* p)
     s->z = 0;
     s->y = 0;
     s->x = 0;
-    s->unk_2a = 0;
-    s->unk_28 = 0;
-    s->flags = 0x300;
+    s->pivotY = 0;
+    s->pivotX = 0;
+    s->flags = HALSPR_TRANSLUCENT | HALSPR_OWN_COLOUR;
     s->rgba[0] = 0xff;
     s->rgba[1] = 0xff;
     s->rgba[2] = 0xff;
@@ -729,7 +733,7 @@ static void Bomb_Update(GameObj* obj, BombVars* v, f32 dt)
             g_PlayerHitCount = g_PlayerHitCount + 1;
         ObjHitMsg m;
         m.sourceId = (s16)obj->id;
-        m.unk_02 = v->ownerId;
+        m.shooterId = v->ownerId;
         m.type = v->type;
         m.damage = v->damage;
         m.pos = &hit.pos.x;
@@ -751,17 +755,17 @@ static void Bomb_Update(GameObj* obj, BombVars* v, f32 dt)
 }
 
 // MSG_DRAW: the bomb and its trail are camera-relative sprites (* 256) pushed on the view's
-// sprite list (DrawMsgArgs +0x48 -> +0x20).
-static void Bomb_Draw(BombVars* v, u8* args)
+// sprite list (DrawMsgArgs.overlay).
+static void Bomb_Draw(BombVars* v, DrawMsgArgs* args)
 {
-    if (!(u8)hal_SphereInView(*((void**)(args)), NULL, &v->pos, 0.5f, NULL))
+    if (!(u8)hal_SphereInView(args->view, NULL, &v->pos, 0.5f, NULL))
         return;
-    const f32* cam = ((const f32*)(args + 0x18));
-    ViewSprite** head = ((ViewSprite**)(*((u8**)(args + 0x48)) + 0x20));
+    const HalVec3* cam = &args->camera.pos;
+    ViewSprite** head = (ViewSprite**)&args->overlay->prims;
     ViewSprite* s = &v->sprite[0];
-    s->x = (s16)(s32)((v->pos.x - cam[0]) * 256.0f);
-    s->y = (s16)(s32)((v->pos.y - cam[1]) * 256.0f);
-    s->z = (s16)(s32)((v->pos.z - cam[2]) * 256.0f);
+    s->x = (s16)(s32)((v->pos.x - cam->x) * 256.0f);
+    s->y = (s16)(s32)((v->pos.y - cam->y) * 256.0f);
+    s->z = (s16)(s32)((v->pos.z - cam->z) * 256.0f);
     s->next = *head;
     if (s->next)
         s->next->prev = s;
@@ -769,9 +773,9 @@ static void Bomb_Draw(BombVars* v, u8* args)
     *head = s;
     for (s32 i = 0; i < 2; i++) {
         s = &v->sprite[i + 1];
-        s->x = (s16)(s32)((v->trail[i].x - cam[0]) * 256.0f);
-        s->y = (s16)(s32)((v->trail[i].y - cam[1]) * 256.0f);
-        s->z = (s16)(s32)((v->trail[i].z - cam[2]) * 256.0f);
+        s->x = (s16)(s32)((v->trail[i].x - cam->x) * 256.0f);
+        s->y = (s16)(s32)((v->trail[i].y - cam->y) * 256.0f);
+        s->z = (s16)(s32)((v->trail[i].z - cam->z) * 256.0f);
         s->next = *head;
         if (s->next)
             s->next->prev = s;
@@ -800,7 +804,7 @@ s32 __cdecl Bomb_Handler(GameObj* obj, s16 msg, void* data)
         Bomb_Update(obj, v, *((f32*)(data)));
         return 1;
     case MSG_DRAW:
-        Bomb_Draw(v, ((u8*)(data)));
+        Bomb_Draw(v, data);
         break;
     case 10: {
         LaserModifyMsg* m = ((LaserModifyMsg*)(data));
@@ -855,9 +859,7 @@ void __cdecl Weapons_Init(void)
     for (s32 i = 0; i < 15; i++) {
         if (g_ProjectileModelNames[i]) {
             g_LaserModels[i] = Model_FindPooledDef((char*)g_ProjectileModelNames[i]);
-            u8* a = *(u8**)((u8*)g_LaserModels[i] + 0x10);
-            u8* b = *(u8**)(a + 0x10);
-            *(u32*)(b + 0xc) |= 0x10000;
+            ((ModelDef*)g_LaserModels[i])->root->objects->flags |= HALOBJ_NOFOG;
         } else {
             g_LaserModels[i] = NULL;
         }
@@ -889,3 +891,9 @@ void __cdecl Weapons_Shutdown(void)
     gsys_free(g_LightPalette);
 }
 RE_HOOK(0x004C64C8, Weapons_Shutdown);
+
+RE_VAR_DATA(0x00601CE0, 0x3c, const char*[15], g_ProjectileModelNames,
+{
+    "red_laser", "red_laser", "green_laser", "red_laser", "green_laser", "red_laser", "red_laser",
+    NULL, NULL, NULL, "i_missile", "i_missile", "ion_laser", "ph_torp", "i_missile",
+});

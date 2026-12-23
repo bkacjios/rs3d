@@ -57,7 +57,7 @@ RE_HOOK(0x0048C9B0, TexAnim_Update);
 
 // ---- tow cable ----
 RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
-#define g_towLegNames  RE_ARRAY(0x005FC6F8, const char*)   // "llft","llrt","rlrt","rlft","llfb","llrb","rlrb","rlfb", NULL
+RE_VAR(0x005FC6F8, const char*[9], g_towLegNames);  // "llft","llrt","rlrt","rlft","llfb","llrb","rlrb","rlfb", NULL
 #define g_objListAll   RE_GLOBAL(0x007071C0, u16)         // list id iterated by the leg search (never written by code)
 
 // 0048ce80: nearest tow-able walker leg to the player's craft within maxDist. Walks every object of the list,
@@ -104,3 +104,8 @@ u16 __cdecl TowCable_FindNearestLeg(f32 maxDist, f32* outDist, ObjBody* outFrame
     return best;
 }
 RE_HOOK(0x0048CE80, TowCable_FindNearestLeg);
+
+RE_VAR_DATA(0x005FC6F8, 0x24, const char*[9], g_towLegNames,
+{
+    "llft", "llrt", "rlrt", "rlft", "llfb", "llrb", "rlrb", "rlfb", NULL,
+});

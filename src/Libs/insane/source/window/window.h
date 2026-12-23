@@ -9,7 +9,7 @@ typedef struct GuiWindow GuiWindow;
 
 // Window procedure: win, message, a, userdata (+0x8c), p1..p4 (see GuiMsg). Control class procs get the class
 // record in place of userdata (Win_ClassProc substitutes it).
-typedef s32(__cdecl *GuiWinProc)(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4);
+typedef s32(__cdecl *GuiWinProc)(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4);
 
 // Messages sent to a window proc. p1.. depend on the message.
 enum GuiMsg {
@@ -67,17 +67,17 @@ struct GuiWindow {
     InsaneBitmap *bitmap;      // +0x68 own backing bitmap (0 for GWF_IN_PARENT / GWF_SURFACE_GIVEN windows)
     InsaneRect rect;           // +0x6c position relative to the parent (x,y) and size (w,h)
     InsaneRect request;        // +0x7c rect as requested by the creator (before Win_ResolveRect)
-    s32 user;                  // +0x8c userdata passed to the proc
+    intptr_t user;                  // +0x8c userdata passed to the proc
     u32 flags;                 // +0x90 GuiWindowFlag
     s32 marginTop;             // +0x94
     s32 marginBottom;          // +0x98
     s32 marginLeft;            // +0x9c
     s32 marginRight;           // +0xa0
 };
-_Static_assert(sizeof(GuiWindow) == 0xa4, "GuiWindow is 0xa4 bytes");
-_Static_assert(__builtin_offsetof(GuiWindow, children) == 0x54, "children");
-_Static_assert(__builtin_offsetof(GuiWindow, parent) == 0x64, "parent");
-_Static_assert(__builtin_offsetof(GuiWindow, flags) == 0x90, "flags");
+_Static_assert(sizeof(void*) != 4 || (sizeof(GuiWindow) == 0xa4), "GuiWindow is 0xa4 bytes");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(GuiWindow, children) == 0x54), "children");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(GuiWindow, parent) == 0x64), "parent");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(GuiWindow, flags) == 0x90), "flags");
 
 #define GUI_WIN_FIRST_CHILD(w) ((GuiWindow *)(w)->children.first)
 #define GUI_WIN_CHILD_END(w) ((GuiWindow *)&(w)->children.last)
@@ -86,7 +86,7 @@ _Static_assert(__builtin_offsetof(GuiWindow, flags) == 0x90, "flags");
 
 // The owner's callback of a control (record +4): gets every message of the control first (return 1 = handled),
 // plus GMSG_NOTIFY (5) and GMSG_PAINTED (0xa, when the control flag 0x10 is set). `cookie` is the record's +0xc.
-typedef s32(__cdecl *GuiNotifyFn)(GuiWindow *win, s32 msg, s32 a, s32 cookie, s32 p1, s32 p2, s32 p3, s32 p4);
+typedef s32(__cdecl *GuiNotifyFn)(GuiWindow *win, s32 msg, s32 a, intptr_t cookie, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4);
 
 // Palette indices a control draws with (the table 0x63a4b0 and its three siblings are the defaults).
 typedef struct GuiColors {
@@ -100,7 +100,7 @@ typedef struct GuiColors {
     u8 pad1[3];         \
     GuiNotifyFn notify; \
     u32 flags;          \
-    s32 cookie;
+    intptr_t cookie;
 
 // Control kinds the code tests for.
 enum GuiCtlKind {
@@ -203,7 +203,7 @@ typedef struct GuiPaletteCtl {
     s32 cellW;               // +0x12c
     s32 cellH;               // +0x130
 } GuiPaletteCtl;
-_Static_assert(sizeof(GuiPaletteCtl) == 0x134, "GuiPaletteCtl is 0x134 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(GuiPaletteCtl) == 0x134), "GuiPaletteCtl is 0x134 bytes");
 
 // Radio button group in a frame with a title (class proc Win_RadioGroupProc, created by Win_CreateRadioGroup),
 // 0x58 bytes. Note the order differs from the other controls: colours at +0xc, cookie at +0x10.
@@ -213,12 +213,13 @@ typedef struct GuiRadioGroupCtl {
     GuiNotifyFn notify;      // +0x04
     u32 flags;               // +0x08 (2 = no frame)
     const GuiColors *colors; // +0x0c
-    s32 cookie;              // +0x10
+    intptr_t cookie;              // +0x10
     const char *title;       // +0x14
     const char **items;      // +0x18 label of every button
     s32 selected;            // +0x1c
     s32 count;               // +0x20
-    s32 v24, v28;            // +0x24, +0x28 creator arguments, not used by the class proc
+    intptr_t v24;            // +0x24, v28: +0x28 creator arguments, not used by the class proc
+    s32 v28;
     s32 titleH;              // +0x2c height of the title text
     s32 headerH;             // +0x30 height of the title band
     s32 frameX, frameY;      // +0x34, +0x38 frame rectangle (relative to the window)
@@ -227,7 +228,7 @@ typedef struct GuiRadioGroupCtl {
     s32 boxW, boxH;          // +0x4c, +0x50 button size
     s32 rowH;                // +0x54 distance of the rows
 } GuiRadioGroupCtl;
-_Static_assert(sizeof(GuiRadioGroupCtl) == 0x58, "GuiRadioGroupCtl is 0x58 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(GuiRadioGroupCtl) == 0x58), "GuiRadioGroupCtl is 0x58 bytes");
 
 // ---- services the GUI module acquires (pointers at 0x72b540..0x72b55c) ----
 typedef struct GuiBitmapSvc {
@@ -265,7 +266,7 @@ typedef struct GuiTimerSvc {
 } GuiTimerSvc;
 
 // ---- window system entry points (winobj.c, window.c) ----
-s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiWinProc proc, s32 user,
+s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiWinProc proc, intptr_t user,
                        u32 flags, InsaneBitmap *bitmap, s32 userSize);
 void __cdecl Win_Destroy(GuiWindow **win);
 void __cdecl Win_ReapDestroyed(void);
@@ -282,21 +283,21 @@ void __cdecl Win_Redraw(GuiWindow *win, InsaneRect *rect, u32 flag);
 void __cdecl Win_UpdateRegion(GuiWindow *win, GuiWindow *top, InsaneRect *rects, s32 *count, s32 flag);
 void __cdecl Win_Relayout(GuiWindow *win, s32 resize);
 void __cdecl Win_RelayoutChildren(GuiWindow *win, s32 resize);
-s32 __cdecl Win_ClassProc(GuiWindow *win, s32 msg, s32 a, s32 unused, s32 p1, s32 p2, s32 p3, s32 p4);
-void __cdecl Win_ToggleControl(GuiWindow *win, u8 *ctl);
+s32 __cdecl Win_ClassProc(GuiWindow *win, s32 msg, s32 a, intptr_t unused, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4);
+void __cdecl Win_ToggleControl(GuiWindow *win, GuiLabelCtl *ctl);
 
 // Control creators (win_create.c). Every one builds the Win_Create flags from the control flags, creates a window with
 // the control's class proc and fills the record. `notify` / `cookie` are the owner callback and its argument, `colors`
 // the palette indices (NULL = GUI_DEFAULT_COLORS).
-s32 __cdecl Win_CreateLabel(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags);
-s32 __cdecl Win_CreateFrame(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 lightIdx, s32 midIdx, s32 darkIdx);
-s32 __cdecl Win_CreateButton(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *text, s32 key);
-s32 __cdecl Win_CreateRadioGroup(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *title, s32 v28, const char **items, s32 count, s32 v24, s32 selected);
-s32 __cdecl Win_CreatePalette(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, s32 first, s32 count, s32 maxMarked, u8 *marks);
-s32 __cdecl Win_CreatePicture(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *text, s32 fgIdx, s32 bgIdx, u32 textFlags);
-s32 __cdecl Win_CreateField(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *str, s32 userSize);
-s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, InsaneBitmap *bitmap, const char *title);
-s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags, const GuiColors *colors, const char *buttonText, s32 buttonKey, const char **items, s32 count, const s32 *keys);
+s32 __cdecl Win_CreateLabel(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags);
+s32 __cdecl Win_CreateFrame(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, s32 lightIdx, s32 midIdx, s32 darkIdx);
+s32 __cdecl Win_CreateButton(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, const char *text, s32 key);
+s32 __cdecl Win_CreateRadioGroup(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, const char *title, s32 v28, const char **items, s32 count, intptr_t v24, s32 selected);
+s32 __cdecl Win_CreatePalette(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, s32 first, s32 count, s32 maxMarked, u8 *marks);
+s32 __cdecl Win_CreatePicture(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, const char *text, s32 fgIdx, s32 bgIdx, u32 textFlags);
+s32 __cdecl Win_CreateField(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, const char *str, s32 userSize);
+s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, InsaneBitmap *bitmap, const char *title);
+s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags, const GuiColors *colors, const char *buttonText, s32 buttonKey, const char **items, s32 count, const s32 *keys);
 
 // win_ctrl.c: sets the label and hotkey of a button
 void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *text, s32 key);
@@ -304,24 +305,24 @@ void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *te
 
 
 // ---- GUI module globals ----
-#define g_guiFont RE_GLOBAL(0x0072B520, TextFont *)           // font set of the screen (text service argument)
+RE_VAR(0x0072B520, TextFont *, g_guiFont);  // font set of the screen (text service argument)
 #define g_guiFontW RE_GLOBAL(0x0072B524, s32)                 // cached metrics of that font
 #define g_guiFontH RE_GLOBAL(0x0072B528, s32)
-#define g_guiRoot RE_GLOBAL(0x0072B52C, GuiWindow *)          // the desktop window
-#define g_guiFocus RE_GLOBAL(0x0072B530, GuiWindow *)         // window that gets key input
-#define g_guiCapture RE_GLOBAL(0x0072B534, GuiWindow *)       // window that gets mouse input (0 = root)
-#define g_svcBitmap RE_GLOBAL(0x0072B540, GuiBitmapSvc *)
-#define g_svcKeyboard RE_GLOBAL(0x0072B548, GuiKeySvc *)
-#define g_svcMemory RE_GLOBAL(0x0072B54C, GuiMemSvc *)
-#define g_svcMouse RE_GLOBAL(0x0072B550, GuiMouseSvc *)
-#define g_svcText RE_GLOBAL(0x0072B554, TextVtbl *)
-#define g_svcTimer RE_GLOBAL(0x0072B558, GuiTimerSvc *)
-#define g_svcVideo RE_GLOBAL(0x0072B55C, GuiVideoSvc *)
-#define g_guiHost RE_GLOBAL(0x0072B560, LecShareHost *)
+RE_VAR(0x0072B52C, GuiWindow *, g_guiRoot);  // the desktop window
+RE_VAR(0x0072B530, GuiWindow *, g_guiFocus);  // window that gets key input
+RE_VAR(0x0072B534, GuiWindow *, g_guiCapture);  // window that gets mouse input (0 = root)
+RE_VAR(0x0072B540, GuiBitmapSvc *, g_svcBitmap);
+RE_VAR(0x0072B548, GuiKeySvc *, g_svcKeyboard);
+RE_VAR(0x0072B54C, GuiMemSvc *, g_svcMemory);
+RE_VAR(0x0072B550, GuiMouseSvc *, g_svcMouse);
+RE_VAR(0x0072B554, TextVtbl *, g_svcText);
+RE_VAR(0x0072B558, GuiTimerSvc *, g_svcTimer);
+RE_VAR(0x0072B55C, GuiVideoSvc *, g_svcVideo);
+RE_VAR(0x0072B560, LecShareHost *, g_guiHost);
 
 // Runs the owner callback of a control first: returns 1 when it handled the message (res = 1), else the callback's
 // value in *res (0 without callback).
-static inline s32 GuiCtl_Prehook(GuiWindow *win, GuiNotifyFn notify, s32 cookie, s32 msg, s32 a, s32 p1, s32 p2, s32 p3, s32 p4, s32 *res)
+static inline s32 GuiCtl_Prehook(GuiWindow *win, GuiNotifyFn notify, intptr_t cookie, s32 msg, s32 a, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4, s32 *res)
 {
     if (notify != 0) {
         s32 r = notify(win, msg, a, cookie, p1, p2, p3, p4);

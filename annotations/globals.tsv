@@ -208,7 +208,7 @@
 00647af2	g_HighScoreTable	HighScoreRecord[10]	
 00647bf7	g_SeenBits	u8[5]	one bit per tutorial/first-time message
 00647bfc	g_SavedLanguage	u8	
-00647bfd	g_SavedSoundFlag	u8	
+00647bfd	g_SavedExpansionPak	u8	saved GameInfo.expansionPak
 00647c50	g_CheatMessageBuf	char[64]	text built by Cheat_GetUnlockMessage
 00647c98	g_SavedAppDescriptor	u8[0x4c]	g_AppDescriptor saved around Frontend_Run
 00647ce4	g_FrontendState	u16	current Frontend_Run state (0..0xf)
@@ -228,7 +228,7 @@
 0064aec4	g_DemoSavedVolume	u8[3]	backup of GameInfo.volume
 0064aec8	g_DemoSavedFlags	u32	backup of GameInfo.flags
 0064aecc	g_DemoData	f32 *	current demo, 12-byte records
-0064aed0	g_DemoSavedInfo05	u8	backup of GameInfo+5
+0064aed0	g_DemoSavedControlScheme	u8	backup of GameInfo.controlScheme
 0064aed4	g_SelectedJoystick	u8	joystick used by the virtual controller (registry JoystickGUID)
 0064aedc	g_DemoFrame	s32	current demo record (ends at 840, data runs out at 900)
 0064aee0	g_KeyAxisX	f32	keyboard-driven analog axis, ramps to -1..1
@@ -1077,7 +1077,10 @@
 00704268	g_MissionTime	f32	seconds, not advanced while paused
 00704280	g_InputDevices	GsysInputDevices
 007048c0	g_JoystickStates	GsysJoystickState[4]	joystick input buffers (GSYS_INPUT_JOYSTICK); demo playback writes [g_SelectedJoystick]
-00704940	g_Lives	s8[4]	per player
+00704940	g_Lives	s8	lives
+00704941	g_ProfileRank	u8	rank of the current pilot
+00704942	g_ProfileSecondary	u8	secondary weapon type of the mission
+00704943	g_ProfileSecAmmo	u8	its ammo, 0xff unlimited
 00704944	g_MissionResult	u8	MISSION_RESULT_*
 00704945	g_GoalsDone	u8	goal bits completed (pause menu "$" rows)
 00704946	g_GoalsHidden	u8	goal bits not listed or read out
@@ -1110,7 +1113,7 @@
 00704d34	g_CurPlayer	u32
 00704d38	g_LoopEvents	u32	bit n triggers g_LoopEventTable id n
 00704d40	g_Players	PlayerState[1]
-00704fe0	g_Unk704fe0	u32
+00704fe0	g_HudVariant	u32	digit that Hud_ResolveName puts in the names of the HUD pictures
 00704fe4	g_RenderFrameCount	u32
 00704fe8	g_GameFlags704fe8	u32
 00704fec	g_FirstAttempt	u8
@@ -1120,7 +1123,7 @@
 00705000	g_Viewports	Viewport[1]
 0070512c	g_HudFlags	u32
 007051f0	g_LevelResGroup	s32	gsys resource group of the running level
-007051f4	g_Unk7051f4	u8
+007051f4	g_Unk7051f4	u8	only ever set to 0
 007051f5	g_PauseActive	u8
 007051f6	g_PauseRequested	u8
 007051f8	g_DrawPlayerList	u32	1 = draw message also to g_WorldNodeId
@@ -1128,7 +1131,7 @@
 0070525c	g_ScriptCounters	s32[8]	[I] mission script counters (length unknown)
 00705460	g_LevelCentre	HalVec3	Craft_SteerInBounds steers toward it
 00705504	g_FrameCount	u32
-00705508	g_Unk705508	u32	g_GameInfo.unk_02 at mission start
+00705508	g_Difficulty	u32	g_GameInfo.difficulty at mission start
 007064a0	g_MissionOver	u8	[I] hits on the player ignored, camera/HUD stop pausing
 007064c0	g_TrackCameras	u8[0xf80]	per viewport (stride 0x3e0): 0 hand-off blend, 1 death view, 2..3 tracking
 007068c0	g_CtrlRumble	f32[3][6]	per device timers; [0][0]/[0][1] force feedback rumble, [x][2..5] POV hold

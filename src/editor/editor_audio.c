@@ -22,15 +22,16 @@ RE_FUNC(0x0059471A, u8, __fastcall, sndSeqCheck, (u32 seqId));
 RE_FUNC(0x00593722, void, __fastcall, sndVolume2, (u8 vol, u16 timeMs, u8 group));
 
 #define g_sndActive       RE_GLOBAL(0x006E1940, u8)
-#define g_groupStack      RE_ARRAY(0x007C3B80, u8*)
+RE_VAR(0x007C3B80, u8*[16], g_groupStack);
 #define g_groupStackDepth RE_GLOBAL(0x007C3BC0, s16)
-#define g_sndSamp         RE_GLOBAL(0x0064AE70, void*)
-#define g_sndProj         RE_GLOBAL(0x00707A8C, u8*)
-#define g_sndPool         RE_GLOBAL(0x00707A90, void*)
-#define g_sndSdir         RE_GLOBAL(0x00707ABC, void*)
+RE_VAR(0x0064AE70, void *, g_sndSamp);
+RE_VAR(0x00707A8C, void *, g_sndProj);
+#define g_sndProj_bytes RE_VIEW(u8 *, g_sndProj)
+RE_VAR(0x00707A90, void *, g_sndPool);
+RE_VAR(0x00707ABC, void *, g_sndSdir);
 
 typedef struct SongName { s32 songId; const char* name; } SongName;   // audio.c AudioSongName
-#define g_songNameTable RE_ARRAY(0x005F4E50, SongName)
+RE_VAR(0x005F4E50, SongName[97], g_songNameTable);
 
 #define PREVIEW_VOLGROUP 0x1f       // the last of MusyX's 32 (0x15/0x16 masters, 0x17-0x1e the 8 sequences)
 
@@ -101,15 +102,16 @@ static int SongIdOf(const char* name)
 // The proj_SND song group (type 0) with a MIDI setup for the song, -1 none.
 static int SongGroupOf(int songId)
 {
-    u8* proj = g_sndProj;
+    u8* proj = g_sndProj_bytes;
     if (!proj)
         return -1;
     for (u8* g = proj; *(s32*)g != -1; g += *(s32*)g) {
-        if (*(s16*)(g + 6) != 0)
+        const MUSYX_GROUP_HEADER* h = (const MUSYX_GROUP_HEADER*)g;
+        if (h->type != 0)
             continue;
-        for (const u16* m = (const u16*)(g + *(s32*)(g + 0x24) + 8); *m != 0xffff; m += sizeof(MUSYX_MIDISETUP) / 2)
-            if (*m == songId)
-                return *(u16*)(g + 4);
+        for (const MUSYX_MIDISETUP* m = (const MUSYX_MIDISETUP*)((u8*)&h->macroIdsOff + h->midiSetupOff); m->songId != 0xffff; m++)
+            if (m->songId == songId)
+                return h->groupId;
     }
     return -1;
 }
@@ -136,7 +138,7 @@ int edaudio_SongPlaying(void)
 const char* edaudio_SongPlay(const char* name, void* data)
 {
     edaudio_SongStop();
-    if (!g_sndActive || !g_sndProj)
+    if (!g_sndActive || !g_sndProj_bytes)
         return "The sound system is off.";
     const int id = SongIdOf(name);
     if (id < 0)
@@ -146,11 +148,11 @@ const char* edaudio_SongPlay(const char* name, void* data)
         return "No song group in proj_SND has this song.";
     int pushed = 0;
     for (int i = 0; i < g_groupStackDepth; i++)
-        pushed |= *(u16*)(g_groupStack[i] + 4) == group;
+        pushed |= ((const MUSYX_GROUP_HEADER*)g_groupStack[i])->groupId == group;
     if (!pushed) {
         if (g_groupStackDepth >= 16)
             return "MusyX has 16 groups pushed already.";
-        if (!sndPushGroup(g_sndProj, (u16)group, g_sndSamp, g_sndSdir, g_sndPool))
+        if (!sndPushGroup(g_sndProj_bytes, (u16)group, g_sndSamp, g_sndSdir, g_sndPool))
             return "Its group could not be pushed.";
     }
     static u8 trackGroups[64 * 2];

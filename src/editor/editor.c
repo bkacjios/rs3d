@@ -18,6 +18,7 @@ FILE* re_fopen(const char* path, const char* mode);   // linux/files.c: the game
 #include "main/extern.h"
 #include "main/camera.h"
 #include "craft/craft.h"
+#include "main/game.h"
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "editor/editor.h"
@@ -38,11 +39,11 @@ s32 __cdecl World_LineOfSight(HalVec3* from, HalVec3* delta, void* cache, WorldH
 const char* __cdecl Frontend_GetTurretModelName(u8 objType);                         // frontend/cutscene.c
 
 #define ed_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
-#define g_hMainWndEd      RE_GLOBAL(0x00796628, void*)    // the game's window
+RE_VAR(0x00796628, void *, g_hMainWnd);  // the game's window
 #define ed_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
 #define ed_LoopFlags      RE_GLOBAL(0x00704D24, u32)
-#define ed_ViewportFov    RE_GLOBAL(0x00705028, f32)        // viewport 0 + 0x28
-#define ED_VIEWPORT0_VIEW ((void*)RE_ADDR(0x00705008))       // viewport 0 + 8, as Camera_Frame passes it
+#define ed_ViewportFov    (g_Viewports[0].view.hal.fovDeg)
+#define ED_VIEWPORT0_VIEW ((void*)&g_Viewports[0].view)      // as Camera_Frame passes it
 enum { LOOP_EXIT_FLAG = 0x40, LOOP_PAUSED_FLAG = 0x01 };
 
 static const char* const kPlayMod = "_editor_play";
@@ -405,7 +406,7 @@ static void CameraToStart(void)
 
 void editor_LevelLoaded(void)
 {
-    edui_Init(g_hMainWndEd);
+    edui_Init(g_hMainWnd);
     const int level = (int)RE_GLOBAL(0x00704264, u32);
     const int newLevel = s_ed.docLevel != level;
     s_ed.level = level;
@@ -568,8 +569,8 @@ void editor_AfterCamera(void)
     if (!s_editing)
         return;
     // The player's craft, made at player_StartPosition with the mission, is no object of the level: not drawn while it
-    // is edited (CRAFTST_HIDDEN of player 0's CraftVars, g_Players + 4, statusFlags +0x180). Play loads it anew.
-    *(u16*)(RE_ADDR(0x00704D44) + 0x180) |= 0x100;
+    // is edited (CRAFTST_HIDDEN). Play loads it anew.
+    g_Players[0].craftVars.statusFlags |= 0x100;
     Camera* cam = Viewport_ActiveCamera(0);
     if (cam == NULL)
         return;

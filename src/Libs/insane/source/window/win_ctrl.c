@@ -146,7 +146,7 @@ void __cdecl Win_ButtonSetText(GuiWindow *win, GuiButtonCtl *ctl, const char *te
 RE_HOOK(0x00565849, Win_ButtonSetText);
 
 // 00564e23: class proc of the button controls (kind 0x14 push, 0x15 toggle).
-s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiButtonCtl *ctl = win->classData;
     s32 res = 0;
@@ -163,7 +163,7 @@ s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32
         return 2;
     case GMSG_MOUSE_DOWN:
         if (ctl->kind == GCK_TOGGLE_BUTTON)
-            Win_ToggleControl(win, (u8 *)ctl);
+            Win_ToggleControl(win, (GuiLabelCtl *)ctl);
         else if (ctl->kind == GCK_PUSH_BUTTON)
             Win_ButtonPress(win, ctl, p1, p2, p3);
         return 2;
@@ -171,7 +171,7 @@ s32 __cdecl Win_ButtonProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32
         if (ctl->key == 0 || p1 != ctl->key)
             return res;
         if (ctl->kind == GCK_TOGGLE_BUTTON)
-            Win_ToggleControl(win, (u8 *)ctl);
+            Win_ToggleControl(win, (GuiLabelCtl *)ctl);
         else if (ctl->kind == GCK_PUSH_BUTTON)
             Win_ButtonPress(win, ctl, 0, 0, 0);
         return 1;
@@ -200,7 +200,7 @@ RE_HOOK(0x00564E23, Win_ButtonProc);
 
 // 00564739: class proc of the frame control (Win_CreateFrame): a bevel in the control's three colour indices,
 // filled when the kind is 0x6f. Message 0 only, no owner callback.
-s32 __cdecl Win_FrameProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_FrameProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiFrameCtl *ctl = win->classData;
     if (msg != GMSG_PAINT)
@@ -224,7 +224,7 @@ RE_HOOK(0x00564739, Win_FrameProc);
 // 00564a99: class proc of the caption / picture control (Win_CreatePicture): draws the text (bits 0 / 1 of the
 // text flags centre / right align it on the window's x) and re-resolves its requested position on a reshape
 // (message 4 writes the window's own rectangle through p1 and returns 1).
-s32 __cdecl Win_PictureProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_PictureProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiPictureCtl *ctl = win->classData;
     if (msg == GMSG_PAINT) {
@@ -343,7 +343,7 @@ RE_HOOK(0x00566721, Win_DialogDragResize);
 
 // 00565f4f: class proc of dialog windows. Mouse down drags / resizes when the flags allow (0x10000 / 0x20000) and
 // activates the window; message 0xe activates it too.
-s32 __cdecl Win_DialogProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_DialogProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiDialogCtl *ctl = win->classData;
     s32 res = 0;
@@ -376,7 +376,7 @@ RE_HOOK(0x00565F4F, Win_DialogProc);
 
 // 00566112: owner callback of the dialog's close button (cookie = the dialog window). Message 5 (pressed) tells the
 // dialog's own callback (notify code 0x1e); message 0xa (after paint) draws the X over the button. Returns 0.
-s32 __cdecl Win_DialogCloseProc(GuiWindow *btn, s32 msg, s32 a, GuiWindow *dialog, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_DialogCloseProc(GuiWindow *btn, s32 msg, s32 a, GuiWindow *dialog, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiDialogCtl *dctl = dialog->classData;
     if (msg == GMSG_NOTIFY) {

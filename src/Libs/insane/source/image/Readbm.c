@@ -8,17 +8,19 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
 typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
 
-static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
-{
-    void *p;
-    memcpy(&p, (const u8 *)base + off, sizeof p);
-    return p;
-}
+// Decoder state (0x90 bytes with 4-byte pointers)
+typedef struct BmState {
+    u8 header[0x80];
+    s32 width, height;    // +0x80 the 8 byte frame header
+    void *file;           // +0x88
+    s32 frames;           // +0x8c frames read
+} BmState;
 
 s32 __cdecl ImgBm_Open(void **handle, const char *name);
 s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
@@ -26,24 +28,32 @@ s32 __cdecl ImgBm_DecodeRows(void *file, u8 *dst, s32 bytesPerPixel, s32 pixels)
 RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap * dst, void *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
 
 // ---- ImgBm: Startup acquires the services, Shutdown releases them ----
-#define ImgBm_host RE_GLOBAL(0x006C53CC, LecShareHost *)
-#define ImgBm_param RE_GLOBAL(0x006C53D0, void *)
+RE_VAR(0x006C53CC, LecShareHost *, ImgBm_host);
+RE_VAR_DEF(0x006C53CC, 0x4, LecShareHost *, ImgBm_host);
+RE_VAR(0x006C53D0, void *, ImgBm_param);
+RE_VAR_DEF(0x006C53D0, 0x4, void *, ImgBm_param);
+RE_VAR(0x006C53C0, MemoryVtbl *, bmMem);
+RE_VAR_DEF(0x006C53C0, 0x4, MemoryVtbl *, bmMem);
+RE_VAR(0x006C53C4, void**, bmFile);
+RE_VAR_DEF(0x006C53C4, 0x4, void**, bmFile);
+RE_VAR(0x006C53C8, void**, bmBitmap);
+RE_VAR_DEF(0x006C53C8, 0x4, void**, bmBitmap);
 // 00538257
 s32 __cdecl ImgBm_Startup(void)
 {
-    RE_GLOBAL(0x006C53C0, void *) = ImgBm_host->Acquire(STR(RE_ADDR(0x006369C4)), ImgBm_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53C4, void *) = ImgBm_host->Acquire(STR(RE_ADDR(0x006369D8)), ImgBm_param);   // "FILE.io"
-    RE_GLOBAL(0x006C53C8, void *) = ImgBm_host->Acquire(STR(RE_ADDR(0x006369E0)), ImgBm_param);   // "BITMAP.workspace"
+    RE_VIEW(void *, bmMem) = ImgBm_host->Acquire(STR(RE_ADDR(0x006369C4)), ImgBm_param);   // "MEMORY.workspace"
+    RE_VIEW(void *, bmFile) = ImgBm_host->Acquire(STR(RE_ADDR(0x006369D8)), ImgBm_param);   // "FILE.io"
+    RE_VIEW(void *, bmBitmap) = ImgBm_host->Acquire(STR(RE_ADDR(0x006369E0)), ImgBm_param);   // "BITMAP.workspace"
     
-    if (RE_GLOBAL(0x006C53C0, void *) == 0) {
+    if (RE_VIEW(void *, bmMem) == 0) {
         ImgBm_host->Error(STR(RE_ADDR(0x006369F4)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C53C4, void *) == 0) {
+    else if (RE_VIEW(void *, bmFile) == 0) {
         ImgBm_host->Error(STR(RE_ADDR(0x00636A24)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C53C8, void *) == 0) {
+    else if (RE_VIEW(void *, bmBitmap) == 0) {
         ImgBm_host->Error(STR(RE_ADDR(0x00636A54)));
         return -1;
     }
@@ -54,9 +64,9 @@ RE_HOOK(0x00538257, ImgBm_Startup);
 // 0053830f
 void __cdecl ImgBm_Shutdown(void)
 {
-    ImgBm_host->Release(RE_GLOBAL(0x006C53C0, void *));
-    ImgBm_host->Release(RE_GLOBAL(0x006C53C4, void *));
-    ImgBm_host->Release(RE_GLOBAL(0x006C53C8, void *));
+    ImgBm_host->Release(RE_VIEW(void *, bmMem));
+    ImgBm_host->Release(RE_VIEW(void *, bmFile));
+    ImgBm_host->Release(RE_VIEW(void *, bmBitmap));
 }
 RE_HOOK(0x0053830F, ImgBm_Shutdown);
 
@@ -64,10 +74,10 @@ RE_HOOK(0x0053830F, ImgBm_Shutdown);
 void __cdecl ImgBm_Close(void **handle)
 {
     if (handle != 0 && *handle != 0) {
-        if (RdPtr(*handle, 0x88) != 0)
-            ((FreeFn)RE_GLOBAL(0x006C53C4, void **)[1])(RdPtr(*handle, 0x88));
+        if (((BmState *)*handle)->file != 0)
+            ((FreeFn)bmFile[1])(((BmState *)*handle)->file);
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53C0, void **)[1])(*handle, STR(RE_ADDR(0x00636B28)), 286);
+            ((MemFreeFn)RE_VIEW(void**, bmMem)[1])(*handle, STR(RE_ADDR(0x00636B28)), 286);
         *handle = 0;
     }
 }
@@ -101,7 +111,7 @@ s32 __cdecl ImgBm_Accepts(const char *name, s32 pass)
     if (len > 3 && Crt_Stricmp(name + (len - 3), STR(RE_ADDR(0x00636AD4))) == 0)
         return 1;
     if (pass != 0) {
-        void **file = RE_GLOBAL(0x006C53C4, void **);
+        void **file = bmFile;
         void *f = ((FileOpenFn)file[0])(name, STR(RE_ADDR(0x00636AD8)));
         if (f) {
             u8 magic[4];
@@ -122,9 +132,9 @@ s32 __cdecl ImgBm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 
     if (!handle)
         return -0x69;
     if (width)
-        *width = (u32)RdS32(h, 0x80);
+        *width = (u32)((const BmState *)handle)->width;
     if (height)
-        *height = (u32)RdS32(h, 0x84);
+        *height = (u32)((const BmState *)handle)->height;
     if (extra)
         *extra = (u32)RdS32(h, 0x10);
     if (rate)
@@ -159,10 +169,6 @@ RE_HOOK(0x00538790, ImgBm_GetInfo);
 // ---- Open / GetFrame / row decoder -------------------------------------------------------------------
 // Decoder state (0x90 bytes): 0x00..0x7f is the file header ("BM  " magic, big-endian fields in the
 // file), 0x80/0x84 width and height from the 8-byte frame header, 0x88 the file, 0x8c frames read.
-#define bmMem RE_GLOBAL(0x006C53C0, MemoryVtbl *)
-#define bmFile RE_GLOBAL(0x006C53C4, void **)   // FILE.io: [0] open, [1] close, [2] read, [4] tell, [5] seek, [11] getc
-#define bmBitmap RE_GLOBAL(0x006C53C8, void **) // BITMAP.workspace: [0] create, [1] create custom, [2] free
-#define bmHost RE_GLOBAL(0x006C53CC, LecShareHost *)
 
 typedef s32(__cdecl * BmReadFn)(void *file, void *buf, s32 n);
 typedef s32(__cdecl * BmTellFn)(void *file);
@@ -172,26 +178,25 @@ typedef s32(__cdecl * BmCreateFn)(InsaneBitmap **out, s32 w, s32 h, s32 kind);
 typedef s32(__cdecl * BmCreateCustomFn)(InsaneBitmap **out, s32 w, s32 h, s32 kind, s32 bytesPerPixel, s32 depth, void *fmt);
 typedef void(__cdecl * BmFreeFn)(InsaneBitmap **bm);
 
-static inline u8 *bmState(void *h) { return (u8 *)h; }
 static inline s32 bmGetc(void *file) { return ((BmGetcFn)bmFile[11])(file); }
 
 // 005384df: opens the file and checks the "BM  " magic; -0x66 bad magic, -0x67 cannot open, -1 no memory
 s32 __cdecl ImgBm_Open(void **handle, const char *name)
 {
     s32 r = 0;
-    u8 *h = bmMem->Alloc(0x90, STR(RE_ADDR(0x00636ADC)), 0xd4);
+    BmState *h = bmMem->Alloc(sizeof(BmState), STR(RE_ADDR(0x00636ADC)), 0xd4);
     if (h == 0)
         return -1;
     void *file = ((void *(__cdecl *)(const char *, const char *))bmFile[0])(name, STR(RE_ADDR(0x00636B00)));
-    memcpy(h + 0x88, &file, 4);
+    h->file = file;
     if (file != 0) {
-        h[0] = 0;
-        ((BmReadFn)bmFile[2])(file, h, 0x80);
-        ((BmReadFn)bmFile[2])(file, h + 0x80, 8);
+        h->header[0] = 0;
+        ((BmReadFn)bmFile[2])(file, h->header, 0x80);
+        ((BmReadFn)bmFile[2])(file, &h->width, 8);
         // the original copies each header dword onto itself (a byte swap that is a no-op here)
-        u32 magic = ((u32)h[0] << 24) | ((u32)h[1] << 16) | ((u32)h[2] << 8) | h[3];
+        u32 magic = ((u32)h->header[0] << 24) | ((u32)h->header[1] << 16) | ((u32)h->header[2] << 8) | h->header[3];
         if (magic == 0x424d2020) {
-            memset(h + 0x8c, 0, 4);
+            h->frames = 0;
             *handle = h;
             return 0;
         }
@@ -295,18 +300,19 @@ RE_HOOK(0x00538EE3, ImgBm_DecodeRows);
 // of the file (type 2: 256 RGB triples, type 3: 256 RGBA entries).
 s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
 {
-    u8 *h = bmState(handle);
+    BmState *st = handle;
+    const u8 *h = st->header;
     InsaneBitmap *work = 0;
-    u32 frames = (u32)RdS32(h, 0x8c);
+    u32 frames = (u32)st->frames;
     if (frames > (u32)RdS32(h, 0x10))
         return -1;
-    void *file = RdPtr(h, 0x88);
-    memcpy(h + 0x8c, &(s32){(s32)frames + 1}, 4);
+    void *file = st->file;
+    st->frames = (s32)frames + 1;
     if (frames != 0)
-        ((BmReadFn)bmFile[2])(file, h + 0x80, 8);
+        ((BmReadFn)bmFile[2])(file, &st->width, 8);
     if (bm != 0) {
-        s32 w = RdS32(h, 0x80);
-        s32 ht = RdS32(h, 0x84);
+        s32 w = st->width;
+        s32 ht = st->height;
         s32 depth = RdS32(h, 0x24);
         s32 bpp = depth <= 8 ? 1 : depth <= 0x10 ? 2 : 3 + (0x18 < depth);
         s32 total = w * ht * bpp;
@@ -339,7 +345,7 @@ s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
             break;
         }
         if (work == 0) {
-            bmHost->Error(STR(RE_ADDR(0x00636B4C)));
+            ImgBm_host->Error(STR(RE_ADDR(0x00636B4C)));
             return -0x65;
         }
         s32 mode = RdS32(h, 8);
@@ -370,3 +376,14 @@ s32 __cdecl ImgBm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
     return 0;
 }
 RE_HOOK(0x00538902, ImgBm_GetFrame);
+
+RE_VAR_DATA(0x00636940, 0x10, void *[4], g_imgBmModule,
+{
+    (void*)ImgBm_Register, (void*)ImgBm_Unregister, (void*)ImgBm_Startup, (void*)ImgBm_Shutdown,
+});
+
+RE_VAR_DATA(0x00636950, 0x1c, void *[7], g_imgBmTable,
+{
+    (void*)ImgBm_Describe, (void*)ImgBm_Open, (void*)ImgBm_Close, (void*)ImgBm_GetInfo, (void*)ImgBm_GetFrame,
+    (void*)ImgBm_ReadImage, (void*)ImgBm_Accepts,
+});

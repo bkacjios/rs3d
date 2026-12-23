@@ -46,7 +46,7 @@ void __cdecl T16_Init(T16Vars* vars, s32 player, u16 status);
 s32 __cdecl T16_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x8, "t16", "tv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\t16.c", 438, 447,
+        sizeof(T16Vars), "t16", "tv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\t16.c", 438, 447,
         ((void*)(RE_ADDR(0x005E9E28))), 0.25f, 0.25f, 6, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(T16_Init)), ((void (__cdecl*)(void*, f32))(T16_Control)), ((void (__cdecl*)(void*, f32))(T16_Update)), NULL,
     };
@@ -99,7 +99,7 @@ static const CraftTuning kT16Tuning = {
     .deadzoneY = 0.1f,
     .refireTimer = 0.0f,
     .refireDelay = 0.3f,
-    .unk_168 = 0.5f,
+    .refireDelayMulti = 0.5f,
     .unk_170 = 0.0f,
     .unk_174 = 0.3f,
 };

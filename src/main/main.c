@@ -10,59 +10,59 @@
 
 #define g_GameInfo       RE_GLOBAL(0x00704220, GameInfo)
 #define g_LevelParams    RE_ARRAY(0x005F8EB0, LevelParams)
-#define g_AppDescriptor  RE_GLOBAL(0x005F8898, AppDescriptor)
+RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 
 // Parameters of the level being played (g_GameInfo.level indexes g_LevelParams).
 #define CUR_LEVEL (g_LevelParams[g_GameInfo.level])
 
 // 0046c925: GameInfo.flags bit 0 zeroes this on levels 6, 7 and 13.
-u32 __cdecl Level_GetParam04()
+u32 __cdecl Level_GetFarTerrainFlags()
 {
     u8 level = g_GameInfo.level;
-    if ((g_GameInfo.flags & 1) && (level == 13 || level == 6 || level == 7))
+    if ((g_GameInfo.flags & GAMEF_HIGH_RES) && (level == 13 || level == 6 || level == 7))
         return 0;
-    return g_LevelParams[level].unk_04;
+    return g_LevelParams[level].terrainFlags;
 }
-RE_HOOK(0x0046C925, Level_GetParam04);
+RE_HOOK(0x0046C925, Level_GetFarTerrainFlags);
 
 // 0046c971: same, but only levels 6 and 13 are zeroed.
-u32 __cdecl Level_GetParam04b()
+u32 __cdecl Level_GetNearTerrainFlags()
 {
     u8 level = g_GameInfo.level;
-    if ((g_GameInfo.flags & 1) && (level == 13 || level == 6))
+    if ((g_GameInfo.flags & GAMEF_HIGH_RES) && (level == 13 || level == 6))
         return 0;
-    return g_LevelParams[level].unk_04;
+    return g_LevelParams[level].terrainFlags;
 }
-RE_HOOK(0x0046C971, Level_GetParam04b);
+RE_HOOK(0x0046C971, Level_GetNearTerrainFlags);
 
-u32 __cdecl Level_GetParam0C() { return CUR_LEVEL.unk_0c; }   // 0046c9b0
-RE_HOOK(0x0046C9B0, Level_GetParam0C);
+u32 __cdecl Level_GetSkyDomeFlags() { return CUR_LEVEL.skyDomeFlags; }   // 0046c9b0
+RE_HOOK(0x0046C9B0, Level_GetSkyDomeFlags);
 
-u32 __cdecl Level_GetParam10() { return CUR_LEVEL.unk_10; }   // 0046c9c5
-RE_HOOK(0x0046C9C5, Level_GetParam10);
+u32 __cdecl Level_GetSkyStripFlags() { return CUR_LEVEL.skyStripFlags; }   // 0046c9c5
+RE_HOOK(0x0046C9C5, Level_GetSkyStripFlags);
 
-f32 __cdecl Level_GetParam14() { return CUR_LEVEL.unk_14; }   // 0046c9da
-RE_HOOK(0x0046C9DA, Level_GetParam14);
+f32 __cdecl Level_GetSkyHeightOfs() { return CUR_LEVEL.skyHeightOfs; }   // 0046c9da
+RE_HOOK(0x0046C9DA, Level_GetSkyHeightOfs);
 
-f32 __cdecl Level_GetParam18() { return CUR_LEVEL.unk_18; }   // 0046c9ef
-RE_HOOK(0x0046C9EF, Level_GetParam18);
+f32 __cdecl Level_GetSkyHeightDiv() { return CUR_LEVEL.skyHeightDiv; }   // 0046c9ef
+RE_HOOK(0x0046C9EF, Level_GetSkyHeightDiv);
 
 // 0046ca04
-void __cdecl Level_GetRGB20(u8* rgb)
+void __cdecl Level_GetFogColor(u8* rgb)
 {
-    rgb[0] = CUR_LEVEL.rgb20[0];
-    rgb[1] = CUR_LEVEL.rgb20[1];
-    rgb[2] = CUR_LEVEL.rgb20[2];
+    rgb[0] = CUR_LEVEL.fogColor[0];
+    rgb[1] = CUR_LEVEL.fogColor[1];
+    rgb[2] = CUR_LEVEL.fogColor[2];
 }
-RE_HOOK(0x0046CA04, Level_GetRGB20);
+RE_HOOK(0x0046CA04, Level_GetFogColor);
 
 // 0046ca4a
-void __cdecl Level_GetColor1C(u32* color) { *color = CUR_LEVEL.color1C; }
-RE_HOOK(0x0046CA4A, Level_GetColor1C);
+void __cdecl Level_GetHorizonColor(u32* color) { *color = CUR_LEVEL.horizonColor; }
+RE_HOOK(0x0046CA4A, Level_GetHorizonColor);
 
 // 0046ca64: sign-extended 16 bit value.
-s32 __cdecl Level_GetParam24() { return CUR_LEVEL.unk_24; }
-RE_HOOK(0x0046CA64, Level_GetParam24);
+s32 __cdecl Level_GetSkyStripDepth() { return CUR_LEVEL.skyStripDepth; }
+RE_HOOK(0x0046CA64, Level_GetSkyStripDepth);
 
 // 0046ca7a / 0046ca85: video size from the application descriptor.
 s16 __cdecl App_GetScreenWidth() { return (s16)g_AppDescriptor.video.width; }
@@ -99,7 +99,7 @@ char* __cdecl CmdLine_NextToken(char* src, char* token)
 }
 RE_HOOK(0x0046C257, CmdLine_NextToken);
 
-// 0046c2d0: turns file offsets into addresses in a bitmap header: the 8 mip
+// 0046c2d0: (32-bit builds only, see BITMAP_OPEN) turns file offsets into addresses in a bitmap header: the 8 mip
 // pointers at +0x00..0x1c and the pointers at +0x20 and +0x24, when nonzero.
 void __cdecl Bitmap_Relocate(void* header, s32 base)
 {
@@ -120,11 +120,12 @@ typedef struct MainVec3 { f32 x, y, z; } MainVec3;
 RE_FUNC(0x00568950, void, __fastcall, main_hal_MtxTransformPoint, (void* m, MainVec3* in, MainVec3* out));
 RE_FUNC(0x0046D35C, u16, __cdecl, main_List_Create, (void* owner));
 
-// 00466142: world position of the object's mesh centre: object matrix (+0x28) applied to
-// the mesh header's centre (+0x4c of the pointer stored at +0).
+// 00466142: world position of the object's mesh centre: the root node's matrix applied
+// to the model's centre.
 void __cdecl Object_GetCenter(void* obj, f32* out)
 {
-    main_hal_MtxTransformPoint((u8*)obj + 0x28, (MainVec3*)(*(u8**)obj + 0x4c), (MainVec3*)out);
+    ModelInst* inst = obj;
+    main_hal_MtxTransformPoint(&inst->nodes[0].local, (MainVec3*)&inst->def->center, (MainVec3*)out);
 }
 RE_HOOK(0x00466142, Object_GetCenter);
 
@@ -138,9 +139,6 @@ void __cdecl ObjLists_Create()
 RE_HOOK(0x00466160, ObjLists_Create);
 
 // ---- object geometry (00465e03, 00465e74, 00465feb) ------------------------
-// Scene objects here are ModelInst-style records: +0x00 pointer to the model (bounding sphere
-// centre at +0x4c, radius at +0x48), +0x08 u16 flags, +0x0b u8 sphere cache slot, +0x08 of a
-// node = parent link, +0x1c of a node = local matrix, +0x28 of an object = world matrix.
 RE_FUNC(0x005682E0, void, __fastcall, main_hal_MtxMul, (void* a, void* b, void* out));
 RE_FUNC(0x0059E274, double, __cdecl, main_crt_sqrt, (double x));
 
@@ -153,21 +151,21 @@ RE_FUNC(0x0059E274, double, __cdecl, main_crt_sqrt, (double x));
 #pragma GCC push_options
 #pragma GCC optimize("excess-precision=standard")
 
-// 00465e03: world matrix of a node: its matrix composed with all parents (link at +8). The
+// 00465e03: world matrix of a node: its matrix composed with all parents . The
 // partial products alternate between the two 0x30-byte matrices in `scratch`. Returns the last
-// one written, or the node's own matrix (+0x1c) when it has no parent.
+// one written, or the node's own matrix when it has no parent.
 void* __cdecl Object_GetWorldMatrix(void* node, void* scratch)
 {
-    u8* n = node;
-    if (*(u8**)(n + 8) == NULL)
-        return n + 0x1c;
+    ModelNode* n = node;
+    if (n->parent == NULL)
+        return &n->local;
     u32 depth = 0;
-    u8* acc = n + 0x1c;
-    u8* out = NULL;
-    while ((n = *(u8**)(n + 8)) != NULL) {
+    HalMatrix* acc = &n->local;
+    HalMatrix* out = NULL;
+    while ((n = n->parent) != NULL) {
         depth++;
-        out = (u8*)scratch + (depth & 1) * 0x30;
-        main_hal_MtxMul(n + 0x1c, acc, out);
+        out = (HalMatrix*)scratch + (depth & 1);
+        main_hal_MtxMul(&n->local, acc, out);
         acc = out;
     }
     return out;
@@ -175,33 +173,33 @@ void* __cdecl Object_GetWorldMatrix(void* node, void* scratch)
 RE_HOOK(0x00465E03, Object_GetWorldMatrix);
 
 // 00465e74: bounding sphere {centre xyz, radius^2} of an object in world space, cached in a
-// 16 byte slot of g_SphereCache (slot index in obj+0x0b, taken from the free stack
+// 16 byte slot of g_SphereCache (slot index in sphereSlot, taken from the free stack
 // g_SphereSlotStack[1..g_SphereFreeCount]). When no slot is free the result goes to a single
 // static sphere that the next call overwrites. radius^2 = model radius (x4 with flag 0x40)
-// times the sum of three squared matrix entries (+0x2c, +0x38, +0x44).
+// times the sum of the squares of the root matrix's second column.
 f32* __cdecl Object_GetBoundingSphere(s32* obj)
 {
-    u8* o = (u8*)obj;
-    if (o[0xb] != 0)
-        return g_SphereCache + (o[0xb] - 1) * 4;
+    ModelInst* o = (ModelInst*)obj;
+    if (o->sphereSlot != 0)
+        return g_SphereCache + (o->sphereSlot - 1) * 4;
 
     f32* sphere;
     if (g_SphereFreeCount > 0) {
-        o[0xb] = g_SphereSlotStack[g_SphereFreeCount];
+        o->sphereSlot = g_SphereSlotStack[g_SphereFreeCount];
         g_SphereFreeCount--;
-        sphere = g_SphereCache + (o[0xb] - 1) * 4;
+        sphere = g_SphereCache + (o->sphereSlot - 1) * 4;
     } else {
         sphere = g_SphereOverflow;
     }
-    u8* model = *(u8**)o;
-    main_hal_MtxTransformPoint(o + 0x28, (MainVec3*)(model + 0x4c), (MainVec3*)sphere);
+    ModelDef* model = o->def;
+    main_hal_MtxTransformPoint(&o->nodes[0].local, (MainVec3*)&model->center, (MainVec3*)sphere);
     f32 radius;
-    if (*(u16*)(o + 8) & 0x40)
-        radius = *(f32*)(model + 0x48) * 4.0f;
+    if (o->flags & INSTF_BIG_SPHERE)
+        radius = model->radiusSq * 4.0f;
     else
-        radius = *(f32*)(model + 0x48);
-    f32* m = (f32*)o;
-    sphere[3] = (m[0xb] * m[0xb] + m[0xe] * m[0xe] + m[0x11] * m[0x11]) * radius;
+        radius = model->radiusSq;
+    f32* m = o->nodes[0].local.m;
+    sphere[3] = (m[1] * m[1] + m[4] * m[4] + m[7] * m[7]) * radius;
     return sphere;
 }
 RE_HOOK(0x00465E74, Object_GetBoundingSphere);
@@ -255,7 +253,7 @@ RE_HOOK(0x00465FEB, Object_RaySphereHit);
 #define g_ReadVideoRegistry RE_GLOBAL(0x005F8890, u8)
 #define g_OptAllFxFlag     RE_GLOBAL(0x00704CD4, u8)
 #define g_OptOpkgGivenFlag RE_GLOBAL(0x00704CD5, u8)
-#define g_VideoDeviceListPtr RE_GLOBAL(0x00704CD8, VideoDeviceList*)
+RE_VAR(0x00704CD8, VideoDeviceList *, g_VideoDeviceList);
 RE_FUNC(0x0059F080, s32, __cdecl, Start_Atoi, (const char* s));
 RE_FUNC(0x0059EFB0, s32, __cdecl, Start_Stricmp, (const char* a, const char* b));
 RE_FUNC(0x004D9F40, u8, __cdecl, Start_RegistryReadValue, (char* buf, const char* name, u32 size));
@@ -417,7 +415,7 @@ void __stdcall App_SelectVideoDevice(VideoDeviceList* devices)
 
     if (g_ReadVideoRegistry != 0) {
         g_ReadVideoRegistry = 0;
-        g_VideoDeviceListPtr = devices;
+        g_VideoDeviceList = devices;
         Start_RegistryReadValue(vdevice, "VDEVICE", 0x40);
         Start_RegistryReadValue(driver, "Driver", 0x40);
     }
@@ -480,3 +478,18 @@ void __stdcall App_SelectVideoDevice(VideoDeviceList* devices)
                     devices->devices[g_AppDescriptor.hal.videoDevice].name);
 }
 RE_HOOK(0x0046BB80, App_SelectVideoDevice);
+
+void __stdcall App_GameThreadMain(GsysThread* self);   // GameLoop.c
+
+RE_VAR_DATA(0x005F8898, 0x4c, AppDescriptor, g_AppDescriptor,
+{
+    .preInit = App_SelectVideoDevice,
+    .appMain = App_GameThreadMain,
+    .video = {.width = 640, .height = 480, .bpp = 16, .fullscreen = 1},
+    .sound = {.sampleRate = 22050, .enabled = 0x14, .voices = 0x10, .channels = 7},
+    .hal = {.vsync = 1, .flags = 2, .videoDevice = 0xff},
+    .dataDir = "data\\out",
+    .resHeaderFile = "data.hdr",
+    .resDataFile = "data.dat",
+    .resCacheSize = 0x500000,
+});

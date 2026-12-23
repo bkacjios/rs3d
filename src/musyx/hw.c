@@ -11,18 +11,20 @@
 #include "musyx/sal.h"
 #include "musyx/sal_fpu.h"
 
-#define g_dsMixSemaphore RE_GLOBAL(0x006E195C, HANDLE)
+RE_VAR(0x006E195C, HANDLE, g_dsMixSemaphore);
 #define g_dsPaused       RE_GLOBAL(0x006E1964, u8)
 #define g_dsFrameBytes   RE_GLOBAL(0x006E1968, u32)
 #define g_hwFramesMixed  RE_GLOBAL(0x006E1974, u32)
 #define g_hwMixReady     RE_GLOBAL(0x006E19A0, u8)
 #define g_hwIrqLockCount RE_GLOBAL(0x006E19B0, s32)
-#define g_salFpuBusMem   RE_GLOBAL(0x006E1B94, void*)
+RE_VAR(0x006E1B94, void *, g_salFpuBusMem);
+RE_VAR_DEF(0x006E1B94, 0x4, void *, g_salFpuBusMem);
 #define g_hwEngine       RE_GLOBAL(0x006E1B98, u8)
 #define g_salFpuReverbOn RE_GLOBAL(0x006E1B91, u8)
 #define g_hwChunkFrames  RE_GLOBAL(0x007CCBCC, u32)
 #define g_hwInfo         RE_GLOBAL(0x007DE700, HW_OUTPUT_INFO)
-#define g_salFpuCtx      RE_ADDR(0x007C2640)
+RE_VAR(0x007C2640, SAL_FPU_VOICE[64], g_salFpuCtx);
+RE_VAR_DEF(0x007C2640, 0x1500, SAL_FPU_VOICE[64], g_salFpuCtx);
 #define g_salVolTab      RE_ARRAY(0x0064135C, f32)
 #define g_salPanTab      RE_ARRAY(0x0064155C, f32)
 #define g_salGainScale   RE_GLOBAL(0x00641568, f32)
@@ -38,9 +40,8 @@ RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 
 // ---------------------------------------------------------------- hwd (dispatcher)
 
-// engine-0 voice record of voice v (SAL_FPU_VOICE, 0x54 bytes each; offsets as in sal_fpu.c)
-#define FPU_VOICE(v) ((void*)(g_salFpuCtx + (u32)(v) * 0x54))
-#define FPU_FIELD(v, ofs, type) RE_AT(g_salFpuCtx + (u32)(v) * 0x54 + (ofs), type)
+// engine-0 voice record of voice v (SAL_FPU_VOICE; as in sal_fpu.c)
+#define FPU_VOICE(v) (&g_salFpuCtx[v])
 
 // 0059a230
 void __fastcall hwdMix(void* fpuVoices, u32 numSamples, s16* out)
@@ -57,7 +58,7 @@ u8 __fastcall hwdIsActive(u8 v)
 {
     u8 active;
     switch (g_hwEngine) {
-    case 0: active = FPU_FIELD(v, 0x16, u8) != 0; break;
+    case 0: active = FPU_VOICE(v)->active != 0; break;
     case 1: active = salIsActive(v); break;
     }
     return active;
@@ -69,10 +70,10 @@ void __fastcall hwdSetADSR(u8 v, u16* adsr)
 {
     switch (g_hwEngine) {
     case 0:
-        FPU_FIELD(v, 0x3c, u16) = adsr[0];
-        FPU_FIELD(v, 0x3e, u16) = adsr[1];
-        FPU_FIELD(v, 0x40, f32) = (f32)((double)adsr[2] / 4096.0);
-        FPU_FIELD(v, 0x44, u16) = adsr[3];
+        FPU_VOICE(v)->attackMs = adsr[0];
+        FPU_VOICE(v)->decayMs = adsr[1];
+        FPU_VOICE(v)->sustain = (f32)((double)adsr[2] / 4096.0);
+        FPU_VOICE(v)->releaseMs = adsr[3];
         break;
     case 1: salSetADSR(v, adsr); break;
     }
@@ -83,7 +84,7 @@ RE_HOOK(0x0059A2C9, hwdSetADSR);
 void __fastcall hwdSetRelease(u8 v, u16 releaseMs)
 {
     switch (g_hwEngine) {
-    case 0: FPU_FIELD(v, 0x44, u16) = releaseMs; break;
+    case 0: FPU_VOICE(v)->releaseMs = releaseMs; break;
     case 1: salSetRelease(v, releaseMs); break;
     }
 }
@@ -94,17 +95,17 @@ void __fastcall hwdSetupSample(u8 v, void* info, u8 resetADSR)
 {
     switch (g_hwEngine) {
     case 0: {
-        const u32* in = info;
+        const HW_SAMPLEINFO* in = info;
         if (resetADSR) {
-            FPU_FIELD(v, 0x3c, u16) = 0;
-            FPU_FIELD(v, 0x3e, u16) = 0;
-            FPU_FIELD(v, 0x40, f32) = 1.0f;
-            FPU_FIELD(v, 0x44, u16) = 0x28;
+            FPU_VOICE(v)->attackMs = 0;
+            FPU_VOICE(v)->decayMs = 0;
+            FPU_VOICE(v)->sustain = 1.0f;
+            FPU_VOICE(v)->releaseMs = 0x28;
         }
-        FPU_FIELD(v, 0x00, u32) = in[1] + in[2] * 2;
-        FPU_FIELD(v, 0x08, u32) = in[1] + in[4] * 2;
-        FPU_FIELD(v, 0x04, u32) = in[3] - in[2];
-        FPU_FIELD(v, 0x0c, u32) = in[5];
+        FPU_VOICE(v)->start = in->base + in->start;
+        FPU_VOICE(v)->loopStartPtr = in->base + in->loopStart;
+        FPU_VOICE(v)->length = in->end - in->start;
+        FPU_VOICE(v)->loopLength = in->loopLength;
         break;
     }
     case 1: salSetupSample(v, info, resetADSR); break;
@@ -118,9 +119,9 @@ void __fastcall hwdSetPitch(u8 v, u16 pitch)
     switch (g_hwEngine) {
     case 0:
         if (pitch > 0x2000)
-            FPU_FIELD(v, 0x14, u16) = 0x2000;
+            FPU_VOICE(v)->pitch = 0x2000;
         else
-            FPU_FIELD(v, 0x14, u16) = pitch;
+            FPU_VOICE(v)->pitch = pitch;
         break;
     case 1: salSetPitch(v, pitch); break;
     }
@@ -203,8 +204,8 @@ void __fastcall hwdSetVolume(u8 v, u32 vol, u32 pan, u32 span, u32 auxVol)
 {
     switch (g_hwEngine) {
     case 0:
-        // engine 0 has two gains only: the voice record's gainL (+0x28) and gainR (+0x2c)
-        salFpu_CalcVolPan((f32*)((u8*)FPU_VOICE(v) + 0x28), (f32*)((u8*)FPU_VOICE(v) + 0x2c), vol, pan);
+        // engine 0 has two gains only: the voice record's gainA (left) and gainB (right)
+        salFpu_CalcVolPan(&FPU_VOICE(v)->gainA, &FPU_VOICE(v)->gainB, vol, pan);
         break;
     case 1: {
         f32 left, right, surround, aux;
@@ -221,7 +222,7 @@ RE_HOOK(0x0059A66C, hwdSetVolume);
 void __fastcall hwdOff(u8 v)
 {
     switch (g_hwEngine) {
-    case 0: FPU_FIELD(v, 0x16, u8) = 0; break;
+    case 0: FPU_VOICE(v)->active = 0; break;
     case 1: salOff(v); break;
     }
 }
@@ -231,7 +232,7 @@ RE_HOOK(0x0059A999, hwdOff);
 u32 __fastcall hwdGetPos(u8 v)
 {
     switch (g_hwEngine) {
-    case 0: return (FPU_FIELD(v, 0x18, u32) - FPU_FIELD(v, 0x00, u32)) >> 1;
+    case 0: return (u32)((uintptr_t)FPU_VOICE(v)->cur - (uintptr_t)FPU_VOICE(v)->start) >> 1;
     case 1: return salGetPos(v);
     }
     return 0;
@@ -299,7 +300,7 @@ u8 __fastcall hw_InitMixer(u32 rate, u8 stereo, u8 bits, u32 bufferFrames, u16 v
                            u32 outputMode)
 {
     g_hwChunkFrames = rate / 50 & 0xfffffff0u;
-    u8 r = hwdInit((void*)g_salFpuCtx, voices, rate, bits == 16 ? 0x11 : 8, flag, bufferFrames, numStudios,
+    u8 r = hwdInit(g_salFpuCtx, voices, rate, bits == 16 ? 0x11 : 8, flag, bufferFrames, numStudios,
                    outputMode);
     if (r == 0) {
         g_hwInfo.rate = rate;
@@ -420,7 +421,7 @@ void __fastcall hw_SetMixFlag(u8 flag) { g_salFpuReverbOn = flag; }
 RE_HOOK(0x005986DC, hw_SetMixFlag);
 
 // 005986ef, 005986fa, 00598712: empty on PC
-void __fastcall hw_NopParam(u32 a) { (void)a; }
+void __fastcall hw_NopParam(void* a) { (void)a; }
 RE_HOOK(0x005986EF, hw_NopParam);
 void __cdecl hw_Nop(void) {}
 RE_HOOK(0x005986FA, hw_Nop);

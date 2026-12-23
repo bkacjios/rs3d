@@ -5,13 +5,17 @@
 #include "musyx/lib.h"
 
 #define g_speechNextId      RE_GLOBAL(0x006E1BA0, u32)
-#define g_speechSlots       ((SPEECH_SLOT*)RE_ADDR(0x006E1BA8))
-#define g_speechSem         RE_GLOBAL(0x00702AE8, HANDLE)
+RE_VAR(0x006E1BA8, SPEECH_SLOT[8], g_speechSlots);
+RE_VAR_DEF(0x006E1BA8, 0x20f40, SPEECH_SLOT[8], g_speechSlots);
+RE_VAR(0x00702AE8, HANDLE, g_speechSem);
+RE_VAR_DEF(0x00702AE8, 0x4, HANDLE, g_speechSem);
 #define g_speechOwnsBank    RE_GLOBAL(0x00702AEC, u8)
 #define g_speechActive      RE_GLOBAL(0x00702AED, u8)
 #define g_speechLockDepth   RE_GLOBAL(0x00702AF0, s32)
-#define g_speechBankEntries RE_GLOBAL(0x007DF128, u32*)
-#define g_speechBank        RE_GLOBAL(0x007DF12C, u8*)
+RE_VAR(0x007DF128, u32 *, g_speechBankEntries);
+RE_VAR_DEF(0x007DF128, 0x4, u32 *, g_speechBankEntries);
+RE_VAR(0x007DF12C, u8 *, g_speechBank);
+RE_VAR_DEF(0x007DF12C, 0x4, u8 *, g_speechBank);
 #define g_speechBankCount   RE_GLOBAL(0x007DF130, u32)
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));

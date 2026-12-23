@@ -3,9 +3,9 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include "re/hook.h"
 #include "main/extern.h"
+#include "world/tile_local.h"
 #if defined(RE_MODERN_RENDERER) && defined(RE_ENHANCEMENTS)
 #include <math.h>
-#include "world/tile_local.h"
 int modern_FarView(void);   // bgfx_glue/modern_options.c: the editor's Far view
 #endif
 
@@ -18,7 +18,6 @@ RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
 
 #define g_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
 #define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
-#define wpc_Viewport0Cam RE_GLOBAL(0x00705004, u8*)     // g_Viewports[0].camera
 #define wpc_CurrentLevel RE_GLOBAL(0x00704264, u32)     // g_CurrentLevel
 #define g_WorldViewDist  RE_GLOBAL(0x00602710, f32)     // view distance in tiles (14.5 at start)
 #define g_WorldDistNear  RE_GLOBAL(0x00650744, f32)     // World_SetDetail a
@@ -41,7 +40,7 @@ u32 __cdecl World_GetTexAnim(s32 i, u16** frames);     // world_water.c
 // cos(fov / 2), the sides widened by the aspect ratio. Never more than the map's diagonal.
 static f32 FarDist(const void* view)
 {
-    const double fov = (*(const f32*)((const u8*)view + 0x20) + 4.0) * 3.14159265 / 180.0;
+    const double fov = (((const HalView*)view)->fovDeg + 4.0) * 3.14159265 / 180.0;
     const double wide = RE_GLOBAL(0x007907e8, f32) * 0.75 > 1.0 ? RE_GLOBAL(0x007907e8, f32) * 0.75 : 1.0;   // g_halAspect
     const double side = 4.0 * g_ViewScale * wide * tan(fov / 2) / 3.0;   // tan of the half width
     double reach = (GRID_PITCH - 8) / (2.0 * wide);          // the corners lie within reach * wide of the eye
@@ -58,7 +57,7 @@ static f32 FarDist(const void* view)
 
 void __cdecl World_UpdateLod(void* view)
 {
-    f32 y = *(f32*)(wpc_Viewport0Cam + 0x50);
+    f32 y = g_ViewCamera->view.t.y;
     if (y > g_WorldLodHighY || g_WorldLodHighY > g_WorldLodLowY) {
         g_WorldViewDist = g_WorldDistNear;
     } else if (!(y >= g_WorldLodLowY)) {
@@ -82,7 +81,7 @@ void __cdecl World_UpdateLod(void* view)
         g_WorldFogDist2 = (f32)f;
         g_WorldFogDist2 = (f32)(f * g_WorldFogDist2 * g_WorldViewDist * g_WorldViewDist);
     }
-    *(f32*)((u8*)view + 0x28) =
+    ((HalView*)view)->zFar =
         (f32)((((long double)g_WorldViewDist - (long double)g_WorldViewDist / 4.0f) + 1.0f) * 2.0f);
 }
 RE_HOOK(0x004D8AAF, World_UpdateLod);
@@ -93,8 +92,7 @@ typedef struct WorldPcMatLocals {
     HalTexInfo  tex;        // ebp-0x58
     HalMaterial tmpl;       // ebp-0x24; tmpl.name = ebp-0x10
 } WorldPcMatLocals;
-_Static_assert(sizeof(HalTexInfo) == 0x34, "HalTexInfo");
-_Static_assert(sizeof(WorldPcMatLocals) == 0x58, "WorldPcMatLocals");
+_Static_assert(sizeof(void*) != 4 || sizeof(WorldPcMatLocals) == 0x58, "WorldPcMatLocals");
 
 // 0x004d8bc0: creates material ids[i] from texture i of the pcworld_d resource (0x830-byte
 // blocks: 64x64 4-bit pixels, then the 16-colour palette) unless it exists. Returns ids[i].
@@ -125,7 +123,7 @@ RE_HOOK(0x004D8BC0, WorldPc_CreateMaterial);
 // `count` tile codes (map->codes: pairs of texture number & 0x3fff, material id) and by the
 // animated textures' frames (same pairs). Ghidra gave it one argument; it takes the map header
 // (0x703fa0), the code count and the resource name.
-void __cdecl WorldPc_LoadTextures(u8* map, u32 count, const char* name)
+void __cdecl WorldPc_LoadTextures(const WorldMap* map, u32 count, const char* name)
 {
     u16* ids = gsys_malloc(0x258, 0);
     if (ids == NULL)
@@ -140,7 +138,7 @@ void __cdecl WorldPc_LoadTextures(u8* map, u32 count, const char* name)
     gsys_GetData(g_GameThreadId, NULL, slot, 0, len, buffer);
     gsys_UnloadResource(g_GameThreadId, slot);
 
-    u16* codes = *(u16**)(map + 0xc);
+    u16* codes = map->codes;
     for (u32 i = 0; i < count; i++)
         codes[i * 2 + 1] = WorldPc_CreateMaterial(buffer, ids, codes[i * 2] & 0x3fff);
 

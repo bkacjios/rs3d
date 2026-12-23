@@ -201,7 +201,7 @@ RE_HOOK(0x0055E41F, Win_ScrollBarMouse);
 
 // 0055dc3a: class proc. Message 0xb sets the bar from the owner: a = 0xf position and range (p1, p2), 0x10 page
 // numerator and denominator, 0x11 step; any other code returns 1 without a repaint.
-s32 __cdecl Win_ScrollBarProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_ScrollBarProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     DlgScrollCtl *ctl = win->classData;
     s32 res = 0;

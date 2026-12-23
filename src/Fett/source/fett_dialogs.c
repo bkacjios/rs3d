@@ -12,14 +12,18 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Fett/source/file_masks.h"
+#include "Libs/insane/source/window/window.h"
 
-#define g_guiSlots RE_GLOBAL(0x00708640, void **)
-#define g_textSvc RE_GLOBAL(0x0070862C, void **)
-#define g_bitmapSvc RE_GLOBAL(0x0070860C, void **)
-#define g_screenSvc RE_GLOBAL(0x0070861C, void **)
+#define g_guiSlots RE_VIEW(void* *, g_fettGui)
+RE_VAR(0x0070862C, void* *, g_fettTextSvc);
+RE_VAR_DEF(0x0070862C, 0x4, void* *, g_fettTextSvc);
+RE_VAR(0x0070860C, void* *, g_bitmapSvc);
+RE_VAR(0x0070861C, void* *, g_videoSvc);
 
 #define g_fontCount RE_GLOBAL(0x006AE6A0, s32)
-#define g_fontsWin RE_GLOBAL(0x006AE734, void *)
+RE_VAR(0x006AE734, void *, g_fontsWin);
+RE_VAR_DEF(0x006AE734, 0x4, void *, g_fontsWin);
 #define g_fontsRect RE_ARRAY(0x006AE738, s32)          // x, y, w, h of the fonts window (remembered)
 #define g_popupCount RE_GLOBAL(0x006AE958, s32)
 #define g_popupText RE_ARRAY(0x006AE438, char)
@@ -27,12 +31,13 @@
 #define g_fontNames RE_ARRAY(0x006AF720, char)         // 0x40 bytes per slot
 #define g_fontPaths RE_ARRAY(0x006AF9A0, char)         // 0x108 bytes per slot
 
-typedef s32(__cdecl *TextSizeFn)(s32 font, const char *text);
-typedef s32(__cdecl *TextDrawFn)(s32 font, void *bmp, void *clip, s32 x, s32 y, s32 a, s32 b, s32 c, void *clip2,
+#define TEXT_FONT_DEFAULT ((void *)(intptr_t)-1)       // font set of the text service: its default one
+typedef s32(__cdecl *TextSizeFn)(void *font, const char *text);
+typedef s32(__cdecl *TextDrawFn)(void *font, void *bmp, void *clip, s32 x, s32 y, s32 a, s32 b, s32 c, void *clip2,
                                  const char *text);
 typedef s32(__cdecl *WinCreateFn)(void **out, s32 a, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc,
-                                  void *userdata, u32 flags, s32 c, void *d, const char *title);
-typedef void(__cdecl *WinShowFn)(void *win, s32 a, s32 b);
+                                  void *userdata, u32 flags, void *colors, void *bitmap, const char *title);
+typedef void(__cdecl *WinShowFn)(void *win, void *rect, s32 flag);
 
 RE_FUNC(0x0059E470, s32, __cdecl, Crt_Sprintf_d, (char *dst, const char *fmt, ...));
 RE_FUNC(0x005A2DD0, s32, __cdecl, Crt_Vsprintf, (char *dst, const char *fmt, va_list args));
@@ -55,13 +60,13 @@ s32 __cdecl wor_FontFree(s32 all)
         g_fontCount = 0;
     else
         g_fontCount--;
-    ((void(__cdecl *)(s32))g_textSvc[1])(0);
+    ((void(__cdecl *)(void *))g_fettTextSvc[1])(0);
     if (g_fontCount == 0)
         return 0;
     for (s32 i = 0; i < g_fontCount; i++)
         Crt_Sprintf_d(g_fontPaths + i * 0x108, "%s%s", g_fontDirs + i * 0xc8, g_fontNames + i * 0x40);
     char *p = g_fontPaths;
-    s32 r = ((s32(__cdecl *)(s32, s32, char *, char *, char *, char *, char *, char *, char *, char *, char *))g_textSvc[0])(
+    s32 r = ((s32(__cdecl *)(void *, s32, char *, char *, char *, char *, char *, char *, char *, char *, char *))g_fettTextSvc[0])(
         0, g_fontCount, p, p + 0x108, p + 0x210, p + 0x318, p + 0x420, p + 0x528, p + 0x630, p + 0x738, p + 0x840);
     if (g_fontsWin != 0)
         Win_Show(g_fontsWin);
@@ -70,28 +75,28 @@ s32 __cdecl wor_FontFree(s32 all)
 RE_HOOK(0x00507372, wor_FontFree);
 
 // 005075ca: window proc of the fonts window. Message 5 / code 0x1e (close) destroys it; message 10 draws a
-// sample line "ABCDEFabcdef" in every loaded font. All messages remember the window rectangle.
+// sample line "ABCDEFabcdef" in every loaded font and remembers the window rectangle.
 s32 __cdecl FettGui_FontsProc(u8 *win, s32 msg, s32 code)
 {
     if (msg == 5) {
         if (code == 0x1e)
             ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])(&g_fontsWin);
     } else if (msg == 10) {
-        void *bitmap = *(void **)(win + 8);
-        s32 *rect = (s32 *)(win + 0x2c);
+        void *bitmap = ((GuiWindow *)win)->surface;
+        s32 *rect = (s32 *)&((GuiWindow *)win)->clientSurface;
         s32 y = 4;
         for (s32 i = 0; i < g_fontCount; i++) {
             char text[0x4c];
             Crt_Sprintf_d(text, "^f%02dFont %02d ABCDEFabcdef", i, i);
-            ((TextDrawFn)g_textSvc[6])(-1, bitmap, rect, rect[0] + 4, rect[1] + y, 0, 0, 0, rect, text);
-            y += ((TextSizeFn)g_textSvc[3])(-1, text);
+            ((TextDrawFn)g_fettTextSvc[6])(TEXT_FONT_DEFAULT, bitmap, rect, rect[0] + 4, rect[1] + y, 0, 0, 0, rect, text);
+            y += ((TextSizeFn)g_fettTextSvc[3])(TEXT_FONT_DEFAULT, text);
         }
+        s32 *r = (s32 *)&((GuiWindow *)win)->screenRect;
+        g_fontsRect[0] = r[0];
+        g_fontsRect[1] = r[1];
+        g_fontsRect[2] = r[2];
+        g_fontsRect[3] = r[3];
     }
-    s32 *r = (s32 *)(win + 0x1c);
-    g_fontsRect[0] = r[0];
-    g_fontsRect[1] = r[1];
-    g_fontsRect[2] = r[2];
-    g_fontsRect[3] = r[3];
     return 0;
 }
 RE_HOOK(0x005075CA, FettGui_FontsProc);
@@ -108,8 +113,8 @@ void __cdecl FettGui_FontsDialog(void)
     for (s32 i = 0; i < g_fontCount; i++) {
         char text[0x4c];
         Crt_Sprintf_d(text, "^f%02dFont %02d ABCDEFabcdef", i, i);
-        height += ((TextSizeFn)g_textSvc[3])(-1, text);
-        s32 w = ((TextSizeFn)g_textSvc[2])(-1, text) + 0x14;
+        height += ((TextSizeFn)g_fettTextSvc[3])(TEXT_FONT_DEFAULT, text);
+        s32 w = ((TextSizeFn)g_fettTextSvc[2])(TEXT_FONT_DEFAULT, text) + 0x14;
         if (w > width)
             width = w;
     }
@@ -124,13 +129,13 @@ RE_HOOK(0x0050749E, FettGui_FontsDialog);
 s32 __cdecl FettGui_PopupProc(u8 *win, s32 msg, s32 code, const char *text)
 {
     if (msg == 0) {
-        InsaneBitmap *bmp = *(InsaneBitmap **)(win + 8);
-        s32 *rect = (s32 *)(win + 0xc);
+        InsaneBitmap *bmp = ((GuiWindow *)win)->surface;
+        s32 *rect = (s32 *)&((GuiWindow *)win)->surfaceRect;
         Bitmap_FillRect_d(bmp, rect, rect[0], rect[1], rect[2], rect[3], 0xff000000);
         Bitmap_FrameRect_d(bmp, rect, rect[0], rect[1], rect[2], rect[3], 0xff808080);
-        s32 th = ((TextSizeFn)g_textSvc[3])(-1, text);
-        s32 tw = ((TextSizeFn)g_textSvc[2])(-1, text);
-        ((TextDrawFn)g_textSvc[6])(-1, bmp, 0, (s32)((u32)bmp->width >> 1) - tw / 2, (s32)((u32)bmp->height >> 1) - th / 2,
+        s32 th = ((TextSizeFn)g_fettTextSvc[3])(TEXT_FONT_DEFAULT, text);
+        s32 tw = ((TextSizeFn)g_fettTextSvc[2])(TEXT_FONT_DEFAULT, text);
+        ((TextDrawFn)g_fettTextSvc[6])(TEXT_FONT_DEFAULT, bmp, 0, (s32)((u32)bmp->width >> 1) - tw / 2, (s32)((u32)bmp->height >> 1) - th / 2,
                                    -1, 0, 0, 0, text);
     }
     return 0;
@@ -144,13 +149,13 @@ void *__cdecl FettGui_Popup(const char *fmt, ...)
     void *win;
     InsaneBitmap *bmp;
     g_popupCount++;
-    InsaneBitmap *screen = ((InsaneBitmap * (__cdecl *)(void))g_screenSvc[1])();
+    InsaneBitmap *screen = ((InsaneBitmap * (__cdecl *)(void))g_videoSvc[1])();
     va_list va;
     va_start(va, fmt);
     Crt_Vsprintf(g_popupText, fmt, va);
     va_end(va);
-    s32 th = ((TextSizeFn)g_textSvc[3])(-1, g_popupText);
-    s32 tw = ((TextSizeFn)g_textSvc[2])(-1, g_popupText);
+    s32 th = ((TextSizeFn)g_fettTextSvc[3])(TEXT_FONT_DEFAULT, g_popupText);
+    s32 tw = ((TextSizeFn)g_fettTextSvc[2])(TEXT_FONT_DEFAULT, g_popupText);
     s32 w = tw + 0x32 < 0xc8 ? 0xc8 : tw + 0x32;
     s32 h = th + 0x32 < 0x4b ? 0x4b : th + 0x32;
     if (((s32(__cdecl *)(InsaneBitmap **, s32, s32, s32))g_bitmapSvc[0])(&bmp, w, h, 3) != 0)
@@ -170,7 +175,7 @@ RE_HOOK(0x00507878, FettGui_Popup);
 s32 __cdecl FettGui_PopupClose(u8 *win)
 {
     if (win != 0) {
-        InsaneBitmap *bmp = *(InsaneBitmap **)(win + 8);
+        InsaneBitmap *bmp = ((GuiWindow *)win)->surface;
         ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])(&win);
         ((void(__cdecl *)(InsaneBitmap **))g_bitmapSvc[2])(&bmp);
         ((WinShowFn)g_guiSlots[0x40 / 4])(0, 0, 0);
@@ -183,12 +188,21 @@ RE_HOOK(0x005079EE, FettGui_PopupClose);
 // ---- editor menu bar, script editor, database chooser ---------------------------------------------
 // GUI service slots used here: [2] set the font table, [7] destroy, [13] move/scroll, [19] menu button,
 // [24] drop down menu, [29] file dialog, [36] text edit dialog, [37] number chooser dialog.
-#define g_scriptSvc RE_GLOBAL(0x0070865C, void **)    // [1] compile, [2] free, [7] source text copy
-#define g_memSvc RE_GLOBAL(0x00708658, void **)       // [1] free(ptr, file, line)
-#define g_menuBar RE_GLOBAL(0x006B0624, void *)
-#define g_menuBackdrop RE_GLOBAL(0x006B0628, void *)
-#define g_menuFonts RE_GLOBAL(0x006B062C, void *)
-#define g_dbHandle RE_GLOBAL(0x006B0578, void *)
+RE_VAR(0x0070865C, void* *, g_fettScript);  // [1] compile, [2] free, [7] source text copy
+typedef struct FettMemSvc FettMemSvc;
+RE_VAR(0x00708658, FettMemSvc *, g_fettMem);  // [1] free(ptr, file, line)
+#define g_fettMem_slots RE_VIEW(void* *, g_fettMem)
+RE_VAR(0x006B0624, void *, g_menuBar);
+RE_VAR_DEF(0x006B0624, 0x4, void *, g_menuBar);
+RE_VAR(0x006B0628, void *, g_menuBackdrop);
+RE_VAR_DEF(0x006B0628, 0x4, void *, g_menuBackdrop);
+RE_VAR(0x006B062C, void *, g_menuFonts);
+RE_VAR_DEF(0x006B062C, 0x4, void *, g_menuFonts);
+RE_VAR(0x006B0578, void *, g_dbHandle);
+typedef struct FettFileSvc FettFileSvc;
+RE_VAR(0x00708644, FettFileSvc *, g_fettFile);
+#define g_fettFile_slots RE_VIEW(void* *, g_fettFile)
+RE_VAR_DEF(0x006B0578, 0x4, void *, g_dbHandle);
 #define g_dbRecordText RE_ARRAY(0x006B0510, char)
 #define g_dbFieldText RE_ARRAY(0x006B0580, char)
 
@@ -202,19 +216,126 @@ RE_FUNC(0x00504C56, s32, __cdecl, dbs_RecordGet_d, (void *db, char *buf, s32 max
 RE_FUNC(0x00504CE6, s32, __cdecl, dbs_FieldCount_d, (void *db));
 RE_FUNC(0x00504D91, s32, __cdecl, dbs_FieldGet_d, (void *db, char *buf, s32 max, s32 field));
 
+// Entries of the four menus: a leading '>' puts an entry into the sub menu of the ">>" entry above it.
+RE_VAR(0x0061A3A8, const char *[17], g_menuViewTexts);
+RE_VAR_DATA(0x0061A3A8, 0x44, const char *[17], g_menuViewTexts,
+{
+    "^f01New View...",
+    "^f01Load View...\t\t\t^f03(ALT+l)",
+    "^f01Save View...\t\t\t^f03(ALT+s)",
+    "",
+    "^f01Edit...>>",
+    ">^f01Enter Code \t\t\t^f03(ALT+e)",
+    ">^f01Exit  Code \t\t\t^f03(ALT+x)",
+    ">^f01Loop  Code \t\t\t^f03(ALT+p)",
+    ">^f01External File...\t\t^f03(ALT+r)",
+    "^f01Templates...>>",
+    ">Set Underlay...\t\t\t^f03(ALT+n)",
+    ">Set Overlay... \t\t\t^f03(ALT+v)",
+    "",
+    "^f01Reset All",
+    "^f01Update Pal/Links \t^f03(ALT+u)",
+    "^f01Dump Screen Image\t^f03(ALT+d)",
+    "^f01Quit             \t^f03(SH+q)",
+});
+RE_VAR(0x0061A438, const char *[38], g_menuObjectTexts);
+RE_VAR_DATA(0x0061A438, 0x98, const char *[38], g_menuObjectTexts,
+{
+    "^f01Create New.. \t^f03(CTL+n)",
+    "^f01Load...      \t^f03(CTL+l)",
+    "^f01Save...      \t\t^f03(CTL+s)",
+    "^f01Clone...     \t\t^f03(CTL+e)",
+    "",
+    "^f01Hide         \t^f03(CTL+z)",
+    "^f01Move...      \t^f03(CTL+v)",
+    "^f01Show   >>",
+    ">^f01Show All",
+    ">^f01Show Selected",
+    "^f01Hold/Unhold  \t^f03(CTL+h)",
+    "^f01Select >>",
+    ">^f01Select All",
+    ">^f01Select By Name",
+    ">^f01Deselect All",
+    ">^f01Deselect By Name",
+    "",
+    "^f01Delete       \t(DEL)",
+    "^f01Rename...        \t^f03(CTL+r)",
+    "^f01Set Slave...",
+    "^f01Layer     >>",
+    ">^f01Bring to Front  \t^f03(CTL+f)",
+    ">^f01Send to Back    \t^f03(CTL+b)",
+    ">^f01Up one Layer    \t^f03(CTL+u)",
+    ">^f01Down one Layer  \t^f03(CTL+d)",
+    "",
+    "^f01Import...    \t\t^f03(CTL+i)",
+    "^f01Export..     \t^f03(CTL+x)",
+    "^f01Modify...    \t^f03(CTL+m)",
+    "^f01Action   >>",
+    ">^f01Clear",
+    ">^f01Set Link... \t^f03(CTL+k)",
+    ">^f01Set Code... \t^f03(CTL+c)",
+    "^f01Properties...\t\t^f03(CTL+p)",
+    "^f01Audio...     \t\t^f03(CTL+a)",
+    "^f01Mark AutoHide  >>",
+    ">^f01Autohide ON\t^f03(CTL+o)",
+    ">^f01Autohide OFF\t^f03(CTL+j)",
+});
+RE_VAR(0x0061A568, const char *[15], g_menuToolsTexts);
+RE_VAR_DATA(0x0061A568, 0x3c, const char *[15], g_menuToolsTexts,
+{
+    "Databases files...  >>",
+    ">^f01Sort by field value...",
+    ">",
+    ">^f01Filter equal...",
+    ">^f01Filter not equal...",
+    ">^f01Filter less than...",
+    ">^f01Filter greater than...",
+    ">^f01Filter starts with...",
+    ">",
+    ">^f01Create Speed Index...",
+    "Align Top",
+    "Align Left",
+    "Align Right",
+    "Align Bottom",
+    "Location",
+});
+RE_VAR(0x0061A5A8, const char *[19], g_menuConfigTexts);
+RE_VAR_DATA(0x0061A5A8, 0x4c, const char *[19], g_menuConfigTexts,
+{
+    "^f01Load Configuration...",
+    "^f01Save Configuration...",
+    "",
+    "^f01Fonts >>",
+    ">^f01Load...",
+    ">^f01Free",
+    ">^f01Free All",
+    ">^f01View...",
+    "^f01Cursors >>",
+    ">^f01Load...",
+    ">^f01Free",
+    "^f01Link Index >>",
+    ">^f01Load...",
+    ">^f01Free",
+    ">^f01Edit...",
+    "",
+    "^f01Toggle Editing Mode \t\t^f03(TB)",
+    "^f01Toggle Debug        \t^f03(ALT+t)",
+    "^f01Toggle Scripts      \t^f03(CTL+t)",
+});
+
 // 005081d0: builds the top menu bar: the screen sized backdrop window and an 18 pixel strip, and with
 // editorFlags the "X" button and the File / Object / Tools / Config drop down menus (each with the
 // item text table and item id table that sit in the data segment). Returns 0 or the failing window result.
 s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
 {
-    typedef s32(__cdecl * MenuFn)(s32 a, s32 b, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 c, s32 d, s32 e,
-                                  const char *title, s32 id, void *items, s32 count, void *ids);
-    typedef s32(__cdecl * ButtonFn)(s32 a, s32 b, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, s32 c, s32 d, s32 e,
+    typedef s32(__cdecl * MenuFn)(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, intptr_t cookie, u32 flags, void *colors,
+                                  const char *title, s32 id, const char **items, s32 count, void *ids);
+    typedef s32(__cdecl * ButtonFn)(void **out, s32 kind, void *parent, s32 x, s32 y, s32 w, s32 h, void *proc, intptr_t cookie, u32 flags, void *colors,
                                     const char *title, s32 id);
     s32 width, height;
     s32 r;
-    ((void(__cdecl *)(s32 *, s32 *))g_screenSvc[0])(&width, &height);
-    ((void(__cdecl *)(void *, s32, void *, void *, void *, void *))g_textSvc[0])(&g_menuFonts, 4, (void *)RE_ADDR(0x0061A648),
+    ((void(__cdecl *)(s32 *, s32 *))g_videoSvc[0])(&width, &height);
+    ((void(__cdecl *)(void *, s32, void *, void *, void *, void *))g_fettTextSvc[0])(&g_menuFonts, 4, (void *)RE_ADDR(0x0061A648),
                                                                                 (void *)RE_ADDR(0x0061EE50), (void *)RE_ADDR(0x006240A0),
                                                                                 (void *)RE_ADDR(0x00629B60));
     ((void(__cdecl *)(void *))g_guiSlots[2])(g_menuFonts);
@@ -228,13 +349,13 @@ s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
                                              (const char *)RE_ADDR(0x0062D2C8), 0x51);
             MenuFn menu = (MenuFn)g_guiSlots[0x60 / 4];
             menu(0, 0x1e, g_menuBar, 0x14, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB3CD), 0, 0, 0, (const char *)RE_ADDR(0x0062D2D0), 0x4066,
-                 (void *)RE_ADDR(0x0061A3A8), 0x11, (void *)RE_ADDR(0x0061A3F0));
+                 g_menuViewTexts, 0x11, (void *)RE_ADDR(0x0061A3F0));
             menu(0, 0x1e, g_menuBar, 0x64, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB68C), 0, 0, 0, (const char *)RE_ADDR(0x0062D2DC), 0x406f,
-                 (void *)RE_ADDR(0x0061A438), 0x26, (void *)RE_ADDR(0x0061A4D0));
+                 g_menuObjectTexts, 0x26, (void *)RE_ADDR(0x0061A4D0));
             menu(0, 0x1e, g_menuBar, 0xb4, 0, 0x50, 0x11, (void *)RE_CODE(0x004EB938), 0, 0, 0, (const char *)RE_ADDR(0x0062D2E8), 0x4074,
-                 (void *)RE_ADDR(0x0061A568), 0xf, (void *)RE_ADDR(0x006B05E8));
+                 g_menuToolsTexts, 0xf, (void *)RE_ADDR(0x006B05E8));
             menu(0, 0x1e, g_menuBar, 0x104, 0, 0x50, 0x11, (void *)RE_CODE(0x004EBA88), 0, 0, 0, (const char *)RE_ADDR(0x0062D2F4), 0x4063,
-                 (void *)RE_ADDR(0x0061A5A8), 0x13, (void *)RE_ADDR(0x0061A5F8));
+                 g_menuConfigTexts, 0x13, (void *)RE_ADDR(0x0061A5F8));
         }
     }
     Win_Show(0);
@@ -247,8 +368,8 @@ void __cdecl FettGui_DestroyMenuBar(void)
 {
     ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])(&g_menuBar);
     ((void(__cdecl *)(void *))g_guiSlots[0x1c / 4])(&g_menuBackdrop);
-    ((void(__cdecl *)(s32))g_guiSlots[2])(0);
-    ((void(__cdecl *)(void *))g_textSvc[1])(&g_menuFonts);
+    ((void(__cdecl *)(void *))g_guiSlots[2])(0);
+    ((void(__cdecl *)(void *))g_fettTextSvc[1])(&g_menuFonts);
 }
 RE_HOOK(0x0050841B, FettGui_DestroyMenuBar);
 
@@ -264,23 +385,23 @@ RE_HOOK(0x0050845F, FettGui_MoveMenuBar);
 void __cdecl FettGui_EditScript(s32 *slot, void *picture, const char *name, const char *title)
 {
     char *text = 0;
-    void *source = ((void *(__cdecl *)(s32))g_scriptSvc[7])(*slot);
-    if (((s32(__cdecl *)(s32, const char *, s32, char **, void *))g_guiSlots[0x90 / 4])(0, title, 4000, &text, source) == 0) {
+    void *source = ((void *(__cdecl *)(s32))g_fettScript[7])(*slot);
+    if (((s32(__cdecl *)(void *, const char *, s32, char **, void *))g_guiSlots[0x90 / 4])(0, title, 4000, &text, source) == 0) {
         if (text != 0 && text[0] != 0) {
-            s32 script = ((s32(__cdecl *)(char *, void *, const char *, s32, s32))g_scriptSvc[1])(text, picture, name,
+            s32 script = ((s32(__cdecl *)(char *, void *, const char *, s32, s32))g_fettScript[1])(text, picture, name,
                                                                                                  Crt_Strlen(text) + 1, 0);
             if (script != 0) {
-                ((void(__cdecl *)(s32))g_scriptSvc[2])(*slot);
+                ((void(__cdecl *)(s32))g_fettScript[2])(*slot);
                 *slot = script;
             }
         }
         if (text != 0) {
-            ((void(__cdecl *)(void *, const char *, s32))g_memSvc[1])(text, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x9b);
+            ((void(__cdecl *)(void *, const char *, s32))g_fettMem_slots[1])(text, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x9b);
             text = 0;
         }
     }
     if (source != 0)
-        ((void(__cdecl *)(void *, const char *, s32))g_memSvc[1])(source, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x9e);
+        ((void(__cdecl *)(void *, const char *, s32))g_fettMem_slots[1])(source, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x9e);
 }
 RE_HOOK(0x0050849C, FettGui_EditScript);
 
@@ -319,9 +440,9 @@ s32 __cdecl FettGui_UseDatabaseDialog(char *dir, char *name, s32 *record, s32 *f
 {
     typedef s32(__cdecl * FileDlgFn)(void *parent, const char *title, char *dir, char *name, void *masks, char *dir2,
                                      char *name2);
-    typedef s32(__cdecl * ChooseFn)(s32 a, const char *title, s32 count, s32 b, s32 *value, void *nameFn);
+    typedef s32(__cdecl * ChooseFn)(void *colors, const char *title, s32 count, s32 b, s32 *value, void *nameFn);
     s32 value;
-    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, "^f02Use Database...", dir, name, (void *)RE_ADDR(0x0062CA70), dir, name) != 0)
+    if (((FileDlgFn)g_guiSlots[0x74 / 4])(0, "^f02Use Database...", dir, name, &g_databaseMasks, dir, name) != 0)
         return -1;
     void *db = dbs_DatabaseOpen_d(dir, name);
     if (db == 0)
@@ -363,7 +484,7 @@ s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)
     s32 result;
     void *f;
     typedef void *(__cdecl * AllocFn)(s32 size, const char *file, s32 line);
-    void **fileSvc = RE_GLOBAL(0x00708644, void **);
+    void **fileSvc = g_fettFile_slots;
     Crt_Sprintf_d(path, "%s%s", dir, name);
     f = ((void *(__cdecl *)(const char *, const char *))fileSvc[0])(path, "rb");
     if (f != 0) {
@@ -373,7 +494,7 @@ s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)
     } else {
         size = 0;
     }
-    text = ((AllocFn)g_memSvc[0])(size + 1, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x113);
+    text = ((AllocFn)g_fettMem_slots[0])(size + 1, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x113);
     result = text != 0 ? 0 : -1;
     if (result == 0) {
         if (f != 0) {
@@ -381,7 +502,7 @@ s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)
             ((s32(__cdecl *)(void *))fileSvc[1])(f);
         }
         text[size] = 0;
-        result = ((s32(__cdecl *)(s32, const char *, s32, char **, void *))g_guiSlots[0x90 / 4])(0, path, 2000, &text, 0);
+        result = ((s32(__cdecl *)(void *, const char *, s32, char **, void *))g_guiSlots[0x90 / 4])(0, path, 2000, &text, 0);
         if (result == 0) {
             f = ((void *(__cdecl *)(const char *, const char *))fileSvc[0])(path, "wt");
             if (f == 0) {
@@ -393,7 +514,7 @@ s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)
             }
         }
         if (text != 0) {
-            ((void(__cdecl *)(void *, const char *, s32))g_memSvc[1])(text, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x12b);
+            ((void(__cdecl *)(void *, const char *, s32))g_fettMem_slots[1])(text, "D:\\Scoundrel\\Code\\Fett\\source\\Gui.c", 0x12b);
             text = 0;
         }
     } else {
@@ -405,13 +526,12 @@ s32 __cdecl FettGui_EditScriptFile(const char *dir, const char *name)
 RE_HOOK(0x005087AE, FettGui_EditScriptFile);
 
 // ---- editor alignment dialogs (apply to every selected object) -------------------------------------
-// Object list: sentinel at 0x7085f8, next link at +4. Flag 4 = selected. +0x1dc: laid out flag.
-#define OBJ_LIST_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_LIST_END ((FettObject *)RE_ADDR(0x007085F8))
-#define OBJ_NEXT(o) (*(FettObject **)((u8 *)(o) + 4))
-#define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
+// Object list: sentinel at 0x7085f8. Flag 4 = selected.
+#define OBJ_LIST_FIRST ((FettObject *)g_fettObjList.first)
+#define OBJ_LIST_END ((FettObject *)&g_fettObjList.last)
+#define OBJ_NEXT(o) ((FettObject *)(o)->node.succ)
 
-typedef s32(__cdecl *ValueDlgFn)(s32 parent, const char *title, s32 count, ...);
+typedef s32(__cdecl *ValueDlgFn)(void *parent, const char *title, s32 count, ...);
 
 // which: 0 left (x = v), 1 top (y = v), 2 right (x = v - w), 3 bottom (y = v - h)
 static void FettGui_AlignSelected(s32 which)
@@ -431,7 +551,7 @@ static void FettGui_AlignSelected(s32 which)
         case 2: o->rect.x = value - o->rect.w; break;
         default: o->rect.y = value - o->rect.h; break;
         }
-        OBJ_LAID_OUT(o) = 0;
+        o->laidOut = 0;
         o->vtbl->Refresh(o, 1);
     }
 }
@@ -469,7 +589,7 @@ void __cdecl FettGui_SetLocationDialog(void)
     if (((ValueDlgFn)g_guiSlots[0x78 / 4])(0, "Set Location", 4, "X coordinate", &sel->rect.x, 0, 0x280, "Y coordinate",
                                            &sel->rect.y, 0, 0x1e0, "Width", &sel->rect.w, 0, 0x280, "Height", &sel->rect.h, 0,
                                            0x1e0) == 0) {
-        OBJ_LAID_OUT(sel) = 0;
+        sel->laidOut = 0;
         sel->vtbl->Refresh(sel, 1);
     }
 }

@@ -31,7 +31,7 @@ src/world and src/weapons. Types: `types/30_object.h`, `types/31_craft.h`
 
 - Attached objects (`Attach_*`) are created with `OBJF_SMALL_MEM` and priority parent+1.
   They get one update with dt = 1/30 when created.
-- `GameObj.unk_10` points to the `AiRec` of AI-driven objects. `GameObj.flags` bits 6-7 hold `3 - mode`.
+- `GameObj.ai` points to the `AiRec` of AI-driven objects. `GameObj.flags` bits 6-7 hold `3 - mode`.
 
 ## Frames and math (object.c, rsmath.c)
 
@@ -75,14 +75,14 @@ speeder. The animation helpers still run in the original.
   Update), 4 draw (model not in cockpit view 3, shadow, HUD), 5 hit (Craft_OnHit, then delete the
   projectile), 0xc reset (respawn, INVULN for 2 s). Paused (`g_LoopFlags & 4`): only destroy.
   Extras: Y-wing gets the ion cannon (`Secondary_Setup(1, 1, 255, 0)`); V-wing with
-  `g_GameInfoFlags3 & 2` is drawn 1.4x with a bigger shadow; the speeder owns the tow cable
+  `g_ProgressFlags & 2` is drawn 1.4x with a bigger shadow; the speeder owns the tow cable
   and, while `g_CameraTracking` (0x64aea8) is set, only runs the cable.
 - **Init**: `Craft_InitBegin` (status, craft type, `Craft_Reset`, shields), the tuning table
   (`Craft_ApplyTuning`, `src/craft/craft_tuning.h`), model nodes, then `Craft_InitSpeed`
-  (stick throttle range). With `g_GameInfoFlags3 & 0x40` every craft has 40 shields.
+  (stick throttle range). With `g_ProgressFlags & 0x40` every craft has 40 shields.
 - **Control**: throttle (action 9 brake, 0xc boost, 0x10 hard bank, 0x11 craft special), then
   `Craft_Fly` and `Camera_UpdateCraft`. Speed follows the target by accelStep/decelStep per frame.
-- **Update**: lasers on action 0xd when refireTimer <= 0 (then += refireDelay, or unk_168 for
+- **Update**: lasers on action 0xd when refireTimer <= 0 (then += refireDelay, or refireDelayMulti for
   multi-gun modes), secondary on 0xe (`Craft_UpdateEngine` then `Secondary_Fire`, FF effect 9),
   laser mode on 0xf (X-wing/Interceptor 3 modes; A/Y/Naboo/V toggle 2), auto-aim target, trails.
   X-wing cannot fire with S-foils closed. V-wing mode 1 is a gatling: heat +100/s, overheat at
@@ -215,7 +215,7 @@ Constant table at 0x5bf458 (f = float, d = double):
 ### Secondary weapons (src/craft/xwing.c, decompiled)
 
 There are 2 slots of 0x278 bytes at 0x707ae0 (`g_Secondary`, `SecondarySlot`), one per launcher
-(slot 1 is the Y-wing's second launcher). The type and ammo come from `g_Lives[2]` / `g_Lives[3]`
+(slot 1 is the Y-wing's second launcher). The type and ammo come from `g_ProfileSecondary` / `g_ProfileSecAmmo`
 (`Secondary_SetupFromProfile`); the type is also kept in `CraftVars.secondaryType` (+0x178).
 Ammo 0xff is unlimited.
 
@@ -530,7 +530,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   player toggles `playerLock` and delays the next selection by 5 s.
 
 - `AiRec` (`types/31_craft.h`):
-  - health at +0x190: either a per-difficulty table indexed by `g_Unk705508`, or a plain value when +0x1a7 is set
+  - health at +0x190: either a per-difficulty table indexed by `g_Difficulty`, or a plain value when +0x1a7 is set
   - object id at +0x198
   - mode at +0x19a (0..3)
   - target link at +0x114
@@ -622,7 +622,7 @@ original code; `RE_DISABLE=Camera_UpdateChase` runs the EXE's own function.
   record +3) is above the segment's lower end gets the exact test `World_LosStep` (7 args: start
   in quad units, heights, step, tile record), which intersects the ray with the 32 triangles of
   the tile. Returns 1 on a hit; `out` then gets World_GetHeight at the hit point,
-  `dist = |delta| * t` and `unk_18 = t`.
+  `dist = |delta| * t` and `frac = t`.
 - `World_GetSurfaceType(x, z, cache)` (0x4ca7e6, decompiled): 1 (water) when the tile has flag 8,
   or flag 0x10 and the quad's corner sample >= `g_WaterSampleLevel` (0x703dc0). No bounds check.
 - `Actor_Find(name)` finds a level actor. The hash is `h = h*33 + c`, starting at 0xffff,

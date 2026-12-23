@@ -10,18 +10,22 @@ void __fastcall asys_Sample(u32 handle, u32 track, f32 u);
 RE_FUNC(0x00568F60, void, __fastcall, hal_QuatSlerp, (HalQuat* a, HalQuat* b, f32 t, HalQuat* out));
 RE_FUNC(0x00568E40, void, __fastcall, hal_QuatToMtx, (HalQuat* q, HalMatrix* m));
 
-// Clip file (offsets relocated to pointers by asys_Relocate).
+// Clip file. In a 32-bit build asys_Relocate makes its offsets pointers, as in the original; others keep the offsets.
+// asys_Ref is what one points to, NULL for 0.
+typedef u32 AsysRef;
 typedef struct AsysNodeAnim {       // 0x1c bytes
     u32  numKeys;                   // +0x00
     u8   keyFlags;                  // +0x04 which value arrays are per key: 1 position, 2 scale, 4 rotation, 8 offset
     u8   pad_05[3];
-    s16 *keyTimes;                  // +0x08
-    // +0x0c.. key value arrays (relocated if non-NULL): s16 xyz positions and scales, s16 xyzw rotations, s16 xyz offsets
-    void *unk_0c, *unk_10, *unk_14, *unk_18;
+    AsysRef keyTimes;               // +0x08 s16 each
+    AsysRef positions;              // +0x0c key value arrays: s16 x, y, z
+    AsysRef scales;                 // +0x10 s16 x, y, z
+    AsysRef rotations;              // +0x14 s16 x, y, z, w
+    AsysRef offsets;                // +0x18 s16 x, y, z
 } AsysNodeAnim;
 
 typedef struct AsysTrack {          // 0x10 bytes: one animation (e.g. "walk") of the clip
-    AsysNodeAnim *nodes;            // +0x00 one per animated node
+    AsysRef nodes;                  // +0x00 AsysNodeAnim, one per animated node
     u32  unk_04, unk_08;
     u16  unk_0c;
     u16  numNodes;                  // +0x0e
@@ -29,8 +33,18 @@ typedef struct AsysTrack {          // 0x10 bytes: one animation (e.g. "walk") o
 
 typedef struct AsysData {
     u32  numTracks;                 // +0x00
-    AsysTrack *tracks;              // +0x04 (file offset until relocated)
+    AsysRef tracks;                 // +0x04 AsysTrack
 } AsysData;
+RE_LAYOUT(AsysNodeAnim, 0x1c);
+RE_LAYOUT(AsysTrack, 0x10);
+RE_LAYOUT(AsysData, 8);
+
+static inline void* asys_Ref(const AsysData* data, AsysRef ref)
+{
+    if (sizeof(void*) == 4)
+        return (void*)(uintptr_t)ref;
+    return ref != 0 ? (u8*)data + ref : NULL;
+}
 
 // Per-track playback state of an instance.
 typedef struct AsysNodeState {      // 8 bytes per node
@@ -43,22 +57,26 @@ typedef struct AsysTrackState {     // 0x10 bytes
     f32  length;                    // +0x04 seconds (default 1.0)
     u8   enabled;                   // +0x08
     u8   pad[3];
-    AsysNodeState *nodes;           // +0x0c
+    AsysNodeState *nodes;               // +0x0c
 } AsysTrackState;
+RE_LAYOUT32(AsysTrackState, 0x10);
 
 typedef struct AsysSlot {           // 0x14 bytes
     HalMatrix **targets;            // +0x00 per-node matrix pointers (flattened node tree)
     u32  numTargets;                // +0x04
-    AsysData *data;                 // +0x08
-    AsysTrackState *state;          // +0x0c
+    AsysData *data;                     // +0x08
+    AsysTrackState *state;              // +0x0c
     u8   inUse;                     // +0x10
     u8   ownsTargets;               // +0x11 targets array allocated by asys_Create
     u8   pad[2];
 } AsysSlot;
+RE_LAYOUT32(AsysSlot, 0x14);
 
 #define ASYS_MAX 32
-#define g_asysSlots   RE_ARRAY(0x006de2e8, AsysSlot)    // handle h -> g_asysSlots[h - 1]
-#define g_asysFlatPtr RE_GLOBAL(0x006de568, HalMatrix**)
+RE_VAR(0x006DE2E8, AsysSlot[32], g_asysSlots);  // handle h -> g_asysSlots[h - 1]
+RE_VAR_DEF(0x006DE2E8, 0x280, AsysSlot[32], g_asysSlots);
+RE_VAR(0x006DE568, HalMatrix**, g_asysFlatPtr);
+RE_VAR_DEF(0x006DE568, 0x4, HalMatrix**, g_asysFlatPtr);
 
 // 00583920
 u32 asys_Init(void)
@@ -125,8 +143,8 @@ RE_HOOK(0x00583AC0, asys_FlattenNodes);
 // 00583a70: instance a clip on the model's node tree `root`. Returns the handle (0 if no slot is free).
 s32 __fastcall asys_Create(HalNode* root, AsysData* data)
 {
-    u32 n = data->tracks->numNodes;
-    HalMatrix** flat = gsys_malloc(n * 4, 0);
+    u32 n = ((AsysTrack*)asys_Ref(data, data->tracks))->numNodes;
+    HalMatrix** flat = gsys_malloc(n * sizeof(HalMatrix*), 0);
     g_asysFlatPtr = flat;
     asys_FlattenNodes(root);
     s32 h = asys_Alloc(flat, data, n);
@@ -139,21 +157,23 @@ RE_HOOK(0x00583A70, asys_Create);
 // 00583b00: turn the file offsets of a clip into pointers (only if not done yet).
 void __fastcall asys_Relocate(AsysData* data)
 {
-    u8* base = (u8*)data;
+    if (sizeof(void*) != 4)
+        return;                     // asys_Ref adds the start of the file
+    u32 base = (u32)(uintptr_t)data;
     if (!data->tracks)
         return;
-    data->tracks = (AsysTrack*)((u8*)data->tracks + (uintptr_t)base);
+    data->tracks += base;
     for (u32 t = 0; t < data->numTracks; t++) {
-        AsysTrack* tr = &data->tracks[t];
+        AsysTrack* tr = &((AsysTrack*)asys_Ref(data, data->tracks))[t];
         if (!tr->nodes)
             continue;
-        tr->nodes = (AsysNodeAnim*)((u8*)tr->nodes + (uintptr_t)base);
+        tr->nodes += base;
         for (u32 j = 0; j < tr->numNodes; j++) {
-            AsysNodeAnim* n = &tr->nodes[j];
-            void** fields[5] = {(void**)&n->keyTimes, &n->unk_0c, &n->unk_10, &n->unk_14, &n->unk_18};
+            AsysNodeAnim* n = &((AsysNodeAnim*)asys_Ref(data, tr->nodes))[j];
+            AsysRef* fields[5] = {&n->keyTimes, &n->positions, &n->scales, &n->rotations, &n->offsets};
             for (int k = 0; k < 5; k++) {
                 if (*fields[k])
-                    *fields[k] = (u8*)*fields[k] + (uintptr_t)base;
+                    *fields[k] += base;
             }
         }
     }
@@ -214,17 +234,18 @@ void __fastcall asys_Sample(u32 handle, u32 track, f32 u)
 {
     s16 t = (s16)(s32)(u * 4096.0f);
     AsysSlot* slot = &g_asysSlots[handle - 1];
-    AsysTrack* tr = &slot->data->tracks[track];
+    AsysData* data = slot->data;
+    AsysTrack* tr = &((AsysTrack*)asys_Ref(data, data->tracks))[track];
     AsysNodeState* ns = slot->state[track].nodes;
     for (u32 n = 0; n < tr->numNodes; n++) {
-        AsysNodeAnim* node = &tr->nodes[n];
+        AsysNodeAnim* node = &((AsysNodeAnim*)asys_Ref(data, tr->nodes))[n];
         s32 numKeys = (s32)node->numKeys;
         if (numKeys == 0) {
             ns[n].key = 0;
             ns[n].frac = 0.0f;
             continue;
         }
-        const s16* kt = node->keyTimes;
+        const s16* kt = asys_Ref(data, node->keyTimes);
         // binary search over 1-based positions; kt[pos - 1] is the time of key pos - 1 (zero based)
         s32 pos = (numKeys + 1) >> 1;
         s32 lo = 1, hi = numKeys;
@@ -297,9 +318,10 @@ void __fastcall asys_Apply(s32 handle)
     for (u32 t = 0; t < slot->data->numTracks; t++) {
         if (slot->state[t].enabled != 1)
             continue;
-        AsysTrack* tr = &slot->data->tracks[t];
+        AsysData* data = slot->data;
+        AsysTrack* tr = &((AsysTrack*)asys_Ref(data, data->tracks))[t];
         for (u32 n = 0; n < tr->numNodes; n++) {
-            AsysNodeAnim* node = &tr->nodes[n];
+            AsysNodeAnim* node = &((AsysNodeAnim*)asys_Ref(data, tr->nodes))[n];
             AsysNodeState* ns = &slot->state[t].nodes[n];
             f32* out = (f32*)slot->targets[n];
             s32 k0 = ns->key;
@@ -309,9 +331,9 @@ void __fastcall asys_Apply(s32 handle)
             u8 fl = node->keyFlags;
             f32 pos[3], scl[3], off[3];
             long double offX;
-            asys_Vec3s(node->unk_0c, k0, k1, f0, f1, fl & 1, 1.0f / 256.0f, pos);
-            asys_Vec3s(node->unk_10, k0, k1, f0, f1, fl & 2, 1.0f / 4096.0f, scl);
-            const s16* qk = node->unk_14;
+            asys_Vec3s(asys_Ref(data, node->positions), k0, k1, f0, f1, fl & 1, 1.0f / 256.0f, pos);
+            asys_Vec3s(asys_Ref(data, node->scales), k0, k1, f0, f1, fl & 2, 1.0f / 4096.0f, scl);
+            const s16* qk = asys_Ref(data, node->rotations);
             HalQuat qa, qb, qr;
             HalQuat* q = &qa;
             if (!(fl & 4)) {
@@ -333,7 +355,7 @@ void __fastcall asys_Apply(s32 handle)
             }
             HalMatrix rot;
             hal_QuatToMtx(q, &rot);
-            offX = asys_Vec3s(node->unk_18, k0, k1, f0, f1, fl & 8, 1.0f / 256.0f, off);
+            offX = asys_Vec3s(asys_Ref(data, node->offsets), k0, k1, f0, f1, fl & 8, 1.0f / 256.0f, off);
             // The translation is accumulated at x87 precision, with the z product left unrounded, as the original does.
             for (int r = 0; r < 3; r++) {
                 out[r * 3] = asys_Round(rot.m[r * 3] * scl[0]);

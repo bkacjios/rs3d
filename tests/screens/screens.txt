@@ -1,0 +1,33 @@
+# STATE ARG LEVEL SECONDS KEYS   what (states: Frontend_Run; the argument: why the title menu or the results are shown)
+0  0  0 42 hangar.keys   # hangar: every craft, then the first one starts a mission with a chapter text
+0  0  1 42 hangar.keys   # the same, to a mission without one
+1  0  0 15 none          # level select
+2  0  0 15 none          # the Fett shell
+3  0  0 15 none          # the title menu's pages
+3  1  0 15 none
+3  2  0 15 none
+3  3  0 15 none
+3  4  0 15 none
+3  5  0 15 none
+3  6  0 15 none
+3  7  0 15 none
+3  8  0 15 none
+3  9  0 15 none
+3  10 0 15 none
+3  12 0 15 none
+3  13 0 15 none
+3  14 0 15 none
+3  15 0 15 none
+3  16 0 15 none
+3  17 0 15 none
+3  18 0 15 none
+4  0  1 18 none          # results: mission done
+4  0  5 18 none
+4  1  1 18 none          # and the other three
+4  2  1 18 none
+4  3  1 18 none
+7  0  0 15 none          # chapter text
+9  0  0 20 none          # credits
+10 0  0 15 none          # intro
+11 0  0 20 none          # ending
+12 0  0 15 none          # title after the end of the game

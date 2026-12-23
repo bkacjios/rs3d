@@ -7,6 +7,7 @@
 // 0xfe) while a line flagged 2 or 4 waits and plays.
 #include "re/hook.h"
 #include "main/gsys_decl.h"
+#include "main/game_flags.h"
 
 #include <stdint.h>
 
@@ -35,7 +36,8 @@ typedef enum SpeechFlags SpeechFlags;
 #define g_speechDisabled   RE_GLOBAL(0x0064C078, uint8_t)
 #define g_speechHold       RE_GLOBAL(0x0064C07C, uint8_t)
 #define g_speechQueueFree  RE_GLOBAL(0x0064C080, uint8_t)       // 16 = empty
-#define g_speechRAM        RE_GLOBAL(0x0064C084, void*)
+RE_VAR(0x0064C084, void *, g_speechRAM);
+RE_VAR_DEF(0x0064C084, 0x4, void *, g_speechRAM);
 #define g_speechGain       RE_GLOBAL(0x0064C088, float)         // baseGain * scale
 #define g_speechChannelId  RE_ARRAY(0x0064C090, uint32_t)       // [8], -1 free
 #define g_speechGainScale  RE_GLOBAL(0x0064C0B0, float)
@@ -54,7 +56,7 @@ typedef enum SpeechFlags SpeechFlags;
 #define g_speechSampleMap  RE_ARRAY(0x005FBD10, int16_t)        // [756] speechId -> bank entry
 #define g_musicDucked      RE_GLOBAL(0x007041CE, uint8_t)
 #define g_LoopMode         RE_GLOBAL(0x00704D28, uint32_t)
-#define g_debugFlags       RE_GLOBAL(0x00704240, uint32_t)      // bit 3: mute speech, bit 4: no subtitles
+#define g_debugFlags       RE_GLOBAL(0x00704240, uint32_t)      // GameInfo.flags, GAMEF_
 
 static const char kSrc[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\Speech.c";
 static const char* const kSpeechPackages[1] = { "speech" };
@@ -239,7 +241,7 @@ void __cdecl Speech_Queue(int speechId, uint8_t volume, float delay, uint16_t fl
     if (speechId < 0x2f4 && g_speechDisabled == 0 &&
         (g_speechLocked == 0 || (flags & SPEECH_F_BYPASSLOCK)) &&
         (g_speechQueueFree == 16 || !(flags & SPEECH_F_IFEMPTY)) &&
-        !(g_debugFlags & 8) && speechId != 0x28c) {
+        !(g_debugFlags & GAMEF_SPEECH_OFF) && speechId != 0x28c) {
         if (flags & SPEECH_F_INTERRUPT) {
             Speech_StopHandle(g_speechCurHandle);
             Speech_ResetQueue();
@@ -278,7 +280,7 @@ void __cdecl Speech_QueueFront(int16_t speechId, uint8_t volume, float delay, ui
     if (g_speechDisabled == 0 &&
         (g_speechLocked == 0 || (flags & SPEECH_F_BYPASSLOCK)) &&
         (g_speechQueueFree == 16 || !(flags & SPEECH_F_IFEMPTY)) &&
-        !(g_debugFlags & 8)) {
+        !(g_debugFlags & GAMEF_SPEECH_OFF)) {
         if (flags & SPEECH_F_INTERRUPT) {
             Speech_StopHandle(g_speechCurHandle);
             Speech_ResetQueue();
@@ -318,7 +320,7 @@ void __cdecl Speech_Update(float dt)
                 (g_speechFade <= 0.0f && (g_speechQueue[g_speechQueueHead].flags & SPEECH_F_DURINGHOLD)))) {
         SpeechQueueEntry* head = &g_speechQueue[g_speechQueueHead];
         if (g_speechDelay > 0.0f) {
-            if (g_musicDucked == 0 && (head->flags & 6)) {
+            if (g_musicDucked == 0 && (head->flags & (SPEECH_F_DUCK_A | SPEECH_F_DUCK_B))) {
                 g_speechDelay -= dt;
                 if (g_speechDelay < 0.5f) {
                     sndVolume2(0x46, 600, 0xFD);
@@ -333,7 +335,7 @@ void __cdecl Speech_Update(float dt)
         } else {
             g_speechCurHandle = Speech_PlaySample((uint16_t)head->speechId, head->volume);
             g_speechCurId = (uint16_t)head->speechId;
-            if ((head->flags & SPEECH_F_SUBTITLE) && !(g_debugFlags & 0x10))
+            if ((head->flags & SPEECH_F_SUBTITLE) && !(g_debugFlags & GAMEF_NO_SUBTITLES))
                 Subtitles_Show((uint16_t)g_speechSampleMap[(uint16_t)head->speechId], (int)channelId(g_speechCurHandle));
             g_speechQueueHead = (g_speechQueueHead + 1) & 0xF;
             g_speechQueueFree++;

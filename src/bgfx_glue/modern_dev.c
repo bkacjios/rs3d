@@ -28,7 +28,7 @@
 #include "linux/native_window.h"
 #endif
 
-#define g_hMainWnd RE_GLOBAL(0x00796628, HWND)
+RE_VAR(0x00796628, void *, g_hMainWnd);
 
 u32  hmap_Init(void);
 void hmap_Shutdown(void);
@@ -188,7 +188,7 @@ static int NoFog(void)
 static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDraw* d)
 {
     const f32 clip[4] = {d ? d->pixel[0] : 0, d ? d->pixel[1] : 0, 0, d ? d->clipSpace : 0};
-    const f32 pixelY[4] = {d ? d->pixel[2] : 0, d ? d->pixel[3] : 0, 0, 0};
+    const f32 pixelY[4] = {d ? d->pixel[2] : 0, d ? d->pixel[3] : 0, d ? d->depth[0] : 0, d ? d->depth[1] : 0};
     const f32 fogZ[4] = {d ? d->fogZ[0] : 0, d ? d->fogZ[1] : 0, d ? d->fogZ[2] : 0, d ? d->fogZ[3] : 0};
     if (modern_rtDebug < 0)
         modern_rtDebug = getenv("RE_RT_DEBUG") ? atoi(getenv("RE_RT_DEBUG")) : 0;

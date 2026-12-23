@@ -19,7 +19,7 @@
 
 #define INI "rogue_re.ini"
 
-typedef struct Value { struct Value* next; char *key, *name; DWORD type, size; BYTE* data; } Value;
+typedef struct Value { struct Value* next; char *key, * name; DWORD type, size; BYTE* data; } Value;
 static Value* s_values;
 static SDL_SpinLock s_lock;
 

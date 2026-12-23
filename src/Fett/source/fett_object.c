@@ -6,14 +6,15 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+RE_VAR(0x00659998, FettObject *, g_objLastSetNull);
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 RE_FUNC(0x004ECC05, void, __cdecl, FettObject_Destroy, (FettObject * obj));
 RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 ticks, s32 invalidate, s32 force));
 
-#define OBJ_HEAD  ((LecNode *)RE_ADDR(0x007085F0))   // sentinel before the first object (succ = first)
-#define OBJ_TAIL  ((LecNode *)RE_ADDR(0x007085F8))   // sentinel after the last object (pred = last)
+#define OBJ_HEAD  ((LecNode *)&g_fettObjList)   // sentinel before the first object (succ = first)
+#define OBJ_TAIL  ((LecNode *)&g_fettObjList.last)   // sentinel after the last object (pred = last)
 #define OBJ_FIRST ((FettObject *)OBJ_HEAD->succ)
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 #define OBJ_END   ((FettObject *)OBJ_TAIL)
@@ -22,7 +23,6 @@ RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 t
 #define F_DISABLED 0x100
 #define F_LOCKED   0x2000
 #define F_HOVER    0x8000
-#define OBJ_DIRTY(o) (*(s32 *)((u8 *)(o) + 0x1dc))   // per-object "redraw/cache" word cleared by the editor ops
 
 typedef void(__cdecl * ObjSlotFn)(FettObject *);
 
@@ -36,7 +36,7 @@ FettObject *__cdecl obj_ObjectFind(const char *name)
             return o;
         }
     }
-    if (RE_GLOBAL(0x00659998, s32) != 0)
+    if (g_objLastSetNull != NULL)
         Insane_ErrorPrintf(RE_ARRAY(0x0060E810, char), name);
     Crt_Strcpy(RE_ARRAY(0x00659680, char), name);
     return 0;
@@ -62,7 +62,7 @@ void __cdecl FettObject_ToggleSelectedLock(void)
     for (FettObject *o = OBJ_FIRST; o != OBJ_END; o = OBJ_NEXT(o)) {
         if (o->flags & F_SELECTED) {
             o->flags ^= F_LOCKED;
-            OBJ_DIRTY(o) = 0;
+            o->laidOut = 0;
         }
     }
 }
@@ -73,7 +73,7 @@ void __cdecl FettObject_EnableAll(void)
 {
     for (FettObject *o = OBJ_FIRST; o != OBJ_END; o = OBJ_NEXT(o)) {
         o->flags &= ~(u32)F_DISABLED;
-        OBJ_DIRTY(o) = 0;
+        o->laidOut = 0;
     }
 }
 RE_HOOK(0x004EDDC3, FettObject_EnableAll);
@@ -84,7 +84,7 @@ void __cdecl FettObject_EnableSelected(void)
     for (FettObject *o = OBJ_FIRST; o != OBJ_END; o = OBJ_NEXT(o)) {
         if (o->flags & F_SELECTED) {
             o->flags &= ~(u32)F_DISABLED;
-            OBJ_DIRTY(o) = 0;
+            o->laidOut = 0;
         }
     }
 }
@@ -136,7 +136,7 @@ void __cdecl FettObject_DestroySelected(void)
         o = OBJ_NEXT(o);
     }
     for (LecNode *n = OBJ_TAIL->pred; n != OBJ_HEAD; n = n->pred)
-        OBJ_DIRTY(n) = 0;
+        ((FettObject *)n)->laidOut = 0;
 }
 RE_HOOK(0x004EF4C9, FettObject_DestroySelected);
 

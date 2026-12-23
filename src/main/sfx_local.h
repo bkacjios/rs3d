@@ -5,6 +5,7 @@
 #include "main/sfx.h"
 #include "main/sim.h"
 #include "main/extern.h"
+#include "main/particle_flags.h"
 #include "main/camera.h"
 
 // ---- particle emitters (types/24_renderfx.h ParticleEmitterParams, 0x80 bytes) ----
@@ -14,13 +15,13 @@ typedef struct SfxEmitterParams {
     f32 unk58; f32 unk5c; void* childHandler; u16* frames; u32* colors; u8 numFrames; u8 numColors; u16 pad6e;
     u16 sizeStart; u16 sizeEnd; s16 maxParticles; u16 pad76; u32 meshFlags; u16 flags; u16 pad7e;
 } SfxEmitterParams;
-_Static_assert(sizeof(SfxEmitterParams) == 0x80, "SfxEmitterParams");
+RE_LAYOUT32(SfxEmitterParams, 0x80);
 
 RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (SfxEmitterParams* params));
 RE_FUNC(0x0047337B, void, __cdecl, Particle_AddForce, (s16 id, void* force));
 RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));
-#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)   // sprite material table
-#define g_ParticleColors  RE_GLOBAL(0x00704CC8, u32*)   // colour table (part_pal)
+RE_VAR(0x00704CC4, u16 *, g_ParticleSprites);  // sprite material table
+RE_VAR(0x00704CC8, u32 *, g_ParticleColors);  // colour table (part_pal)
 
 // ---- globals of the effect code ----
 #define g_sfxReduced     RE_GLOBAL(0x0064AF0C, u8)      // reduced-effects flag (halves sizes, skips some flashes)
@@ -90,5 +91,5 @@ typedef struct SfxFrame {
     ObjFrame f;
     f32 scale[3];
 } SfxFrame;
-_Static_assert(sizeof(SfxFrame) == 0x30, "SfxFrame");
+RE_CHECK_LAYOUT(sizeof(SfxFrame) == 0x30, "SfxFrame");
 

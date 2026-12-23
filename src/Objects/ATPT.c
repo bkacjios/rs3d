@@ -1,6 +1,7 @@
 // Object type Atpt (original src/Objects/ATPT.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "Objects/objects.h"
+#include "Objects/Walkers.h"
+#include "main/viewport.h"
 #include "main/frame_step.h"
 #ifndef g_CurrentLevel
 #define g_CurrentLevel RE_GLOBAL(0x00704264, u32)
@@ -50,33 +51,32 @@ RE_HOOK(0x004928B1, Atpt_SignedAnglePitch);
 
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
-// 0x004922BB: like Atst_SelectTarget; a hit sets the 16 bit attack state (+0x6c) to 1
-__attribute__((noinline)) void __cdecl Atpt_SelectTarget(void* vars, f32 dt)
+// 0x004922BB: like Atst_SelectTarget; finding one sets the state to ATPT_WALKING
+__attribute__((noinline)) void __cdecl Atpt_SelectTarget(AtptVars* vars, f32 dt)
 {
-    u8* actor = VarAt(u8*, vars, 0x34);
-    if (Ai_SelectTarget(VarAt(void*, vars, 0x38), *(s32*)(actor + 0xac), *(s32*)(actor + 0xb0), dt) != 0)
-        VarAt(u16, vars, 0x6c) = 1;
+    AtptActor* actor = vars->actor;
+    if (Ai_SelectTarget(vars->ai, actor->targetMode1, actor->targetMode2, dt) != 0)
+        vars->state = ATPT_WALKING;
 }
 RE_HOOK(0x004922BB, Atpt_SelectTarget);
 
-// 0x00492914: hit flash timer (+0x5c) and its ramp (+0x60)
-__attribute__((noinline)) void __cdecl Atpt_UpdateTimers(void* vars, f32 dt)
+// 0x00492914: hit flash timer and its recoil
+__attribute__((noinline)) void __cdecl Atpt_UpdateTimers(AtptVars* vars, f32 dt)
 {
-    Obj_StepFlashTimer(&VarAt(f32, vars, 0x5c), &VarAt(f32, vars, 0x60), dt);
+    Obj_StepFlashTimer(&vars->flash, &vars->recoil, dt);
 }
 RE_HOOK(0x00492914, Atpt_UpdateTimers);
 
-// 0x0049230A: formation following (pitch +0x68, yaw +0x64); returns 1 when the group code moved the walker
-__attribute__((noinline)) u8 __cdecl Atpt_UpdateFollowLeader(void* vars)
+// 0x0049230A: formation following (pitch, yaw); returns 1 when the group code moved the walker
+__attribute__((noinline)) u8 __cdecl Atpt_UpdateFollowLeader(AtptVars* vars)
 {
     u8 followed = 0;
-    if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1) {
-        u8 saved[0x30];
-        memcpy(saved, vars, sizeof saved);
-        Obj_TiltFrameForFollow(vars, saved, VarAt(f32, vars, 0x68), VarAt(f32, vars, 0x64));
-        if (AiGroup_UpdateFollow(VarAt(void*, vars, 0x38)) == 1)
+    if (AiGroup_Leave(vars->ai) == 1) {
+        ObjBody saved = vars->body;
+        Obj_TiltFrameForFollow(&vars->body.frame, &saved.frame, vars->pitch, vars->yaw);
+        if (AiGroup_UpdateFollow(vars->ai) == 1)
             followed = 1;
-        memcpy(vars, saved, sizeof saved);
+        vars->body = saved;
     }
     return followed;
 }
@@ -92,87 +92,87 @@ struct PtShotInit {
     f32 field_10;
 };
 
-// 0x004921A5: AI gun callback. Locator "a_b" with sub index `which`; which 0 re-arms the aim and clears +0x5c.
+// 0x004921A5: AI gun callback. Locator "a_b" with sub index `which`; which 0 re-arms the aim and clears `flash`.
 // Fires weapon type 4. Always returns 0.
 __attribute__((noinline)) s32 __cdecl Atpt_AimGun(GameObj* obj, s32 which)
 {
     static const f32 kSpread[3] = {2.0f, 2.0f, 2.0f};
-    void* vars = obj->mem;
+    AtptVars* vars = obj->mem;
     ObjFrame gun;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), which, &gun, NULL, 0);
+    Model_GetLocator(vars->inst, "a_b", which, &gun, NULL, 0);
     if (which == 0) {
-        Ai_SetGunTarget(VarAt(void*, vars, 0x38), 1.0f / 15.0f, 0);
-        VarAt(u32, vars, 0x5c) = 0;
+        Ai_SetGunTarget(vars->ai, 1.0f / 15.0f, 0);
+        vars->flash = 0.0f;
     }
-    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 0, NULL) == 1) {
+    if (AiMove_GunAimSpeed(vars->ai, &gun, 0, NULL) == 1) {
         PtShotInit init;
         init.field_00 = 0;
-        init.leader = AiGroup_GetLeader(VarAt(void*, vars, 0x38));
+        init.leader = AiGroup_GetLeader(vars->ai);
         init.field_0c = 5.0f;
-        init.field_10 = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xd8);
-        u16 shot = Ai_FireWeapon(VarAt(void*, vars, 0x38), 4, &gun, kSpread, 1, 10.0f, -1.0f);
+        init.field_10 = ByDifficulty(vars->actor->shotTurn);
+        u16 shot = Ai_FireWeapon(vars->ai, 4, &gun, kSpread, 1, 10.0f, -1.0f);
         msg_SendToList(shot, 10, &init);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 20.0f, 0.4f, 0xd, 0x78, 0x28);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 20.0f, 0.4f, 0xd, 0x78, 0x28);
     }
     return 0;
 }
 RE_HOOK(0x004921A5, Atpt_AimGun);
 
-// 0x0049202D: walk cycle clock for clip +0x84 (0..2; others do nothing): phase +0x70, length +0xa0, wrap +0x9c,
-// event cursor s16 +0x78, next event time +0x74. Events alternate sounds 0x62 / 0x63.
-__attribute__((noinline)) void __cdecl Atpt_AdvanceAnim(void* vars, f32 dt, u8 hold)
+// 0x0049202D: the footsteps of the current clip (soundPhase and nextSound over clipLength, soundIndex the next event).
+// Events alternate sounds 0x62 / 0x63.
+__attribute__((noinline)) void __cdecl Atpt_AdvanceAnim(AtptVars* vars, f32 dt, u8 hold)
 {
     const f32* times;
     const s8* actions;
-    switch (VarAt(s16, vars, 0x84)) {
-    case 0: times = ((const f32*)(RE_ADDR(0x005FCCE0))); actions = ((const s8*)(RE_ADDR(0x005FCCF4))); break;
-    case 1: times = ((const f32*)(RE_ADDR(0x005FCCF8))); actions = ((const s8*)(RE_ADDR(0x005FCD08))); break;
-    case 2: times = ((const f32*)(RE_ADDR(0x005FCD10))); actions = ((const s8*)(RE_ADDR(0x0064C3B0))); break;
+    switch (vars->clip) {
+    case WALKER_WALK: times = ((const f32*)(RE_ADDR(0x005FCCE0))); actions = ((const s8*)(RE_ADDR(0x005FCCF4))); break;
+    case WALKER_START: times = ((const f32*)(RE_ADDR(0x005FCCF8))); actions = ((const s8*)(RE_ADDR(0x005FCD08))); break;
+    case WALKER_STOP: times = ((const f32*)(RE_ADDR(0x005FCD10))); actions = ((const s8*)(RE_ADDR(0x0064C3B0))); break;
     default: return;
     }
-    Obj_AdvanceAnim(s16, vars, dt, hold, 0x70, 0xa0, 0x9c, 0x78, 0x74, times, actions, Atpt_PlaySfx_62, Atpt_PlaySfx_63);
+    Obj_AdvanceAnim(s16, &vars->body.frame.pos, dt, hold, &vars->soundPhase, &vars->clipLength, &vars->phase, &vars->soundIndex,
+                    &vars->nextSound, times, actions, Atpt_PlaySfx_62, Atpt_PlaySfx_63);
 }
 RE_HOOK(0x0049202D, Atpt_AdvanceAnim);
 
 static const char kAtptFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ATPT.c";
 
-// 0x004929A9: starts the clip requested in +0xb3 (1: clip 2, 2: clip 1 and cursor +0x9c cleared, 3: clip 0; other values
-// do nothing but the old animation is already freed); same scheme as Atst_SwitchAnim with the clip table at +0x88.
-__attribute__((noinline)) void __cdecl Atpt_SwitchAnim(void* vars)
+// 0x004929A9: starts the clip that `request` asks for (WALKER_REQ_START also starts it from phase 0; without a request
+// it does nothing, but the old animation is already freed); same scheme as Atst_SwitchAnim.
+__attribute__((noinline)) void __cdecl Atpt_SwitchAnim(AtptVars* vars)
 {
-    asys_DisableTrack(VarAt(s32, vars, 0x98));
-    asys_Free(VarAt(s32, vars, 0x94));
-    switch (VarAt(u8, vars, 0xb3)) {
-    case 1:
-        VarAt(s16, vars, 0x84) = 2;
-        VarAt(f32, vars, 0xa0) = 1.0f / (VarAt(f32, vars, 0xa0) * VarAt(f32, vars, 0xa4));
-        VarAt(f32, vars, 0xa4) = 0.14399999380111694f / VarAt(f32, vars, 0x54);
+    asys_DisableTrack(vars->track);
+    asys_Free(vars->anim);
+    switch (vars->request) {
+    case WALKER_REQ_STOP:
+        vars->clip = WALKER_STOP;
+        vars->clipLength = 1.0f / (vars->clipLength * vars->stride);
+        vars->stride = 0.14399999380111694f / vars->scale;
         break;
-    case 2:
-        VarAt(u32, vars, 0x9c) = 0;
-        VarAt(s16, vars, 0x84) = 1;
-        VarAt(f32, vars, 0xa0) = 1.0f / (VarAt(f32, vars, 0xa0) * VarAt(f32, vars, 0xa4));
-        VarAt(f32, vars, 0xa4) = 0.07499999552965164f / VarAt(f32, vars, 0x54);
+    case WALKER_REQ_START:
+        vars->phase = 0.0f;
+        vars->clip = WALKER_START;
+        vars->clipLength = 1.0f / (vars->clipLength * vars->stride);
+        vars->stride = 0.07499999552965164f / vars->scale;
         break;
-    case 3:
-        VarAt(s16, vars, 0x84) = 0;
-        VarAt(f32, vars, 0xa0) = 1.0f / (VarAt(f32, vars, 0xa0) * VarAt(f32, vars, 0xa4));
-        VarAt(f32, vars, 0xa4) = 0.05999999865889549f / VarAt(f32, vars, 0x54);
+    case WALKER_REQ_WALK:
+        vars->clip = WALKER_WALK;
+        vars->clipLength = 1.0f / (vars->clipLength * vars->stride);
+        vars->stride = 0.05999999865889549f / vars->scale;
         break;
     default:
         return;
     }
-    VarAt(f32, vars, 0xa0) = 1.0f / (VarAt(f32, vars, 0xa0) * VarAt(f32, vars, 0xa4));
-    VarAt(s32, vars, 0x94) = asys_Create(VarAt(void*, VarAt(u8*, vars, 0x30), 0x18),
-                                         VarAt(void*, vars, 0x88 + VarAt(s16, vars, 0x84) * 4));
-    if (VarAt(s32, vars, 0x94) == 0)
+    vars->clipLength = 1.0f / (vars->clipLength * vars->stride);
+    vars->anim = asys_Create(vars->inst->nodes[0].child, vars->clips[vars->clip]);
+    if (vars->anim == 0)
         Assert_Fail("atpt->AnimationObjectHandle != 0", kAtptFile, 0x278);
-    VarAt(s32, vars, 0x98) = asys_EnableTrack(VarAt(s32, vars, 0x94), 0);
-    if (VarAt(s32, vars, 0x98) == 0)
+    vars->track = asys_EnableTrack(vars->anim, 0);
+    if (vars->track == 0)
         Assert_Fail("atpt->AnimationHandle != 0", kAtptFile, 0x27a);
-    asys_SetLength(VarAt(s32, vars, 0x94), VarAt(f32, vars, 0xa0));
+    asys_SetLength(vars->anim, vars->clipLength);
     Atpt_AdvanceAnim(vars, 10.0f, 1);
-    VarAt(u8, vars, 0xb3) = 0;
+    vars->request = WALKER_REQ_NONE;
 }
 RE_HOOK(0x004929A9, Atpt_SwitchAnim);
 
@@ -183,63 +183,63 @@ RE_HOOK(0x004906C0, Atpt_ResetLevel);
 
 // ---- round 4 ---------------------------------------------------------------------------------------------------
 
-// 0x00491E4F: AI reset callback (same shape as Atst_OnAiReset). A dead walker gets state word +0x6c = 3. A live one:
-// state 0, flash timer +0x5c = 1 / +0x60 = 0, +0x6e = 0, turn rate +0x58 = actor +0xbc[difficulty] * 10 (asserted > 0).
+// 0x00491E4F: AI reset callback (same shape as Atst_OnAiReset). A dead walker gets state ATPT_DEAD. A live one:
+// ATPT_NEW, flash 1, recoil 0, unk_6e 0, trackSpeed = ten times the actor's (asserted > 0).
 __attribute__((noinline)) void __cdecl Atpt_OnAiReset(GameObj* obj)
 {
-    void* vars = obj->mem;
-    if (Ai_InitHealth(VarAt(void*, vars, 0x38), ((s32*)(VarAt(u8*, vars, 0x34) + 0x6c)),
-                      VarAt(void*, vars, 0x34)) < 1) {
-        VarAt(s16, vars, 0x6c) = 3;
+    AtptVars* vars = obj->mem;
+    if (Ai_InitHealth(vars->ai, &vars->actor->base.health,
+                      vars->actor) < 1) {
+        vars->state = ATPT_DEAD;
         return;
     }
-    u8* actor = VarAt(u8*, vars, 0x34);
-    VarAt(s16, vars, 0x6c) = 0;
-    VarAt(f32, vars, 0x5c) = 1.0f;
-    VarAt(f32, vars, 0x60) = 0.0f;
-    VarAt(s16, vars, 0x6e) = 0;
-    VarAt(u32, vars, 0x58) = *(u32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xbc);
-    VarAt(f32, vars, 0x58) = VarAt(f32, vars, 0x58) * 10.0f;
-    if (VarAt(f32, vars, 0x58) <= 0.0f)
+    AtptActor* actor = vars->actor;
+    vars->state = ATPT_NEW;
+    vars->flash = 1.0f;
+    vars->recoil = 0.0f;
+    vars->unk_6e = 0;
+    vars->trackSpeed = ByDifficulty(vars->actor->trackSpeed);
+    vars->trackSpeed = vars->trackSpeed * 10.0f;
+    if (vars->trackSpeed <= 0.0f)
         Assert_Fail("atpt->TrackingSpeed > 0.0f", kAtptFile, 0xd4);
-    u8* a2 = VarAt(u8*, vars, 0x34);
-    Ai_InitWander(VarAt(void*, vars, 0x38), *(f32*)(a2 + g_Difficulty * 4 + 0xb4), *(f32*)(a2 + g_Difficulty * 4 + 0xb8),
-                  *(f32*)(a2 + g_Difficulty * 4 + 0xc0), *(f32*)(a2 + g_Difficulty * 4 + 0xc4));
-    Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(actor + 0xc8), *(s32*)(actor + 0xcc), *(s32*)(actor + 0xd0),
-                *(s32*)(actor + 0xd4), ((void*)(Atpt_AimGun)), 0, 10.0f, 15.0f, 0);
-    Ai_SetMode(VarAt(AiRec*, vars, 0x38), *(s16*)(VarAt(u8*, vars, 0x34) + 0xa0));
+    AtptActor* a2 = vars->actor;
+    Ai_InitWander(vars->ai, ByDifficulty(a2->cone), ByDifficulty(a2->range),
+                  ByDifficulty(a2->playerCone), ByDifficulty(a2->playerRange));
+    Ai_SetupGun(vars->ai, actor->gunPeriod, actor->gunPause, actor->gunShots,
+                actor->gunVariance, (void*)Atpt_AimGun, 0, 10.0f, 15.0f, 0);
+    Ai_SetMode(vars->ai, (s16)vars->actor->side);
 }
 RE_HOOK(0x00491E4F, Atpt_OnAiReset);
 
-// 0x004923B1: per-frame turning (see Atst_UpdateMove). +0x64 yaw, +0x68 pitch, both clamped to +-25 degrees, +0x58 turn
+// 0x004923B1: per-frame turning (see Atst_UpdateMove). Yaw and pitch are both clamped to +-25 degrees, trackSpeed is the
 // rate. With a formation the walker steers (AiMove_SteerToward, 10 units) toward the leader and aims at the point
 // offset by a model-scale dependent vector (the gun muzzle, relative to the body); at most rate*dt degrees per frame.
 // Without a formation the tilt eases back to straight ahead at dt*30*rate.
-__attribute__((noinline)) void __cdecl Atpt_UpdateMove(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Atpt_UpdateMove(AtptVars* vars, f32 dt)
 {
     static HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FCCC0)));   // (0, 0, 1)
-    if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1) {
+    if (AiGroup_Leave(vars->ai) == 1 && AiGroup_UpdateFormation(vars->ai) == 1) {
         f32 leaderBuf[12];
-        f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
+        f32* leader = AiGroup_GetLeaderPos(vars->ai, leaderBuf);
         HalVec3 steer;
-        AiMove_SteerToward(vars, leader, 10.0f, &steer.x);
+        AiMove_SteerToward(&vars->body.frame, leader, 10.0f, &steer.x);
         HalMatrix m, inv;
-        Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+        Frame_ToMatrix(&m, &vars->body.frame, 1.0f);
         hal_MtxInverse(&inv, &m);
         HalVec3 local, dir, cur;
         hal_MtxTransformPoint(&inv, &steer, &local);
-        local.x = -0.03391199931502342f * VarAt(f32, vars, 0x54) + local.x;
-        local.y = 13.614700317382812f * VarAt(f32, vars, 0x54) + local.y;
-        local.z = -6.708089828491211f * VarAt(f32, vars, 0x54) + local.z;
+        local.x = -0.03391199931502342f * vars->scale + local.x;
+        local.y = 13.614700317382812f * vars->scale + local.y;
+        local.z = -6.708089828491211f * vars->scale + local.z;
         hal_VecNormalizeTo(&dir, &local);
-        hal_MtxSetRotX(&m, VarAt(f32, vars, 0x68));
-        hal_MtxRotateY(&m, VarAt(f32, vars, 0x64));
+        hal_MtxSetRotX(&m, vars->pitch);
+        hal_MtxRotateY(&m, vars->yaw);
         hal_MtxTransformPoint(&m, kForward, &cur);
         f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
         if (!(angle > 0.001f))
             return;
-        if (VarAt(f32, vars, 0x58) * dt < angle)
-            angle = VarAt(f32, vars, 0x58) * dt;
+        if (vars->trackSpeed * dt < angle)
+            angle = vars->trackSpeed * dt;
         HalVec3 axis;
         hal_VecCross(&axis, &cur, &dir);
         hal_VecNormalize(&axis);
@@ -253,27 +253,27 @@ __attribute__((noinline)) void __cdecl Atpt_UpdateMove(void* vars, f32 dt)
         hal_MtxSetRotY(&m, -angle);
         hal_MtxTransformPoint(&m, &dir, &axis);
         axis.x = 0.0f;
-        VarAt(f32, vars, 0x64) = angle;
-        VarAt(f32, vars, 0x68) = Atpt_SignedAnglePitch(kForward, &axis);
-        if (VarAt(f32, vars, 0x64) > 25.0f)
-            VarAt(f32, vars, 0x64) = 25.0f;
-        else if (VarAt(f32, vars, 0x64) < -25.0f)
-            VarAt(f32, vars, 0x64) = -25.0f;
-        if (VarAt(f32, vars, 0x68) > 25.0f)
-            VarAt(f32, vars, 0x68) = 25.0f;
-        else if (VarAt(f32, vars, 0x68) < -25.0f)
-            VarAt(f32, vars, 0x68) = -25.0f;
+        vars->yaw = angle;
+        vars->pitch = Atpt_SignedAnglePitch(kForward, &axis);
+        if (vars->yaw > 25.0f)
+            vars->yaw = 25.0f;
+        else if (vars->yaw < -25.0f)
+            vars->yaw = -25.0f;
+        if (vars->pitch > 25.0f)
+            vars->pitch = 25.0f;
+        else if (vars->pitch < -25.0f)
+            vars->pitch = -25.0f;
     } else {
         HalMatrix m;
-        hal_MtxSetRotX(&m, VarAt(f32, vars, 0x68));
-        hal_MtxRotateY(&m, VarAt(f32, vars, 0x64));
+        hal_MtxSetRotX(&m, vars->pitch);
+        hal_MtxRotateY(&m, vars->yaw);
         HalVec3 cur, axis, dir;
         hal_MtxTransformPoint(&m, kForward, &cur);
         f32 angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
         if (!(angle > 0.001f))
             return;
-        if (dt * 30.0f * VarAt(f32, vars, 0x58) < angle)
-            angle = dt * 30.0f * VarAt(f32, vars, 0x58);
+        if (dt * 30.0f * vars->trackSpeed < angle)
+            angle = dt * 30.0f * vars->trackSpeed;
         hal_VecCross(&axis, &cur, kForward);
         hal_VecNormalize(&axis);
         HalQuat q;
@@ -286,23 +286,23 @@ __attribute__((noinline)) void __cdecl Atpt_UpdateMove(void* vars, f32 dt)
         hal_MtxSetRotY(&m, -angle);
         hal_MtxTransformPoint(&m, &dir, &axis);
         axis.x = 0.0f;
-        VarAt(f32, vars, 0x64) = angle;
-        VarAt(f32, vars, 0x68) = Atpt_SignedAnglePitch(kForward, &axis);
+        vars->yaw = angle;
+        vars->pitch = Atpt_SignedAnglePitch(kForward, &axis);
     }
 }
 RE_HOOK(0x004923B1, Atpt_UpdateMove);
 
 // 0x00490554: smoke/dust puff at the walker's feet: a short lived (1.5 s) downward drifting emitter, coloured by the
 // surface under it (0x7040e0 over land, 0x704080 otherwise).
-__attribute__((noinline)) void __cdecl Atpt_SpawnEffects(void* vars)
+__attribute__((noinline)) void __cdecl Atpt_SpawnEffects(const HalVec3* pos)
 {
     ObjEmitterParams p;
     memset(&p, 0, sizeof p);
     const f32 sizeStartScale = 1.5f, sizeEndScale = 2.25f;
     p.radius = 5.0f;
-    p.pos[0] = VarAt(f32, vars, 0);
-    p.pos[1] = VarAt(f32, vars, 4);
-    p.pos[2] = VarAt(f32, vars, 8);
+    p.pos[0] = pos->x;
+    p.pos[1] = pos->y;
+    p.pos[2] = pos->z;
     p.vel[0] = 0.0f; p.vel[1] = -2.0f; p.vel[2] = 0.0f;
     p.speedVar = 0.0f;
     p.dir[0] = 0.0f; p.dir[1] = 0.0f; p.dir[2] = 1.0f;
@@ -320,7 +320,7 @@ __attribute__((noinline)) void __cdecl Atpt_SpawnEffects(void* vars)
     p.unk5c = 0.0f;
     p.frames = g_ParticleSprites + 0xe;
     p.numFrames = 1;
-    p.colors = World_GetSurfaceType(VarAt(f32, vars, 0), VarAt(f32, vars, 8), g_HeightCache) == 0
+    p.colors = World_GetSurfaceType(pos->x, pos->z, g_HeightCache) == 0
                    ? ((u32*)(RE_ADDR(0x007040E0)))
                    : ((u32*)(RE_ADDR(0x00704080)));
     p.numColors = 16;
@@ -328,7 +328,7 @@ __attribute__((noinline)) void __cdecl Atpt_SpawnEffects(void* vars)
     p.sizeEnd = ((u16)(((s32)(256.0f * sizeEndScale))));
     p.maxParticles = 8;
     p.meshFlags = 0x9000000;
-    p.flags = 1;
+    p.flags = PF_TRANSLUCENT;
     Particle_CreateEmitter(&p);
 }
 RE_HOOK(0x00490554, Atpt_SpawnEffects);
@@ -339,201 +339,197 @@ void* AnimSystem_Load(char* name);   // src/main/misc.c
 #define g_AtptSpeechTime RE_GLOBAL(0x0064C3AC, f32)     // same word as g_AtptLevelState: mission time before the next "hit" speech
 
 // 0x004906CF: message handler of the Imperial all-terrain personnel transport walker (AT-PT).
-// Vars: +0x34 actor, +0x38 AI, +0x3c/+0x40 gun and barrel nodes (infos +0x44/+0x48), +0x4c shadow, +0x50 draw radius,
-// +0x54 scale, +0x6c state (0 new, 1 walking, 2 dying, 3 dead), +0x84 clip, +0x94/+0x98 animation + track handles,
-// +0x7a/+0x7c/+0x80/+0x82 object list nodes, +0xb4 frames out of sight.
 s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
 {
-    void* vars = obj->mem;
+    AtptVars* vars = obj->mem;
     switch ((u16)msg) {
     case MSG_CREATE:
     case MSG_CREATE_ALT: {
-        u8* a = (u8*)data;
+        AtptActor* a = data;
         SpawnAltParams* alt = (SpawnAltParams*)data;
         const char* pathName;
-        if (obj->flags & 1)
+        if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(ATPT_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kAtptFile, 0x29c);
-        if (!(obj->flags & 0x20)) {
-            VarAt(u8*, vars, 0x34) = a;
-            VarAt(u32, vars, 0) = *(u32*)(a + 0x10);
-            VarAt(u32, vars, 4) = *(u32*)(a + 0x14);
-            VarAt(u32, vars, 8) = *(u32*)(a + 0x18);
-            pathName = (const char*)a + *(s32*)(a + 0x8c);
+        if (!(obj->flags & OBJF_CLONE)) {
+            vars->actor = a;
+            vars->body.frame.pos.x = a->base.hdr.pos.x;
+            vars->body.frame.pos.y = a->base.hdr.pos.y;
+            vars->body.frame.pos.z = a->base.hdr.pos.z;
+            pathName = (const char*)a + a->path.name;
         } else {
-            a = (u8*)alt->clone;
-            VarAt(u8*, vars, 0x34) = a;
-            if (((u8*)alt->appearObj)[2] == 3) {            // appears at a point actor: its position and the generator's name
-                memcpy(vars, alt->appearPos, 12);
+            a = alt->clone;
+            vars->actor = a;
+            if (((const LevelActor*)alt->appearObj)->noHealth == 3) {            // appears at a point actor: its position and the generator's name
+                vars->body.frame.pos = *alt->appearPos;
                 pathName = alt->name;
             } else {
-                VarAt(u32, vars, 0) = 0;
-                VarAt(u32, vars, 4) = 0;
-                VarAt(u32, vars, 8) = 0;
+                vars->body.frame.pos.x = 0.0f;
+                vars->body.frame.pos.y = 0.0f;
+                vars->body.frame.pos.z = 0.0f;
                 pathName = "-";
             }
         }
-        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst("atpt_imp");
-        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+        vars->inst = Model_CreateInst("atpt_imp");
+        if (vars->inst == NULL)
             Assert_Fail("atpt->inst != NULL", kAtptFile, 0x2bb);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FCCB0);
-        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
-        VarAt(u32, vars, 0x2c) = 0;
-        VarAt(u32, vars, 0x28) = 0;
-        VarAt(u32, vars, 0x24) = 0;
-        f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
-        VarAt(f32, vars, 0x54) = inv * *(f32*)(a + 0x28);
-        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
-        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
-        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
-        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
-        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
-        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
-        obj->frame = vars;
-        obj->inst = VarAt(ModelInst*, vars, 0x30);
-        VarAt(u16, vars, 0x7a) = List_Insert(g_ObjLists[14], obj);
-        s32 cls = *(s32*)(a + 0xa0);
-        VarAt(u16, vars, 0x7c) = List_Insert(g_ObjLists[0x17 - (cls != 1)], obj);
-        VarAt(void*, vars, 0x3c) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "rohr_tra", (void**)((u8*)vars + 0x44));
-        if (VarAt(void*, vars, 0x3c) == NULL)
+        vars->inst->lodDist = (f32*)RE_ADDR(0x005FCCB0);
+        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        vars->body.vel.z = 0.0f;
+        vars->body.vel.y = 0.0f;
+        vars->body.vel.x = 0.0f;
+        f32 inv = 1.0f / vars->inst->def->radius;
+        vars->scale = inv * a->base.scale.x;
+        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        hal_MtxSetScale(mtx, inv * a->base.scale.x, inv * a->base.scale.y, inv * a->base.scale.z);
+        hal_MtxRotateX(mtx, a->base.hdr.euler.x);
+        hal_MtxRotateY(mtx, a->base.hdr.euler.y);
+        hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
+        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
+        obj->frame = &vars->body.frame;
+        obj->inst = vars->inst;
+        vars->objNode = List_Insert(g_ObjLists[14], obj);
+        s32 cls = a->side;
+        vars->targetNode = List_Insert(g_ObjLists[0x17 - (cls != 1)], obj);
+        vars->guns = Model_FindNode(vars->inst, "rohr_tra", &vars->gunsInfo);
+        if (vars->guns == NULL)
             Assert_Fail("atpt->tnode_Guns != NULL", kAtptFile, 0x2d4);
-        VarAt(void*, vars, 0x40) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), "barrel_t", (void**)((u8*)vars + 0x48));
-        if (VarAt(void*, vars, 0x40) == NULL)
+        vars->barrels = Model_FindNode(vars->inst, "barrel_t", &vars->barrelsInfo);
+        if (vars->barrels == NULL)
             Assert_Fail("atpt->tnode_Barrels != NULL", kAtptFile, 0x2d6);
-        VarAt(u16, vars, 0x80) = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
-        if (*(s32*)(a + 0xa8) != 0)
-            VarAt(u16, vars, 0x82) = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+        vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
+        if (a->inRadarList != 0)
+            vars->radarNode = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
         else
-            VarAt(u16, vars, 0x82) = 0xffff;
-        VarAt(f32, vars, 0x50) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x54);
-        VarAt(u32, vars, 0x64) = 0;
-        VarAt(u32, vars, 0x68) = 0;
-        VarAt(u32, vars, 0xb4) = 0;
-        VarAt(void*, vars, 0x4c) = Shadow_Create(6.0f * VarAt(f32, vars, 0x54), 10.0f * VarAt(f32, vars, 0x54), 0xa);
-        VarAt(u32, VarAt(u8*, vars, 0x4c), 0x14) = 0x3f800000;
-        VarAt(f32, VarAt(u8*, vars, 0x4c), 4) = 0.0f * VarAt(f32, vars, 0x54);
-        VarAt(u32, VarAt(u8*, vars, 0x4c), 0x10) = 0;
-        VarAt(u32, VarAt(u8*, vars, 0x4c), 0x18) = 0x3f19999a;
-        AiSys_Create((AiRec**)((u8*)vars + 0x38), 0, obj, (void*)Atpt_OnAiReset, (u16)msg != 1 ? (u8*)data : NULL);
+            vars->radarNode = 0xffff;
+        vars->radius = vars->inst->def->sphereScale * vars->scale;
+        vars->yaw = 0.0f;
+        vars->pitch = 0.0f;
+        vars->farTicks = 0;
+        vars->shadow = Shadow_Create(6.0f * vars->scale, 10.0f * vars->scale, 0xa);
+        vars->shadow->fadeHeight = 1.0f;
+        vars->shadow->offsFwd = 0.0f * vars->scale;
+        vars->shadow->heightShift = 0.0f;
+        vars->shadow->maxAlpha = 0.6f;
+        AiSys_Create(&vars->ai, 0, obj, (void*)Atpt_OnAiReset, (u16)msg != 1 ? (u8*)data : NULL);
         if (pathName[0] != '-') {
             u8* link = Actor_Find(pathName);
             if (link == NULL)
                 Assert_Fail("Spline != NULL", kAtptFile, 0x2f6);
-            u8* act = VarAt(u8*, vars, 0x34);
-            AiMove_StartPathA(VarAt(AiRec*, vars, 0x38), link, *(f32*)(act + 0x90), *(f32*)(act + 0x9c),
-                              *(u32*)(act + 0x94), *(u32*)(act + 0x98), 0);
-            AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), 0x17, 0);
+            AtptActor* act = vars->actor;
+            AiMove_StartPathA(vars->ai, link, act->path.speed, act->path.start,
+                              act->path.liftDist, act->path.liftRoll, 0);
+            AiMove_SetFlags(vars->ai, MOVEF_NOTE_SPEED | MOVEF_NOTE_WAITED | MOVEF_GROUND | MOVEF_GROUND_TILT, 0);
         }
-        VarAt(s16, vars, 0x84) = 0;
-        VarAt(f32, vars, 0xa4) = 0.05999999865889549f / VarAt(f32, vars, 0x54);
-        VarAt(u32, vars, 0x70) = 0;
-        VarAt(u32, vars, 0x74) = *(u32*)RE_ADDR(0x005FCCE0);         // first event time of the walk clip
-        VarAt(u16, vars, 0x78) = 0;
-        VarAt(u8, vars, 0xb3) = 0;
-        VarAt(void*, vars, 0x88) = AnimSystem_Load("reb_stuff/atpt_walk");
-        if (VarAt(void*, vars, 0x88) == NULL)
+        vars->clip = WALKER_WALK;
+        vars->stride = 0.05999999865889549f / vars->scale;
+        vars->soundPhase = 0.0f;
+        vars->nextSound = *(f32*)RE_ADDR(0x005FCCE0);         // first event time of the walk clip
+        vars->soundIndex = 0;
+        vars->request = WALKER_REQ_NONE;
+        vars->clips[0] = AnimSystem_Load("reb_stuff/atpt_walk");
+        if (vars->clips[0] == NULL)
             Assert_Fail("atpt->AnimationData[ANIM_TYPE_WALK] != NULL", kAtptFile, 0x305);
-        VarAt(void*, vars, 0x8c) = AnimSystem_Load("reb_stuff/atpt_start");
-        if (VarAt(void*, vars, 0x8c) == NULL)
+        vars->clips[1] = AnimSystem_Load("reb_stuff/atpt_start");
+        if (vars->clips[1] == NULL)
             Assert_Fail("atpt->AnimationData[ANIM_TYPE_START] != NULL", kAtptFile, 0x307);
-        VarAt(void*, vars, 0x90) = AnimSystem_Load("reb_stuff/atpt_stop");
-        if (VarAt(void*, vars, 0x90) == NULL)
+        vars->clips[2] = AnimSystem_Load("reb_stuff/atpt_stop");
+        if (vars->clips[2] == NULL)
             Assert_Fail("atpt->AnimationData[ANIM_TYPE_STOP] != NULL", kAtptFile, 0x309);
-        VarAt(s32, vars, 0x94) = asys_Create(VarAt(void*, VarAt(u8*, vars, 0x30), 0x18),
-                                             VarAt(void*, vars, 0x88 + VarAt(s16, vars, 0x84) * 4));
-        if (VarAt(s32, vars, 0x94) == 0)
+        vars->anim = asys_Create(vars->inst->nodes[0].child, vars->clips[vars->clip]);
+        if (vars->anim == 0)
             Assert_Fail("atpt->AnimationObjectHandle != 0", kAtptFile, 0x30b);
-        VarAt(s32, vars, 0x98) = asys_EnableTrack(VarAt(s32, vars, 0x94), 0);
-        if (VarAt(s32, vars, 0x98) == 0)
+        vars->track = asys_EnableTrack(vars->anim, 0);
+        if (vars->track == 0)
             Assert_Fail("atpt->AnimationHandle != 0", kAtptFile, 0x30d);
-        VarAt(f32, vars, 0x9c) = (f32)crt_fabs(Obj_RandSigned(64.0f));      // random start phase of the walk cycle
-        f32 splineSpeed = *(f32*)(VarAt(u8*, vars, 0x34) + 0x90);
+        vars->phase = (f32)crt_fabs(Obj_RandSigned(64.0f));      // random start phase of the walk cycle
+        f32 splineSpeed = vars->actor->path.speed;
         if (splineSpeed == 0.0f || splineSpeed != splineSpeed)               // (the original's test also catches NaN)
             Assert_Fail("atpt->l3dParam->SplineSpeed != 0.0f", kAtptFile, 0x30f);
-        VarAt(f32, vars, 0xa0) = 1.0f / (*(f32*)(VarAt(u8*, vars, 0x34) + 0x90) * VarAt(f32, vars, 0xa4));
-        asys_SetLength(VarAt(s32, vars, 0x94), VarAt(f32, vars, 0xa0));
-        asys_SetTime(VarAt(s32, vars, 0x94), 0.0f);
+        vars->clipLength = 1.0f / (vars->actor->path.speed * vars->stride);
+        asys_SetLength(vars->anim, vars->clipLength);
+        asys_SetTime(vars->anim, 0.0f);
         break;
     }
     case MSG_DESTROY: {
-        u8* a = VarAt(u8*, vars, 0x34);
-        if (VarAt(void*, vars, 0x88) != NULL) {
-            VarAt(u32, vars, 0x88) = 0;
-            asys_DisableTrack(VarAt(s32, vars, 0x98));
-            asys_Free(VarAt(s32, vars, 0x94));
+        AtptActor* a = vars->actor;
+        if (vars->clips[0] != NULL) {
+            vars->clips[0] = NULL;
+            asys_DisableTrack(vars->track);
+            asys_Free(vars->anim);
         }
-        gsys_free(VarAt(void*, vars, 0x4c));
-        Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) <= 0, a, 0, (s32*)(a + 0x70));
-        AiSys_Destroy((AiRec**)((u8*)vars + 0x38));
-        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        gsys_free(vars->shadow);
+        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0, &a->base.destroyed.counter);
+        AiSys_Destroy(&vars->ai);
+        Model_FreeInst(vars->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         Atpt_UpdateTimers(vars, dt * 4.0f);
-        switch (VarAt(s16, vars, 0x6c)) {
-        case 0:
-            VarAt(s16, vars, 0x6c) = 1;
+        switch (vars->state) {
+        case ATPT_NEW:
+            vars->state = ATPT_WALKING;
             // fall through
-        case 1:
-            switch (VarAt(s16, vars, 0x84)) {
-            case 0:                                         // walk cycle: the clip wraps at 1.0
-                L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
-                AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
-                VarAt(f32, vars, 0x9c) = dt / VarAt(f32, vars, 0xa0) + VarAt(f32, vars, 0x9c);
+        case ATPT_WALKING:
+            switch (vars->clip) {
+            case WALKER_WALK:    // walk cycle: the clip wraps at 1.0
+                L3d_CheckZone(&vars->body, dt, vars->actor->base.zones);
+                AiMove_Update(vars->ai, dt);
+                vars->phase = dt / vars->clipLength + vars->phase;
                 // volatile: the original reloads the rounded f32; GCC would subtract from the unrounded x87 sum
-                if (VarAt(volatile f32, vars, 0x9c) >= 1.0f) {
-                    VarAt(f32, vars, 0x9c) = VarAt(volatile f32, vars, 0x9c) - 1.0f;
-                    if (VarAt(s8, vars, 0xb3) != 0)
+                if (Rounded(vars->phase) >= 1.0f) {
+                    vars->phase = Rounded(vars->phase) - 1.0f;
+                    if (vars->request != WALKER_REQ_NONE)
                         Atpt_SwitchAnim(vars);
                 }
                 Atpt_AdvanceAnim(vars, dt, 0);
                 break;
-            case 1:                                         // stop clip: when it ends switch back to the walk clip (3)
-                L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
-                AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
-                VarAt(f32, vars, 0x9c) = dt / VarAt(f32, vars, 0xa0) + VarAt(f32, vars, 0x9c);
+            case WALKER_START:    // start clip: when it ends the walk clip goes on
+                L3d_CheckZone(&vars->body, dt, vars->actor->base.zones);
+                AiMove_Update(vars->ai, dt);
+                vars->phase = dt / vars->clipLength + vars->phase;
                 // volatile: the original reloads the rounded f32; GCC would subtract from the unrounded x87 sum
-                if (VarAt(volatile f32, vars, 0x9c) >= 1.0f) {
-                    VarAt(f32, vars, 0x9c) = VarAt(volatile f32, vars, 0x9c) - 1.0f;
-                    VarAt(u8, vars, 0xb3) = 3;
+                if (Rounded(vars->phase) >= 1.0f) {
+                    vars->phase = Rounded(vars->phase) - 1.0f;
+                    vars->request = WALKER_REQ_WALK;
                     Atpt_SwitchAnim(vars);
                 }
                 Atpt_AdvanceAnim(vars, dt, 0);
                 break;
-            case 2:                                         // start clip: plays once, then the path parameters apply
-                if (VarAt(f32, vars, 0x9c) < 1.0f) {
-                    VarAt(f32, vars, 0x9c) = dt / VarAt(f32, vars, 0xa0) + VarAt(f32, vars, 0x9c);
-                    if (VarAt(f32, vars, 0x9c) >= 1.0f) {
-                        VarAt(f32, vars, 0x9c) = 1.0f;
-                        AiMove_SetPathParams(VarAt(AiRec*, vars, 0x38), VarAt(u32, vars, 0xa8), VarAt(u8, vars, 0xb1),
-                                             VarAt(u8, vars, 0xb2), VarAt(u8, vars, 0xb0), VarAt(u32, vars, 0xac));
+            case WALKER_STOP:    // stop clip: plays once, then the path parameters apply
+                if (vars->phase < 1.0f) {
+                    vars->phase = dt / vars->clipLength + vars->phase;
+                    if (vars->phase >= 1.0f) {
+                        vars->phase = 1.0f;
+                        AiMove_SetPathParams(vars->ai, vars->waitTime, vars->waitFlag,
+                                             vars->waitFlagValue, vars->waitCounter, vars->waitCount);
                     } else {
-                        L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
-                        AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+                        L3d_CheckZone(&vars->body, dt, vars->actor->base.zones);
+                        AiMove_Update(vars->ai, dt);
                         Atpt_AdvanceAnim(vars, dt, 0);
                     }
                 } else {
-                    AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
-                    if (VarAt(s8, vars, 0xb3) != 0)
+                    AiMove_Update(vars->ai, dt);
+                    if (vars->request != WALKER_REQ_NONE)
                         Atpt_SwitchAnim(vars);
                 }
                 break;
             default: break;
             }
-            asys_SetTime(VarAt(s32, vars, 0x94), VarAt(f32, vars, 0x9c) * VarAt(f32, vars, 0xa0));
+            asys_SetTime(vars->anim, vars->phase * vars->clipLength);
             Atpt_SelectTarget(vars, dt);
             Atpt_UpdateMove(vars, dt);
             if (Atpt_UpdateFollowLeader(vars) == 1)
-                Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
+                Ai_UpdateGun(vars->ai, dt, 0, 0);
             break;
-        case 2: {                                           // dying: one big explosion, then the object is gone
+        case ATPT_DYING: {                                           // dying: one big explosion, then the object is gone
             u8 color[4] = {0x9c, 0x52, 0x10, 0xff};
-            f32 size = VarAt(f32, vars, 0x54) * 13.333000183105469f;
+            f32 size = vars->scale * 13.333000183105469f;
             HalVec3 center;
-            Object_GetCenter(VarAt(ModelInst*, vars, 0x30), &center);
-            Explosion_Spawn(&center, VarAt(f32, vars, 0x50) * 3.0f);
-            Shockwave_Spawn((HalVec3*)vars);
-            Atpt_PlaySfx_21((HalVec3*)vars);
+            Object_GetCenter(vars->inst, &center);
+            Explosion_Spawn(&center, vars->radius * 3.0f);
+            Shockwave_Spawn(&vars->body.frame.pos);
+            Atpt_PlaySfx_21(&vars->body.frame.pos);
             if (!1) {   // dead: a switch on the level behind an always true test skips the flashes on levels 3, 6, 9, 0xd
                 switch (g_CurrentLevel) {
                 case 3: case 6: case 9: case 0xd:
@@ -545,11 +541,11 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
             Sfx_SpawnExplosionFlash(0x8002, &center, NULL, NULL, 0.75f * size, 1.2000000476837158f * size, 1.0f, 0.6f);
             Sfx_SpawnExplosionFlash(0x8003, &center, NULL, color, 0.6000000238418579f * size, 1.0f * size, 1.0f, 0.6f);
         smoke:
-            Sfx_SpawnSmokeEmitter((HalVec3*)vars, (s16)0xffff, 1.600000023841858f, 1.600000023841858f * size, 1.4f, 1.0f);
+            Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, (s16)0xffff, 1.600000023841858f, 1.600000023841858f * size, 1.4f, 1.0f);
             s32 count = crt_rand() % 3 + 4;
             for (s32 i = 0; i < count; i++) {
                 HalVec3 p, v;
-                Sfx_RandomConeDir(&p, &v, VarAt(f32, vars, 0x50) / 2.0f, 0x3c, 0, 0);
+                Sfx_RandomConeDir(&p, &v, vars->radius / 2.0f, 0x3c, 0, 0);
                 p.x = p.x + center.x;
                 p.y = p.y + center.y;
                 p.z = p.z + center.z;
@@ -559,88 +555,84 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
                 f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
                 Sfx_SpawnDebris(&p, &v, spin, life, scale);
             }
-            Shadow_CreateObject(vars, 14.40000057220459f * VarAt(f32, vars, 0x54), 20.0f * VarAt(f32, vars, 0x54), 0xc);
-            VarAt(s16, vars, 0x6c) = 3;
+            Shadow_CreateObject(&vars->body.frame, 14.40000057220459f * vars->scale, 20.0f * vars->scale, 0xc);
+            vars->state = ATPT_DEAD;
             Obj_Delete(obj->id);
             return 1;
         }
         default: break;
         }
-        if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
-            VarAt(s32, vars, 0xb4) = 0;
+        if (vars->actor->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
+            vars->farTicks = 0;
         } else {
-            VarAt(s32, vars, 0xb4) = VarAt(s32, vars, 0xb4) + g_FrameTicks;
-            if (VarAt(s32, vars, 0xb4) > 0x14) {            // out of sight for 20 frames
+            vars->farTicks = vars->farTicks + g_FrameTicks;
+            if (vars->farTicks > 0x14) {            // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        Ai_DeleteIfOwned(vars->ai);
         break;
     }
     case MSG_DRAW: {
-        void** args = (void**)data;
-        if (Model_IsVisible(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x50))) {
-            if (VarAt(s16, vars, 0x6c) != 3) {
+        DrawMsgArgs* args = data;
+        if (Model_IsVisible(args->view, vars->inst, &vars->body.frame, vars->radius)) {
+            if (vars->state != ATPT_DEAD) {
                 // line of sight from the camera to a point just behind the walker: hidden walkers keep their animation frozen
                 // (volatile: the original rounds the point to f32 before subtracting the camera position)
-                volatile f32 x = VarAt(f32, vars, 0) - VarAt(f32, vars, 0xc) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
-                volatile f32 y = VarAt(f32, vars, 4) - VarAt(f32, vars, 0x54) * 20.0f;
-                volatile f32 z = VarAt(f32, vars, 8) - VarAt(f32, vars, 0x14) * VarAt(f32, vars, 0x54) * 0.30000001192092896f;
+                volatile f32 x = vars->body.frame.pos.x - vars->body.frame.fwd.x * vars->scale * 0.30000001192092896f;
+                volatile f32 y = vars->body.frame.pos.y - vars->scale * 20.0f;
+                volatile f32 z = vars->body.frame.pos.z - vars->body.frame.fwd.z * vars->scale * 0.30000001192092896f;
                 HalVec3 from, delta;
-                u8* cam = *(u8**)RE_ADDR(0x00705004);
-                from.x = *(f32*)(cam + 0x4c);
-                from.y = *(f32*)(cam + 0x50);
-                from.z = *(f32*)(cam + 0x54);
+                from = Viewport_ActiveCamera(0)->view.t;
                 delta.x = x - from.x;
                 delta.y = y - from.y;
                 delta.z = z - from.z;
                 if (World_LineOfSight(&from, &delta, g_HeightCache, NULL) == 0)
-                    asys_Apply(VarAt(s32, vars, 0x94));
-                // the guns pivot about their node origin (pitch +0x68 about X, yaw +0x64 about Y), the barrels recoil by +0x60
-                HalMatrix* m = (HalMatrix*)(VarAt(u8*, vars, 0x3c) + 0x1c);
-                u8* info = VarAt(u8*, vars, 0x44);
-                hal_MtxAddTranslation(m, -VarAt(f32, info, 0x50), -VarAt(f32, info, 0x54), -VarAt(f32, info, 0x58));
-                hal_MtxRotateX(m, VarAt(f32, vars, 0x68));
-                hal_MtxRotateY(m, VarAt(f32, vars, 0x64));
-                hal_MtxAddTranslation(m, VarAt(f32, info, 0x50), VarAt(f32, info, 0x54), VarAt(f32, info, 0x58));
-                m = (HalMatrix*)(VarAt(u8*, vars, 0x40) + 0x1c);
-                info = VarAt(u8*, vars, 0x48);
+                    asys_Apply(vars->anim);
+                // the guns pivot about their node origin (pitch about X, yaw about Y), the barrels slide back by the recoil
+                HalMatrix* m = &vars->guns->local;
+                const ModelNodeInfo* info = vars->gunsInfo;
+                hal_MtxAddTranslation(m, -info->pivot.x, -info->pivot.y, -info->pivot.z);
+                hal_MtxRotateX(m, vars->pitch);
+                hal_MtxRotateY(m, vars->yaw);
+                hal_MtxAddTranslation(m, info->pivot.x, info->pivot.y, info->pivot.z);
+                m = &vars->barrels->local;
+                info = vars->barrelsInfo;
                 Obj_NodeMatrixBegin(m, info);
-                hal_MtxAddTranslation(m, 0.0f, 0.0f, VarAt(f32, vars, 0x60) * -2.0f);
+                hal_MtxAddTranslation(m, 0.0f, 0.0f, vars->recoil * -2.0f);
                 Obj_NodeMatrixEnd(m, info);
             }
-            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x54));
-            Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x50));
+            Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
+            Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius);
         } else {
-            Model_ReleaseSphereSlot(VarAt(ModelInst*, vars, 0x30));
-            Frame_ToMatrix((HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28), (ObjFrame*)vars, VarAt(f32, vars, 0x54));
+            Model_ReleaseSphereSlot(vars->inst);
+            Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
         }
-        if (VarAt(void*, vars, 0x4c) != NULL)
-            Shadow_Draw(args[2], args[0], (ObjFrame*)vars, VarAt(void*, vars, 0x4c));
+        if (vars->shadow != NULL)
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &vars->body.frame, vars->shadow);
         break;
     }
     case MSG_HIT: {
-        ObjHitMsg* hit = (ObjHitMsg*)data;
-        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        ObjHitMsg* hit = data;
+        AiRec* ai = vars->ai;
         if (Ai_GetHealth(ai) > 0) {
             Sfx_SpawnImpactByType((u8*)data);
-            Atpt_PlaySfx_2a((HalVec3*)vars);
+            Atpt_PlaySfx_2a(&vars->body.frame.pos);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
-                VarAt(s16, vars, 0x6c) = 2;
-                Node_Remove(VarAt(u16, vars, 0x7a), obj);
-                Node_Remove(VarAt(u16, vars, 0x7c), obj);
-                Node_Remove(VarAt(u16, vars, 0x80), obj);
-                if (VarAt(u16, vars, 0x82) != 0xffff)
-                    Node_Remove(VarAt(u16, vars, 0x82), obj);
+                vars->state = ATPT_DYING;
+                Node_Remove(vars->objNode, obj);
+                Node_Remove(vars->targetNode, obj);
+                Node_Remove(vars->sideNode, obj);
+                if (vars->radarNode != 0xffff)
+                    Node_Remove(vars->radarNode, obj);
                 List_Insert(g_ObjLists[10], obj);             // (the node id is dropped)
-                u8* a = VarAt(u8*, vars, 0x34);
-                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74),
-                                 *(s32*)(a + 0x80), *(s32*)(a + 0x84));
+                AtptActor* a = vars->actor;
+                Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Ai_ClearTarget(ai);
                 Obj_SetFlag10(obj);
-            } else if (hit->unk_02 != 0xffff && Ai_GetMode(ai) == 0 && hit->unk_02 == (u16)Player_GetObjId(0)
+            } else if (hit->shooterId != 0xffff && Ai_GetMode(ai) == 0 && hit->shooterId == (u16)Player_GetObjId(0)
                        && g_AtptSpeechTime < RE_GLOBAL(0x00704268, f32)) {
                 // the player shot a friendly-side walker: a speech line, at most every 20 seconds
                 g_AtptSpeechTime = RE_GLOBAL(0x00704268, f32) + 20.0f;
@@ -655,40 +647,40 @@ s32 __cdecl Atpt_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case 9: {
-        u8* d = (u8*)data;
-        switch ((s8)d[0x18]) {
-        case 1:                                             // new path parameters, applied when the start clip ends
-            VarAt(u8, vars, 0xb1) = d[9];
-            VarAt(u8, vars, 0xb2) = d[0xa];
-            VarAt(u8, vars, 0xb0) = d[8];
-            VarAt(u32, vars, 0xac) = *(u32*)(d + 4);
-            VarAt(u32, vars, 0xa8) = *(u32*)d;
-            VarAt(u8, vars, 0xb3) = 1;
+        ActorNote* note = data;
+        switch ((s8)note->kind) {
+        case NOTE_PATH_WAIT:                                             // new path parameters, applied when the stop clip ends
+            vars->waitFlag = note->wait.flag;
+            vars->waitFlagValue = note->wait.flagValue;
+            vars->waitCounter = note->wait.counter;
+            vars->waitCount = note->wait.count;
+            vars->waitTime = note->wait.waitTime;
+            vars->request = WALKER_REQ_STOP;
             break;
-        case 2: {                                           // new walking speed
-            f32 speed = *(f32*)d;
+        case NOTE_CLIP_SPEED: {                                           // new walking speed
+            f32 speed = note->clipSpeed;
             if (speed == 0.0f || speed != speed)
                 Assert_Fail("ev->Kind.Speed.Now != 0.0f", kAtptFile, 0x47e);
-            VarAt(f32, vars, 0xa0) = 1.0f / (*(f32*)d * VarAt(f32, vars, 0xa4));
-            asys_SetLength(VarAt(s32, vars, 0x94), VarAt(f32, vars, 0xa0));
+            vars->clipLength = 1.0f / (note->clipSpeed * vars->stride);
+            asys_SetLength(vars->anim, vars->clipLength);
             break;
         }
-        case 3:
-            VarAt(u8, vars, 0xb3) = 2;
+        case NOTE_WALK:
+            vars->request = WALKER_REQ_START;
             break;
-        case 8:                                             // side change
-            if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
-                u32 side = *(u32*)d;
-                Node_Remove(VarAt(u16, vars, 0x7c), obj);
-                VarAt(u16, vars, 0x7c) = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-                Node_Remove(VarAt(u16, vars, 0x80), obj);
-                VarAt(u16, vars, 0x80) = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
-                if (VarAt(u16, vars, 0x82) != 0xffff) {
-                    Node_Remove(VarAt(u16, vars, 0x82), obj);
-                    if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa8) != 0)
-                        VarAt(u16, vars, 0x82) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+        case NOTE_SIDE:                                             // side change
+            if (Ai_GetHealth(vars->ai) > 0) {
+                u32 side = note->side;
+                Node_Remove(vars->targetNode, obj);
+                vars->targetNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
+                Node_Remove(vars->sideNode, obj);
+                vars->sideNode = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
+                if (vars->radarNode != 0xffff) {
+                    Node_Remove(vars->radarNode, obj);
+                    if (vars->actor->inRadarList != 0)
+                        vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
                 }
-                Ai_SetMode(VarAt(AiRec*, vars, 0x38), (s16)side);
+                Ai_SetMode(vars->ai, (s16)side);
             }
             break;
         default: break;

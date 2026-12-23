@@ -14,7 +14,16 @@ RE_FUNC(0x00586E60, s32, __stdcall, Jpeg_LoadResource, (u32 thread, u16* async, 
 RE_FUNC(0x00587500, u8, __stdcall, Jpeg_GetData, (u32 thread, u16* async, s32 slot, u32 offset, u32 length, void* dest));
 RE_FUNC(0x005872D0, u8, __stdcall, Jpeg_UnloadResource, (u32 thread, s32 slot));
 #define g_JpegResGroup RE_GLOBAL(0x007051F0, s32)   // g_LevelResGroup
-#define JPEG_ZIGZAG    RE_ARRAY(0x005BFB00, u8)     // zigzag order, 64 bytes (read up to +78 by DecodeBlock)
+
+// 005bfb00: zigzag order. A run in corrupt data can push the index of DecodeBlock up to 78: the 16 bytes that follow the
+// table in the EXE belong to it.
+static const u8 s_zigzag[80] = {
+     0,  1,  8, 16,  9,  2,  3, 10, 17, 24, 32, 25, 18, 11,  4,  5,
+    12, 19, 26, 33, 40, 48, 41, 34, 27, 20, 13,  6,  7, 14, 21, 28,
+    35, 42, 49, 56, 57, 50, 43, 36, 29, 22, 15, 23, 30, 37, 44, 51,
+    58, 59, 52, 45, 38, 31, 39, 46, 53, 60, 61, 54, 47, 55, 62, 63,
+    63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63, 63,
+};
 
 // 0043a39a: next bit of the entropy-coded data, MSB first. A 0xff byte is followed by a stuffing
 // byte which is skipped; 0xff 0xd9 (EOI) sets d->eoi, after which zero bytes are fed.
@@ -63,93 +72,86 @@ s32 __cdecl JpegDec_GetBits(JpegDec* d, u8 n)
 }
 RE_HOOK(0x0043A2FF, JpegDec_GetBits);
 
-// 00437a6d: one 0x800 byte buffer cut into 16 block rows of 0x80 bytes (pointers at +0x77c)
+// 00437a6d: one 0x800 byte buffer cut into 16 blocks of 0x80 bytes (64 s16 coefficients)
 void __cdecl JpegDec_AllocBlocks(JpegDec* d)
 {
-    u8* buf = (u8*)gsys_malloc(0x800, *(u16*)((u8*)d + 0xc));
+    u8* buf = (u8*)gsys_malloc(0x800, (u16)d->cfg.allocFlags);
     FE_ASSERT(buf != NULL, "buffer", "jpeg.c", 0x421);
     for (u8 i = 0; i < 0x10; i++)
-        *(u8**)((u8*)d + 0x77c + (u32)i * 4) = buf + (u32)i * 0x80;
+        d->blocks[i] = buf + (u32)i * 0x80;
 }
 RE_HOOK(0x00437A6D, JpegDec_AllocBlocks);
 
-#define JD_U8(d, off)   (*(u8*)((u8*)(d) + (off)))
-#define JD_PTR(d, off)  (*(void**)((u8*)(d) + (off)))
-
-// 00436b08: free everything the decoder allocated, then the decoder itself. Component buffers
-// (0xa8 bytes per component from +0x5c, bit i of the byte at +0x48 = component i present), the
-// three Huffman tables (0x2c bytes from +0x708, tables 0..2 only), the block rows (+0x77c), the
-// file buffer (+0x50, allocated 0x100 bytes before its start) and four more buffers.
+// 00436b08: free everything the decoder allocated, then the decoder itself: the Huffman tables that huffMask names, the
+// component planes, the blocks, the clamp table (allocated 0x100 bytes before its start), the colour tables and the file.
+// clamp5 is not freed (original leak).
 void __cdecl JpegDec_Free(JpegDec* d)
 {
     if (d != NULL) {
         for (u8 i = 0; i < 4; i++) {
-            if (JD_U8(d, 0x48) & (1 << i)) {
-                gsys_free(*(void**)((u8*)d + 0x5c + (u32)i * 0xa8));
-                gsys_free(*(void**)((u8*)d + 0x60 + (u32)i * 0xa8));
+            if (d->huffMask & (1 << i)) {
+                gsys_free(d->huff[i].sizes);
+                gsys_free(d->huff[i].codes);
             }
         }
         for (u8 i = 0; i < 3; i++) {
-            void* p = *(void**)((u8*)d + 0x708 + (u32)i * 0x2c);
-            if (p != NULL)
-                gsys_free(p);
+            if (d->comp[i].pixels != NULL)
+                gsys_free(d->comp[i].pixels);
         }
-        if (JD_PTR(d, 0x77c) != NULL)
-            gsys_free(JD_PTR(d, 0x77c));
-        if (JD_PTR(d, 0x50) != NULL) {
-            JD_PTR(d, 0x50) = (u8*)JD_PTR(d, 0x50) - 0x100;
-            gsys_free(JD_PTR(d, 0x50));
+        if (d->blocks[0] != NULL)
+            gsys_free(d->blocks[0]);
+        if (d->clamp != NULL) {
+            d->clamp -= 0x100;
+            gsys_free(d->clamp);
         }
-        if (JD_PTR(d, 0x7d8) != NULL)
-            gsys_free(JD_PTR(d, 0x7d8));
-        if (JD_PTR(d, 0x7dc) != NULL)
-            gsys_free(JD_PTR(d, 0x7dc));
-        if (JD_PTR(d, 0x7e0) != NULL)
-            gsys_free(JD_PTR(d, 0x7e0));
-        if (JD_PTR(d, 0x7e4) != NULL)
-            gsys_free(JD_PTR(d, 0x7e4));
-        if (JD_PTR(d, 0x30) != NULL)
-            gsys_free(JD_PTR(d, 0x30));
+        if (d->tabCrR != NULL)
+            gsys_free(d->tabCrR);
+        if (d->tabCbB != NULL)
+            gsys_free(d->tabCbB);
+        if (d->tabCrG != NULL)
+            gsys_free(d->tabCrG);
+        if (d->tabCbG != NULL)
+            gsys_free(d->tabCbG);
+        if (d->file != NULL)
+            gsys_free(d->file);
     }
     gsys_free(d);
 }
 RE_HOOK(0x00436B08, JpegDec_Free);
 
-// 00436caa: check the JFIF APP0 header at the start of the file (cursor at +0x34, file start at
-// +0x30). Returns 0 when valid, otherwise 3 (bad marker/identifier), 4 (version != 1.1), 7
+// 00436caa: check the JFIF APP0 header at the start of the file (read through d->cursor). Returns 0 when valid, otherwise 3 (bad marker/identifier), 4 (version != 1.1), 7
 // (embedded thumbnail) or 8 (segment length does not match what was read).
 u8 __cdecl JpegDec_FindJfif(JpegDec* d)
 {
     static const u8 marker[2] = { 0xff, 0xe0 };
     static const u8 ident[5] = { 'J', 'F', 'I', 'F', 0 };
-    u8** cur = (u8**)((u8*)d + 0x34);
     for (u32 i = 0; i < 2; i++) {
-        u8 b = **cur;
-        (*cur)++;
+        u8 b = *d->cursor;
+        d->cursor++;
         if (b != marker[i])
             return 3;
     }
-    u16 len = (u16)(((*cur)[0] << 8) | (*cur)[1]);
-    *cur += 2;
+    u16 len = (u16)((d->cursor[0] << 8) | d->cursor[1]);
+    d->cursor += 2;
     for (u32 i = 0; i < 5; i++) {
-        u8 b = **cur;
-        (*cur)++;
+        u8 b = *d->cursor;
+        d->cursor++;
         if (b != ident[i])
             return 3;
     }
-    u16 version = (u16)(((*cur)[0] << 8) | (*cur)[1]);
-    *cur += 2;
+    u16 version = (u16)((d->cursor[0] << 8) | d->cursor[1]);
+    d->cursor += 2;
     if (version != 0x101)
         return 4;
     for (u32 i = 0; i < 5; i++)
-        (*cur)++;
-    u8 thumbW = **cur;
-    (*cur)++;
-    u8 thumbH = **cur;
-    (*cur)++;
+        d->cursor++;
+    u8 thumbW = *d->cursor;
+    d->cursor++;
+    u8 thumbH = *d->cursor;
+    d->cursor++;
     if (thumbW != 0 || thumbH != 0)
         return 7;
-    if ((u32)(*cur - (u8*)JD_PTR(d, 0x30)) != (u32)len + 4)
+    if ((u32)(d->cursor - d->file) != (u32)len + 4)
         return 8;
     return 0;
 }
@@ -333,13 +335,13 @@ void __cdecl JpegDec_InitIdctTables(JpegDec* d)
     d->tabCbG = (s32*)gsys_malloc(0x400, (u16)d->cfg.allocFlags);
     s32 v = -0x80;
     for (s32 i = 0; i < 0x100; i++, v++) {
-        s32 a = (s32)(long long)((long double)k[0] * 65536.0f + 0.5f);
+        s32 a = (s32)(long long)((double)k[0] * 65536.0f + 0.5f);
         d->tabCrR[i] = (a * v + 0x8000) >> 16;
-        s32 b = (s32)(long long)((long double)k[1] * 65536.0f + 0.5f);
+        s32 b = (s32)(long long)((double)k[1] * 65536.0f + 0.5f);
         d->tabCbB[i] = (b * v + 0x8000) >> 16;
-        s32 c = (s32)(long long)((long double)k[2] * 65536.0f + 0.5f);
+        s32 c = (s32)(long long)((double)k[2] * 65536.0f + 0.5f);
         d->tabCrG[i] = -c * v;
-        s32 e = (s32)(long long)((long double)k[3] * 65536.0f + 0.5f);
+        s32 e = (s32)(long long)((double)k[3] * 65536.0f + 0.5f);
         d->tabCbG[i] = -e * v + 0x8000;
     }
 }
@@ -430,7 +432,7 @@ u32 __cdecl JpegDec_ParseDQT(JpegDec* d)
         if (tq >= 4)
             return 9;
         for (u16 i = 0; i < 0x40; i++) {
-            raw[JPEG_ZIGZAG[i]] = (f32)(s32)*d->cursor;
+            raw[s_zigzag[i]] = (f32)(s32)*d->cursor;
             d->cursor++;
         }
         d->quantMask = (u8)(d->quantMask | (1 << tq));
@@ -546,7 +548,7 @@ RE_HOOK(0x004376AF, JpegDec_ParseSOS);
 // 0x16 for a mode other than 2..5. A second call frees the clamp tables of the first.
 u32 __cdecl JpegDec_Init(JpegDec* d, const JpegInfo* info)
 {
-    Jpeg_MemCopy(d, info, 0x30);
+    Jpeg_MemCopy(&d->cfg, info, sizeof(JpegInfo));
     for (s32 i = 0; i < 3; i++) {
         if ((d->cfg.flags & (1 << i)) && (d->cfg.bias[i] < -0x100 || d->cfg.bias[i] > 0x100))
             return 0x12;
@@ -592,12 +594,12 @@ RE_HOOK(0x004368ED, JpegDec_Init);
 // COM are accepted, everything else (APPn, SOF1.., DRI, RSTn, EOI) is error 0xb or 5.
 JpegDec* __cdecl JpegDec_Create(const char* file, const JpegInfo* info, char* err, u32 thread)
 {
-    JpegDec* d = (JpegDec*)gsys_malloc(0x7f0, 0);
+    JpegDec* d = (JpegDec*)gsys_malloc(sizeof(JpegDec), 0);
     if (d == NULL) {
         *err = 6;
         return NULL;
     }
-    memset(d, 0, 0x7f0);
+    memset(d, 0, sizeof(JpegDec));
     u8 code = (u8)JpegDec_Init(d, info);
     if (code != 0) {
         *err = (char)code;
@@ -767,7 +769,7 @@ void __cdecl JpegDec_DecodeBlock(JpegDec* d, u32 comp, s16* out)
             s32 v = JpegDec_GetBits(d, (u8)bits);
             if (v < (1 << (bits - 1)))
                 v = v + (s32)(~0u << bits) + 1;
-            out[JPEG_ZIGZAG[k]] = (s16)v;
+            out[s_zigzag[k]] = (s16)v;
         } else {
             if (run != 0xf)
                 break;
@@ -781,12 +783,9 @@ RE_HOOK(0x0043A132, JpegDec_DecodeBlock);
 // ---------------------------------------------------------------------------------------------
 // IDCT
 
-// A value the original keeps in a stack float: round to f32 here too.
-static inline f32 JF(f32 v)
-{
-    volatile f32 t = v;
-    return t;
-}
+// A value the original keeps in a stack float: rounded to f32 here, once. The x87 forms the expression in higher
+// precision, so an expression of more than one operation has a (double) for the CPUs that would round every step.
+#define JF(v) (__extension__({ volatile f32 jf_ = (f32)(v); jf_; }))
 
 static const f32 s_idctSqrt2 = 1.41421354f;     // 3fb504f3
 static const f32 s_idctC1847 = 1.84775901f;     // 3fec835e
@@ -798,10 +797,10 @@ static const f32 s_idctCm2613 = -2.61312604f;   // c0273d75
 static inline void IdctOdd(f32 z13, f32 z10, f32 z11, f32 z12, f32* t7, f32* t6, f32* t5, f32* t4)
 {
     f32 v7 = JF(z11 + z13);
-    f32 v11 = JF((z11 - z13) * s_idctSqrt2);
-    f32 z5 = JF((z10 + z12) * s_idctC1847);
-    f32 v10 = JF(s_idctC1082 * z12 - z5);
-    f32 v6 = JF((s_idctCm2613 * z10 + z5) - v7);
+    f32 v11 = JF(((double)z11 - z13) * s_idctSqrt2);
+    f32 z5 = JF(((double)z10 + z12) * s_idctC1847);
+    f32 v10 = JF((double)s_idctC1082 * z12 - z5);
+    f32 v6 = JF(((double)s_idctCm2613 * z10 + z5) - v7);
     f32 v5 = JF(v11 - v6);
     f32 v4 = JF(v10 + v5);
     *t7 = v7;
@@ -836,7 +835,7 @@ void __cdecl JpegDec_Idct8x8(JpegDec* d, u32 comp, s16* coef, s32 x, s32 row)
         f32 t10 = JF(d0 + d4);
         f32 t11 = JF(d0 - d4);
         f32 t13 = JF(d2 + d6);
-        f32 t12 = JF((d2 - d6) * s_idctSqrt2 - t13);
+        f32 t12 = JF(((double)d2 - d6) * s_idctSqrt2 - t13);
         f32 e0 = JF(t10 + t13);
         f32 e6 = JF(t10 - t13);
         f32 e2 = JF(t11 + t12);
@@ -862,7 +861,7 @@ void __cdecl JpegDec_Idct8x8(JpegDec* d, u32 comp, s16* coef, s32 x, s32 row)
         f32 t10 = JF(w[0] + w[4]);
         f32 t11 = JF(w[0] - w[4]);
         f32 t13 = JF(w[2] + w[6]);
-        f32 t12 = JF((w[2] - w[6]) * s_idctSqrt2 - t13);
+        f32 t12 = JF(((double)w[2] - w[6]) * s_idctSqrt2 - t13);
         f32 e0 = JF(t10 + t13);
         f32 e6 = JF(t10 - t13);
         f32 e2 = JF(t11 + t12);
@@ -870,14 +869,14 @@ void __cdecl JpegDec_Idct8x8(JpegDec* d, u32 comp, s16* coef, s32 x, s32 row)
         f32 t7, t6, t5, t4;
         IdctOdd(JF(w[5] + w[3]), JF(w[5] - w[3]), JF(w[1] + w[7]), JF(w[1] - w[7]), &t7, &t6, &t5, &t4);
 #define IDCT_PIX(v) lim[(((s32)(long long)(v)) + 4 >> 3) & 0x3ff]
-        dst[0] = IDCT_PIX((long double)e0 + t7);
-        dst[7] = IDCT_PIX((long double)e0 - t7);
-        dst[1] = IDCT_PIX((long double)e2 + t6);
-        dst[6] = IDCT_PIX((long double)e2 - t6);
-        dst[2] = IDCT_PIX((long double)e4 + t5);
-        dst[5] = IDCT_PIX((long double)e4 - t5);
-        dst[4] = IDCT_PIX((long double)e6 + t4);
-        dst[3] = IDCT_PIX((long double)e6 - t4);
+        dst[0] = IDCT_PIX((double)e0 + t7);
+        dst[7] = IDCT_PIX((double)e0 - t7);
+        dst[1] = IDCT_PIX((double)e2 + t6);
+        dst[6] = IDCT_PIX((double)e2 - t6);
+        dst[2] = IDCT_PIX((double)e4 + t5);
+        dst[5] = IDCT_PIX((double)e4 - t5);
+        dst[4] = IDCT_PIX((double)e6 + t4);
+        dst[3] = IDCT_PIX((double)e6 - t4);
 #undef IDCT_PIX
     }
 }

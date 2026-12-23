@@ -42,7 +42,7 @@ static inline void Laser_TurnToward(ObjFrame* shot, const HalVec3* target, f32 g
 
 static inline bool Craft_InCockpit(s32 player)
 {
-    return Viewport_Camera(player)[2] == 3;
+    return Viewport_Camera(player)->mode == 3;
 }
 
 static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
@@ -53,7 +53,7 @@ static inline void Craft_StoreShotPos(f32* out, const ObjFrame* shot)
 }
 
 // ---- per-frame weapon update shared by the <craft>_Update functions ---------------------------
-#define g_Secondary RE_ARRAY(0x00707AE0, SecondarySlot)
+RE_VAR(0x00707AE0, SecondarySlot[2], g_Secondary);
 // 0x004218b4 (xwing.c): secondary weapon state machine; nonzero when a shot goes off this frame.
 u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
                             u16 objId);

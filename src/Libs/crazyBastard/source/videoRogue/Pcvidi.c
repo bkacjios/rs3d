@@ -33,30 +33,41 @@ RE_FUNC(0x005307C0, void, __cdecl, Bitmap_CopyRows,
         (void *dst, void *src, s32 a, s32 b, s32 c, s32 d, s32 w, s32 h, s32 dstPitch, s32 srcPitch));
 
 // ---- globals (touched by the EXE too: by address) ----
-#define g_videoModule         RE_GLOBAL(0x00609A40, LecModule)
-#define g_videoVtbl           RE_GLOBAL(0x00609A50, VideoVtbl)
-#define g_spriteVtbl          RE_GLOBAL(0x00609A80, SpriteVtbl)
+RE_VAR(0x00609A40, LecModule, g_videoModule);
+RE_VAR(0x00609A50, VideoVtbl, g_videoVtbl);
+RE_VAR(0x00609A80, SpriteVtbl, g_spriteVtbl);
 #define g_videoConfigParam    RE_GLOBAL(0x00609A9C, s32)
 #define g_videoCaps           RE_GLOBAL(0x00609AA0, s32)
-#define g_videoLockInfo       RE_GLOBAL(0x00657B60, VideoLockInfo)
+RE_VAR(0x00657B60, VideoLockInfo, g_videoLockInfo);
+RE_VAR_DEF(0x00657B60, 0x1c, VideoLockInfo, g_videoLockInfo);
 #define g_videoLockedWidth    RE_GLOBAL(0x00657B7C, s32)
 #define g_videoLockedHeight   RE_GLOBAL(0x00657C88, s32)
-#define g_videoHost           RE_GLOBAL(0x00657B80, LecShareHost *)
-#define g_videoHostParam      RE_GLOBAL(0x00657CB0, void *)
-#define g_videoMutex          RE_GLOBAL(0x00657CB4, HANDLE)
+RE_VAR(0x00657B80, LecShareHost *, g_videoHost);
+RE_VAR_DEF(0x00657B80, 0x4, LecShareHost *, g_videoHost);
+RE_VAR(0x00657CB0, void *, g_videoHostParam);
+RE_VAR_DEF(0x00657CB0, 0x4, void *, g_videoHostParam);
+RE_VAR(0x00657CB4, HANDLE, g_videoMutex);
+RE_VAR_DEF(0x00657CB4, 0x4, HANDLE, g_videoMutex);
 #define g_videoSurfaceLocked  RE_GLOBAL(0x00657CB8, s32)
 #define g_videoLockDepth      RE_GLOBAL(0x00657CC4, s32)
-#define g_videoBuffer         RE_GLOBAL(0x00703540, void *)
-#define g_videoMemory         RE_GLOBAL(0x00708160, MemoryVtbl *)
-#define g_videoTimer          RE_GLOBAL(0x00708164, TimerVtbl *)
-#define g_videoScreen         RE_GLOBAL(0x00708580, InsaneBitmap)
+typedef struct ShellTileRef ShellTileRef;
+RE_VAR(0x00703540, ShellTileRef *, g_ShellTiles);
+RE_VAR_DEF(0x00703540, 0x4, ShellTileRef *, g_ShellTiles);
+RE_VAR(0x00708160, MemoryVtbl *, g_videoMemory);
+RE_VAR_DEF(0x00708160, 0x4, MemoryVtbl *, g_videoMemory);
+RE_VAR(0x00708164, TimerVtbl *, g_videoTimer);
+RE_VAR_DEF(0x00708164, 0x4, TimerVtbl *, g_videoTimer);
+RE_VAR(0x00708580, InsaneBitmap, g_videoScreen);
+RE_VAR_DEF(0x00708580, 0x54, InsaneBitmap, g_videoScreen);
 #define g_videoScreenValid    RE_GLOBAL(0x007085D4, s32)
 #define g_videoBlitDepth      RE_GLOBAL(0x007085D8, s32)
 #define g_spriteSuppress      RE_GLOBAL(0x007085DC, s32)
 #define g_videoColorCount     RE_GLOBAL(0x007085E0, s32)
 #define g_videoColorCount2    RE_GLOBAL(0x007085E4, s32)
-#define g_videoBitmapApi      RE_GLOBAL(0x007085E8, BitmapVtbl *)
-#define g_sprites             RE_ARRAY(0x00653BE0, VidSprite)
+RE_VAR(0x007085E8, BitmapVtbl *, g_videoBitmapApi);
+RE_VAR_DEF(0x007085E8, 0x4, BitmapVtbl *, g_videoBitmapApi);
+RE_VAR(0x00653BE0, VidSprite[10], g_sprites);
+RE_VAR_DEF(0x00653BE0, 0x2b70, VidSprite[10], g_sprites);
 #define g_spriteUpdatePending RE_GLOBAL(0x00656750, s32)
 #define g_spriteTimerId       RE_GLOBAL(0x00656754, s32)
 #define g_spriteTimerRefs     RE_GLOBAL(0x00656758, s32)
@@ -296,9 +307,9 @@ RE_HOOK(0x004E796D, Video_Init);
 // @ 0x004e7b45  Video_FreeBuffer
 void __cdecl Video_FreeBuffer(void)
 {
-    if (g_videoBuffer != 0)
-        g_videoMemory->Free(g_videoBuffer, "D:\\Scoundrel\\Libs\\crazyBastard\\source\\videoRogue\\Pcvidi.c", 0x346);
-    g_videoBuffer = 0;
+    if (g_ShellTiles != 0)
+        g_videoMemory->Free(g_ShellTiles, "D:\\Scoundrel\\Libs\\crazyBastard\\source\\videoRogue\\Pcvidi.c", 0x346);
+    g_ShellTiles = 0;
 }
 RE_HOOK(0x004E7B45, Video_FreeBuffer);
 
@@ -884,3 +895,21 @@ void __cdecl Video_SetUseBuffer(u8 on)
     Video_Unlock("video_useBuffer");
 }
 RE_HOOK(0x004E831C, Video_SetUseBuffer);
+
+RE_VAR_DATA(0x00609A40, 0x10, LecModule, g_videoModule,
+{
+    (void*)Video_Register, (void*)Video_Unregister, (void*)Video_Startup, (void*)Video_Shutdown,
+});
+
+RE_VAR_DATA(0x00609A50, 0x2c, VideoVtbl, g_videoVtbl,
+{
+    (void*)Video_GetSize, (void*)Video_GetScreenBitmap, (void*)Video_Blit, (void*)Video_Grab,
+    (void*)Video_PaletteShow, (void*)Video_PaletteShowRange, (void*)Video_PaletteFill, (void*)Video_GetPalette,
+    (void*)Video_SetBrightness, (void*)Video_GetBrightness, (void*)Video_BlitLookup,
+});
+
+RE_VAR_DATA(0x00609A80, 0x1c, SpriteVtbl, g_spriteVtbl,
+{
+    (void*)Sprite_Create, (void*)Sprite_Destroy, (void*)Sprite_SetImage, (void*)Sprite_GetImage, (void*)Sprite_Show,
+    (void*)Sprite_Hide, (void*)Sprite_Move,
+});

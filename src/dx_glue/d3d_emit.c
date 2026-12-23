@@ -3,7 +3,7 @@
 #include "re/hook.h"
 #include "hal/hal.h"
 
-#define g_halDLEnd RE_GLOBAL(0x007ace80, u8*)
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 
 HalDLBlock* hal_DLAllocBlock(void);   // hal.c
 
@@ -27,7 +27,7 @@ u8* __fastcall d3d_EmitTextureOps(u8* dl, u16 mat, u8 flags)
 {
     dl = Reserve4(dl);
     dl[0] = DLOP_TEXTURE_;
-    *(u16*)(dl + 2) = mat;
+    ((HalDLHeader*)dl)->w2 = mat;
     dl += 4;
     dl = Reserve4(dl);
     dl[0] = DLOP_TEXENV_;
@@ -49,7 +49,7 @@ u8* __fastcall d3d_EmitOpaqueOps(u8* dl, u32 objFlags, u16 mat, u8 flags)
     if (flags & 4) {
         dl = Reserve4(dl);
         dl[0] = DLOP_MATERIAL_;
-        *(u16*)(dl + 2) = mat;
+        ((HalDLHeader*)dl)->w2 = mat;
         dl += 4;
     }
     dl = Reserve4(dl);
@@ -70,7 +70,7 @@ u8* __fastcall d3d_EmitTransOps(u8* dl, u32 objFlags, u16 mat, u8 flags)
     if (flags & 4) {
         dl = Reserve4(dl);
         dl[0] = DLOP_MATERIAL_;
-        *(u16*)(dl + 2) = mat;
+        ((HalDLHeader*)dl)->w2 = mat;
         dl += 4;
     }
     dl = Reserve4(dl);

@@ -2,13 +2,14 @@
 // original code. Without RE_ENHANCEMENTS every step is the original's.
 #pragma once
 #include "re/hook.h"
+#include "main/game_flags.h"
 
 // The length of this frame in units of 1/30 s: multiply a step per frame by it. 1 during a demo: its recorded input
 // belongs to the original's steps.
 static inline f32 Frame_Steps(f32 dt)
 {
 #ifdef RE_ENHANCEMENTS
-    if ((RE_GLOBAL(0x00704240, u32) & 0x20) == 0)   // GameInfo.flags: demo playback
+    if ((RE_GLOBAL(0x00704240, u32) & GAMEF_DEMO) == 0)   // GameInfo.flags: demo playback
         return 30.0f * dt;
 #endif
     (void)dt;
@@ -19,7 +20,7 @@ static inline f32 Frame_Steps(f32 dt)
 static inline f32 Frame_StepTime(f32 dt)
 {
 #ifdef RE_ENHANCEMENTS
-    if ((RE_GLOBAL(0x00704240, u32) & 0x20) == 0)
+    if ((RE_GLOBAL(0x00704240, u32) & GAMEF_DEMO) == 0)
         return 1.0f / 30.0f;
 #endif
     return dt;
@@ -40,7 +41,7 @@ static inline f32 Frame_Factor(f32 factor, f32 steps)
 static inline s32 Frame_WholeSteps(f32 elapsed, f32 dt)
 {
 #ifdef RE_ENHANCEMENTS
-    if ((RE_GLOBAL(0x00704240, u32) & 0x20) == 0) {
+    if ((RE_GLOBAL(0x00704240, u32) & GAMEF_DEMO) == 0) {
         s32 now = (s32)(elapsed * 30.0f) + 1;
         f32 before = elapsed - dt;
         return before < 0.0f ? now : now - ((s32)(before * 30.0f) + 1);

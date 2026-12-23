@@ -5,5 +5,5 @@
 D=$(cd "$(dirname "$0")/../.." && pwd)
 SRC=$1; case "$SRC" in */*) ;; *) SRC=insane/$SRC;; esac
 T=${TMPDIR:-/tmp}/re_diff7h_$(basename "$SRC")
-gcc -m32 -std=gnu23 ${EXTRA_CFLAGS} -I"$D/tests/insane/win" -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w -DRE_ROOT="\"$(dirname "$D")\"" \
-    -I"$D/types" -I"$D/src" -I"$D/tests/fett" -g "$D/tests/$SRC.c" -o "$T" -lm && shift && "$T" "$@"
+gcc -m32 -no-pie -fno-pie -std=gnu23 ${EXTRA_CFLAGS} -I"$D/tests/insane/win" -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w -DRE_ROOT="\"$(dirname "$D")\"" \
+    -D_GNU_SOURCE= -include "$D/src/re/prelude.h" -I"$D/types" -I"$D/src" -I"$D/tests/fett" -g "$D/tests/$SRC.c" -o "$T" -lm && shift && "$T" "$@"

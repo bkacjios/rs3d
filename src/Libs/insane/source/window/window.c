@@ -80,26 +80,26 @@ void __cdecl Win_Invalidate(GuiWindow *win, InsaneRect *rect, s32 flag)
 RE_HOOK(0x00566EE7, Win_Invalidate);
 
 // 00565c1d: forwards a message to the window's class proc, substituting the class data for the 4th argument.
-s32 __cdecl Win_ClassProc(GuiWindow *win, s32 msg, s32 a, s32 unused, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_ClassProc(GuiWindow *win, s32 msg, s32 a, intptr_t unused, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
-    u8 *cls = win->classData;
-    GuiWinProc proc = *(GuiWinProc *)(cls + 4);
+    GuiLabelCtl *cls = win->classData;    // the common head
+    GuiNotifyFn proc = cls->notify;
     if (proc == 0)
         return 0;
-    return proc(win, msg, a, *(s32 *)(cls + 0xc), p1, p2, p3, p4);
+    return proc(win, msg, a, cls->cookie, p1, p2, p3, p4);
 }
 RE_HOOK(0x00565C1D, Win_ClassProc);
 
-// 005657d8: toggles flag 0x10000 of a control record (+8), repaints the window and notifies the control
-// proc (+4) with message 5 and the new state.
-void __cdecl Win_ToggleControl(GuiWindow *win, u8 *ctl)
+// 005657d8: toggles flag 0x10000 of a control record, repaints the window and notifies the owner callback
+// with message 5 and the new state.
+void __cdecl Win_ToggleControl(GuiWindow *win, GuiLabelCtl *ctl)
 {
-    *(u32 *)(ctl + 8) ^= 0x10000;
+    ctl->flags ^= 0x10000;
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
-    GuiNotifyFn proc = *(GuiNotifyFn *)(ctl + 4);
+    GuiNotifyFn proc = ctl->notify;
     if (proc != 0)
-        proc(win, GMSG_NOTIFY, 0, *(s32 *)(ctl + 0xc), (*(u32 *)(ctl + 8) & 0x10000) != 0, 0, 0, 0);
+        proc(win, GMSG_NOTIFY, 0, ctl->cookie, (ctl->flags & 0x10000) != 0, 0, 0, 0);
 }
 RE_HOOK(0x005657D8, Win_ToggleControl);
 

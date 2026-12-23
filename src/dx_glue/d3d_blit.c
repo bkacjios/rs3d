@@ -49,13 +49,13 @@ RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 static inline u8 nib8(u8 n) { return (u8)(n | (n << 4)); }
 
 // 0057ce90 (fastcall, ecx dst, edx dstW, stack dstH, src, srcW, srcH, planeMode, alphaInfo; ret 0x18): I4 colour plus a
-// separate alpha plane (alphaInfo[0] = plane, alphaInfo[1] = log2 of its scale) to AI88 (byte 0 intensity, byte 1
+// separate alpha plane (alphaInfo) to AI88 (byte 0 intensity, byte 1
 // alpha). Quirk kept: the expanded alpha plane has srcW bytes per row but is read with a stride of srcW rounded up
 // to even.
 void* __fastcall hal_BlitI4AlphaPlaneToAI88(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode,
-                                            const u32* alphaInfo)
+                                            const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     u32 pw = ((u32)srcW + 1) & 0xfffe;
     const u8* a = plane;
     for (u32 y = 0; y < srcH; y++) {
@@ -268,9 +268,9 @@ RE_HOOK(0x0057FDB0, hal_BlitI8To32);
 // 0057cf50 / 0057d150: I4 colour plus alpha plane to a generic 16 or 32 bpp format (ecx dst, edx dstW, stack dstH, src,
 // srcW, srcH, eight channel parameters, planeMode, alphaInfo; ret 0x38). The alpha plane has srcW bytes per row but is read with
 // a stride of srcW rounded up to even, as in hal_BlitI4AlphaPlaneToAI88.
-void* __fastcall hal_BlitI4AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const u32* alphaInfo)
+void* __fastcall hal_BlitI4AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     ChFmt f = BLIT_FMT;
     u32 pw = ((u32)srcW + 1) & 0xfffe;
     const u8* a = plane;
@@ -292,9 +292,9 @@ void* __fastcall hal_BlitI4AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 p
 }
 RE_HOOK(0x0057CF50, hal_BlitI4AlphaPlaneTo16);
 
-void* __fastcall hal_BlitI4AlphaPlaneTo32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const u32* alphaInfo)
+void* __fastcall hal_BlitI4AlphaPlaneTo32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     ChFmt f = BLIT_FMT;
     u32 pw = ((u32)srcW + 1) & 0xfffe;
     const u8* a = plane;
@@ -320,9 +320,9 @@ RE_HOOK(0x0057D150, hal_BlitI4AlphaPlaneTo32);
 
 // 0057e3a0 (ecx dst, edx dstW, stack dstH, src, srcW, srcH, planeMode, alphaInfo; ret 0x18): I8 plus alpha plane to AI88.
 void* __fastcall hal_BlitI8AlphaPlaneToAI88(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode,
-                                            const u32* alphaInfo)
+                                            const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     const u8* a = plane;
     for (u32 y = 0; y < srcH; y++) {
         for (u32 x = 0; x < srcW; x++) {
@@ -339,9 +339,9 @@ RE_HOOK(0x0057E3A0, hal_BlitI8AlphaPlaneToAI88);
 
 // 0057e430 (same arguments; ret 0x18): I8 plus alpha plane to AI44 (alpha in the high nibble, intensity in the low).
 void* __fastcall hal_BlitI8AlphaPlaneToAI44(u8* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode,
-                                            const u32* alphaInfo)
+                                            const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     const u8* a = plane;
     for (u32 y = 0; y < srcH; y++) {
         for (u32 x = 0; x < srcW; x++) {
@@ -568,9 +568,9 @@ static u32 i8plane_pixel(void* p, const ChFmt* f)
 
 // 0057e4d0 / 0057e6f0 (ecx dst, edx dstW, stack dstH, src, srcW, srcH, eight channel parameters, planeMode, alphaInfo; ret
 // 0x38): I8 plus alpha plane to a generic 16 / 32 bpp format, padded to dstW x dstH.
-void* __fastcall hal_BlitI8AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const u32* alphaInfo)
+void* __fastcall hal_BlitI8AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     ChFmt f = BLIT_FMT;
     PlaneSt st = {src, plane};
     void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 2, i8plane_pixel, &st, &f);
@@ -579,9 +579,9 @@ void* __fastcall hal_BlitI8AlphaPlaneTo16(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 p
 }
 RE_HOOK(0x0057E4D0, hal_BlitI8AlphaPlaneTo16);
 
-void* __fastcall hal_BlitI8AlphaPlaneTo32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const u32* alphaInfo)
+void* __fastcall hal_BlitI8AlphaPlaneTo32(BLIT_ARGS_COMMON, BLIT_FMT_ARGS, u32 planeMode, const HalAlphaPlane* alphaInfo)
 {
-    u8* plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+    u8* plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     ChFmt f = BLIT_FMT;
     PlaneSt st = {src, plane};
     void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 4, i8plane_pixel, &st, &f);
@@ -726,12 +726,12 @@ RE_HOOK(0x0057F260, hal_BlitRGB24To32);
 // eight channel parameters, keyRGB, planeMode, alphaInfo; ret 0x3c). planeMode & 3 selects an alpha plane taken from
 // alphaInfo as in the I4/I8 plane converters.
 void* __fastcall hal_Blit1555To16(u8* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, BLIT_FMT_ARGS,
-                                  const u8* keyRGB, u32 planeMode, const u32* alphaInfo)
+                                  const u8* keyRGB, u32 planeMode, const HalAlphaPlane* alphaInfo)
 {
     ChFmt f = BLIT_FMT;
     u8* plane = NULL;
     if (planeMode & 3)
-        plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+        plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     RgbSt st = {NULL, src, keyRGB, plane, 0};
     void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 2, argb1555_pixel, &st, &f);
     if (planeMode & 3)
@@ -741,12 +741,12 @@ void* __fastcall hal_Blit1555To16(u8* dst, u16 dstW, u16 dstH, const u16* src, u
 RE_HOOK(0x0057E9E0, hal_Blit1555To16);
 
 void* __fastcall hal_Blit1555To32(u8* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, BLIT_FMT_ARGS,
-                                  const u8* keyRGB, u32 planeMode, const u32* alphaInfo)
+                                  const u8* keyRGB, u32 planeMode, const HalAlphaPlane* alphaInfo)
 {
     ChFmt f = BLIT_FMT;
     u8* plane = NULL;
     if (planeMode & 3)
-        plane = hal_BlitExpandAlphaPlane((const u8*)alphaInfo[0], srcW, srcH, (u8)alphaInfo[1], planeMode);
+        plane = hal_BlitExpandAlphaPlane(alphaInfo->plane, srcW, srcH, (u8)alphaInfo->shift, planeMode);
     RgbSt st = {NULL, src, keyRGB, plane, 0};
     void* r = blit_rows(dst, dstW, dstH, srcH, srcW, 4, argb1555_pixel, &st, &f);
     if (planeMode & 3)
@@ -1002,9 +1002,9 @@ RE_HOOK(0x0057D8F0, hal_BlitP4Copy);
 
 // ---- d3dtex_ConvertImage ---------------------------------------------------------------------------------------------
 
-#define g_d3dTextures RE_ARRAY(0x0072bcc0, D3DTexRecord*)
+RE_VAR(0x0072BCC0, D3DTexRecord*[2048], g_d3dTextures);
 #define g_d3dTexFormats RE_ARRAY(0x0072dce0, D3DTexFormat)
-#define g_d3d RE_GLOBAL(0x0073a500, D3DState)
+RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
 
 #define g_d3dFmtI8 RE_GLOBAL(0x006d052c, s32)
 #define g_d3dFmtIA4 RE_GLOBAL(0x006d0530, s32)
@@ -1036,16 +1036,16 @@ RE_FUNC(0x0059DCF0, void, __cdecl, Assert_Fail, (const char* expr, const char* f
 u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* paletteRGB, u8 alphaPlaneShift, const u32* colourKey)
 {
     D3DTexRecord* rec = g_d3dTextures[texIdx];
-    hal_BlitSetInvertAlpha(g_d3d.invertAlpha);
+    hal_BlitSetInvertAlpha(g_menuScaleD3D.invertAlpha);
     u16 srcW = rec->srcW, srcH = rec->srcH, dstW = rec->surfW, dstH = rec->surfH;
     u8 stays = 1;
     const u8* key = (const u8*)colourKey;
     for (int lvl = 0; lvl < rec->mipCount; lvl++) {
         u16 fl = rec->flags;
         u8* s = mipData[lvl];
-        u32 alphaInfo[2] = {0, alphaPlaneShift};
+        HalAlphaPlane alphaInfo = {NULL, alphaPlaneShift};
         if (fl & 0xc00)
-            alphaInfo[0] = (u32)mipData[lvl + 1];
+            alphaInfo.plane = mipData[lvl + 1];
         u32 planeMode = 2 - ((fl & 0x800) != 0);
         switch (fl & 0xf) {
         case 0:   // CI4
@@ -1066,7 +1066,7 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                 k = NULL;
                 u32 kind = FKIND(idx);
                 if (p4 && kind == 0) {
-                    dst = hal_BlitP4Copy(dst, dstW, dstH, s, srcW, srcH, (u32)paletteRGB, 1);
+                    dst = hal_BlitP4Copy(dst, dstW, dstH, s, srcW, srcH, (u32)(uintptr_t)paletteRGB, 1);
                     break;
                 }
                 if (kind == 1) {
@@ -1088,7 +1088,7 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
             s32 idx = (fl & 0xc00) ? g_d3dFmtRGBA16AlphaPlane : g_d3dFmtRGBA16;
             const u8* k = (fl & 0xc00) ? NULL : key;
             u32 mode = (fl & 0x800) ? 1 : (fl & 0x400) ? 2 : 0;
-            const u32* ai = mode ? alphaInfo : NULL;
+            const HalAlphaPlane* ai = mode ? &alphaInfo : NULL;
             if (FKIND(idx) == 2)
                 dst = hal_Blit1555To16(dst, dstW, dstH, (const u16*)s, srcW, srcH, FMT(idx), k, mode, ai);
             else
@@ -1138,11 +1138,11 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                     if (g_d3dTexFormats[idx].gBits == 4)
                         Assert_Fail((const char*)RE_ADDR(0x0063B278), (const char*)RE_ADDR(0x0063B280), 0x124);
                     else
-                        dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, planeMode, alphaInfo);
+                        dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, planeMode, &alphaInfo);
                 } else if (kind == 2) {
-                    dst = hal_BlitI4AlphaPlaneTo16(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, alphaInfo);
+                    dst = hal_BlitI4AlphaPlaneTo16(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, &alphaInfo);
                 } else {
-                    dst = hal_BlitI4AlphaPlaneTo32(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, alphaInfo);
+                    dst = hal_BlitI4AlphaPlaneTo32(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, &alphaInfo);
                 }
                 break;
             }
@@ -1193,12 +1193,12 @@ u8 __fastcall d3dtex_ConvertImage(u8* dst, u16 texIdx, u8** mipData, const u8* p
                 s32 idx = g_d3dFmtIA8;
                 u32 kind = FKIND(idx);
                 if (kind == 5)
-                    dst = g_d3dTexFormats[idx].gBits == 4 ? hal_BlitI8AlphaPlaneToAI44(dst, dstW, dstH, s, srcW, srcH, planeMode, alphaInfo)
-                                                          : hal_BlitI8AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, planeMode, alphaInfo);
+                    dst = g_d3dTexFormats[idx].gBits == 4 ? hal_BlitI8AlphaPlaneToAI44(dst, dstW, dstH, s, srcW, srcH, planeMode, &alphaInfo)
+                                                          : hal_BlitI8AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, planeMode, &alphaInfo);
                 else if (kind == 2)
-                    dst = hal_BlitI8AlphaPlaneTo16(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, alphaInfo);
+                    dst = hal_BlitI8AlphaPlaneTo16(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, &alphaInfo);
                 else
-                    dst = hal_BlitI8AlphaPlaneTo32(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, alphaInfo);
+                    dst = hal_BlitI8AlphaPlaneTo32(dst, dstW, dstH, s, srcW, srcH, FMT(idx), planeMode, &alphaInfo);
                 break;
             }
             s32 idx = (fl & 0x4000) ? g_d3dFmtIA8 : g_d3dFmtI8;

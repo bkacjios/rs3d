@@ -13,21 +13,29 @@
 enum { kTimerSlots = 20, kTickMs = 16, kTickIncrement = 0x4DAE /* 1193180 / 60 */ };
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_timerMemory           RE_GLOBAL(0x006CF678, MemoryVtbl *)
+RE_VAR(0x006CF678, MemoryVtbl *, g_timerMemory);
+RE_VAR_DEF(0x006CF678, 0x4, MemoryVtbl *, g_timerMemory);
 #define g_timerRate             RE_GLOBAL(0x006CF67C, s32)        // Hz, default 300
-#define g_timerWakeEvent        RE_GLOBAL(0x006CF680, HANDLE)
+RE_VAR(0x006CF680, HANDLE, g_timerWakeEvent);
+RE_VAR_DEF(0x006CF680, 0x4, HANDLE, g_timerWakeEvent);
 #define g_timerJmpBuf           RE_GLOBAL(0x006CF688, struct MsvcJmpBuf)
 #define g_timerJmpBuf2          RE_GLOBAL(0x006CF6C8, struct MsvcJmpBuf)
 #define g_timerTime             RE_GLOBAL(0x006CF708, s32)
 #define g_timerUnk710           RE_GLOBAL(0x006CF710, s32)
 #define g_timerUnk714           RE_GLOBAL(0x006CF714, s32)
-#define g_timerHost             RE_GLOBAL(0x006CF70C, LecShareHost *)
-#define g_timerSlots            RE_ARRAY(0x006CF718, TimerSlot)   // [20], slot 0 unused
-#define g_timerThread           RE_GLOBAL(0x006CF998, HANDLE)
-#define g_timerHostParam        RE_GLOBAL(0x006CF99C, void *)
-#define g_timerMutex            RE_GLOBAL(0x006CF9A0, HANDLE)
+RE_VAR(0x006CF70C, LecShareHost *, g_timerHost);
+RE_VAR_DEF(0x006CF70C, 0x4, LecShareHost *, g_timerHost);
+RE_VAR(0x006CF718, TimerSlot[20], g_timerSlots);  // [20], slot 0 unused
+RE_VAR_DEF(0x006CF718, 0x280, TimerSlot[20], g_timerSlots);
+RE_VAR(0x006CF998, HANDLE, g_timerThread);
+RE_VAR_DEF(0x006CF998, 0x4, HANDLE, g_timerThread);
+RE_VAR(0x006CF99C, void *, g_timerHostParam);
+RE_VAR_DEF(0x006CF99C, 0x4, void *, g_timerHostParam);
+RE_VAR(0x006CF9A0, HANDLE, g_timerMutex);
+RE_VAR_DEF(0x006CF9A0, 0x4, HANDLE, g_timerMutex);
 #define g_timerTickIncrement    RE_GLOBAL(0x006CF9A4, s32)
-#define g_timerLastMs           RE_GLOBAL(0x006CF9A8, DWORD)
+RE_VAR(0x006CF9A8, DWORD, g_timerLastMs);
+RE_VAR_DEF(0x006CF9A8, 0x4, DWORD, g_timerLastMs);
 #define g_timerPending          RE_GLOBAL(0x006CF9AC, s32)
 #define g_timerInTick           RE_GLOBAL(0x006CF9B0, s32)
 #define g_timerSavedPending     RE_GLOBAL(0x006CF9B4, s32)
@@ -40,8 +48,8 @@ enum { kTimerSlots = 20, kTickMs = 16, kTickIncrement = 0x4DAE /* 1193180 / 60 *
 #define g_timerDeferredSkip     RE_GLOBAL(0x006CF9D0, s32)        // never set
 #define g_timerUnk639b24        RE_GLOBAL(0x00639B24, s32)
 
-#define g_timerModuleTable      RE_ARRAY(0x00639AF0, void *)      // LECMODULE=insane_timer
-#define g_timerTable            RE_ARRAY(0x00639B00, void *)      // TIMER=insane (TimerVtbl)
+RE_VAR(0x00639AF0, void *[4], g_timerModuleTable);  // LECMODULE=insane_timer
+RE_VAR(0x00639B00, void *[9], g_timerTable);  // TIMER=insane (TimerVtbl)
 #define kNameModule             RE_ARRAY(0x00639B28, char)        // "LECMODULE=insane_timer"
 #define kNameTimer              RE_ARRAY(0x00639B40, char)        // "TIMER=insane"
 
@@ -49,7 +57,7 @@ struct MsvcJmpBuf { int regs[16]; }; // MSVC jmp_buf (64 bytes)
 
 // WINMM timeGetTime through the game's import table (the DLL does not link winmm).
 typedef DWORD(__stdcall *TimeGetTimeFn)(void);
-#define game_timeGetTime RE_GLOBAL(0x005BF29C, TimeGetTimeFn)
+#define game_timeGetTime RE_IMPORT(0x005BF29C, TimeGetTimeFn, timeGetTime, 0)
 
 void __cdecl Timer_Tick(void);
 void __cdecl Timer_DispatchDeferred(void);
@@ -387,3 +395,14 @@ void __cdecl Timer_RunDeferred(void)
     }
 }
 RE_HOOK(0x005531B1, Timer_RunDeferred);
+
+RE_VAR_DATA(0x00639AF0, 0x10, void *[4], g_timerModuleTable,
+{
+    (void*)Timer_Register, (void*)Timer_Unregister, (void*)Timer_Startup, (void*)Timer_Shutdown,
+});
+
+RE_VAR_DATA(0x00639B00, 0x24, void *[9], g_timerTable,
+{
+    (void*)Timer_Add, (void*)Timer_Remove, (void*)Timer_Suspend, (void*)Timer_Resume, (void*)Timer_SetPeriod,
+    (void*)Timer_Wait, (void*)Timer_GetTime, (void*)Timer_GetTickIncrement, (void*)Timer_Resync,
+});

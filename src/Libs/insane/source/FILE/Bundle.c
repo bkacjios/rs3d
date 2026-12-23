@@ -23,21 +23,28 @@ enum { kDebugTraceOpens = 0x80000 };
 enum { kMaxSearchDirs = 5, kMaxBundles = 50 };
 
 // ---- original globals (all still used by the EXE) -----------------------------------------
-#define g_bundleHost            RE_GLOBAL(0x006B89C4, LecShareHost *)
-#define g_bundleHostParam       RE_GLOBAL(0x006B8DC8, void *)
-#define g_bundleFilio           RE_GLOBAL(0x006B89C8, FilioVtbl *)   // chained lower FILIO
-#define g_bundleMemory          RE_GLOBAL(0x006B89C0, MemoryVtbl *)
-#define g_bundleDebugOut        RE_GLOBAL(0x006B89CC, VirthercVtbl *)
+RE_VAR(0x006B89C4, LecShareHost *, g_bundleHost);
+RE_VAR_DEF(0x006B89C4, 0x4, LecShareHost *, g_bundleHost);
+RE_VAR(0x006B8DC8, void *, g_bundleHostParam);
+RE_VAR_DEF(0x006B8DC8, 0x4, void *, g_bundleHostParam);
+RE_VAR(0x006B89C8, FilioVtbl *, g_bundleFilio);  // chained lower FILIO
+RE_VAR_DEF(0x006B89C8, 0x4, FilioVtbl *, g_bundleFilio);
+RE_VAR(0x006B89C0, MemoryVtbl *, g_bundleMemory);
+RE_VAR_DEF(0x006B89C0, 0x4, MemoryVtbl *, g_bundleMemory);
+RE_VAR(0x006B89CC, VirthercVtbl *, g_bundleDebugOut);
+RE_VAR_DEF(0x006B89CC, 0x4, VirthercVtbl *, g_bundleDebugOut);
 #define g_bundleDebugFlags      RE_GLOBAL(0x006B8DCC, u32)
-#define g_bundleList            RE_GLOBAL(0x006B8DB8, LecList)
+RE_VAR(0x006B8DB8, LecList, g_bundleList);
+RE_VAR_DEF(0x006B8DB8, 0x10, LecList, g_bundleList);
 #define g_bundleSearchDirs      RE_ARRAY(0x006B89D0, BundleDirPath)      // [5]; [0] = "" (current dir)
 #define g_bundleSearchDirCount  RE_GLOBAL(0x00634838, s32)           // initial 1
 #define g_bundleNameFormat      RE_ARRAY(0x00634770, char)           // "BUNDLE.%03d"
 #define g_bundleBaseDir         RE_ARRAY(0x006B8DD0, char)           // [200]
 #define g_bundleLogName         RE_ARRAY(0x006B8E98, char)           // [264]
-#define g_bundleLogFile         RE_GLOBAL(0x006B8FA0, void *)
+RE_VAR(0x006B8FA0, void *, g_bundleLogFile);
+RE_VAR_DEF(0x006B8FA0, 0x4, void *, g_bundleLogFile);
 #define g_bundleLooseDir        RE_ARRAY(0x006B8FA8, char)           // [200]
-#define g_bundleDiskSwapFn      RE_GLOBAL(0x00634768, BundleDiskSwapFn) // default Bundle_AskInsertDisk
+RE_VAR(0x00634768, BundleDiskSwapFn, g_bundleDiskSwapFn);  // default Bundle_AskInsertDisk
 #define g_bundleEmptyString     RE_ARRAY(0x006B9070, char)
 typedef char BundleDirPath[200];
 
@@ -50,9 +57,9 @@ typedef char BundleDirPath[200];
 #define kStrModuleName2  RE_ARRAY(0x00634910, char)
 
 // Interface tables in the EXE (their entries point at the hooked originals).
-#define g_bundleModuleTable     RE_ARRAY(0x00634840, void *)         // LECMODULE=insane_bundle
-#define g_bundleFilioTable      RE_ARRAY(0x00634850, void *)         // FILIO=insane_bundle
-#define g_bundleDebugTable      RE_ARRAY(0x00634870, void *)         // DEBUG=insane_bundle
+RE_VAR(0x00634840, void *[4], g_bundleModuleTable);  // LECMODULE=insane_bundle
+RE_VAR(0x00634850, void *[8], g_bundleFilioTable);  // FILIO=insane_bundle
+RE_VAR(0x00634870, void *[3], g_bundleDebugTable);  // DEBUG=insane_bundle
 
 // LecList helpers (?memory.c) and the game's CRT.
 RE_FUNC(0x00550A90, void, __cdecl, LecList_Init, (LecList *list));
@@ -147,16 +154,16 @@ s32 Bundle_Startup(void)
         g_bundleFilio->Read(f, head, 16);
         if (ReadBE32(head) == 0x42554E44u /* 'BUND' */) {
             u32 hdrSize = ReadBE32(head + 12);
-            BundleInfo *b = (BundleInfo *)g_bundleMemory->Alloc(hdrSize + 0x66, kSrcFile, 0x116);
+            BundleInfo *b = (BundleInfo *)g_bundleMemory->Alloc(hdrSize + sizeof(BundleInfo), kSrcFile, 0x116);
             if (!b) {
                 g_bundleHost->Error("Bundle Module: Cannot allocate memory for Bundle Header.\n");
             } else {
-                g_bundleFilio->Read(f, (u8 *)b + 0x66, hdrSize);
+                g_bundleFilio->Read(f, (u8 *)b + sizeof(BundleInfo), hdrSize);
                 LecList_Insert(&b->node, ListEnd(&g_bundleList), 1);
                 b->index = n;
                 strcpy(b->fileName, name);
-                b->hdr = (BundleHeader *)((u8 *)b + 0x66);
-                b->buckets = (u16 *)((u8 *)b->hdr + 0x22);
+                b->hdr = (BundleHeader *)((u8 *)b + sizeof(BundleInfo));
+                b->buckets = (u16 *)((u8 *)b->hdr + sizeof(BundleHeader));
                 b->dir = (BundleDirEntry *)(b->buckets + b->hdr->bucketCount);
                 b->dataOffset = hdrSize + 0x18; // after BUND/BNHD heads, BNHD payload, BNDT head
                 b->hashMask = (u16)b->hdr->bucketCount - 1;
@@ -507,3 +514,23 @@ RE_HOOK(0x0051F9B1, Bundle_DebugDescribe);
 RE_HOOK(0x0051F9ED, Bundle_DebugSetFlags);
 RE_HOOK(0x0051F9FA, Bundle_DebugGetFlags);
 RE_HOOK(0x0051FA04, Bundle_OpenDataFile);
+
+RE_VAR_DATA(0x00634768, 0x4, BundleDiskSwapFn, g_bundleDiskSwapFn,
+(void*)Bundle_AskInsertDisk);
+
+extern s32 __cdecl Stdio_Register();
+RE_VAR_DATA(0x00634840, 0x10, void *[4], g_bundleModuleTable,
+{
+    (void*)Stdio_Register, (void*)Bundle_Unregister, (void*)Bundle_Startup, (void*)Bundle_Shutdown,
+});
+
+RE_VAR_DATA(0x00634850, 0x20, void *[8], g_bundleFilioTable,
+{
+    (void*)Bundle_Open, (void*)Bundle_Close, (void*)Bundle_Read, (void*)Bundle_Write, (void*)Bundle_Tell,
+    (void*)Bundle_Seek, (void*)Bundle_Flush,
+});
+
+RE_VAR_DATA(0x00634870, 0xc, void *[3], g_bundleDebugTable,
+{
+    (void*)Bundle_DebugDescribe, (void*)Bundle_DebugSetFlags, (void*)Bundle_DebugGetFlags,
+});

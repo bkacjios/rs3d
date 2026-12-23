@@ -54,23 +54,23 @@ static u8* PutSample(u8* dst, const u8* copy, s32 w, f32 x, f32 y)
 // 00469130: halve an RGB24 single-level texture (format & 0xf == 3, width even, > 2 in some direction) in place and
 // update ti->width / ti->height. The output samples the first and last row/column exactly and the interior at
 // steps of (w-2)/(w/2-2) (x, as float) and (h-2)/(h/2-2) (y, truncated to an integer). Returns 1 if it did.
-int Downscale_HalveTexture(DownscaleTexInfo* ti)
+int Downscale_HalveTexture(HalTexInfo* ti)
 {
     static const char file1[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\downscale.c";
-    if (ti->level != 1)
+    if (ti->mipCount != 1)
         hal_AssertFail("ti->level==1", file1, 0x3f);
     s32 w = ti->width;
     s32 h = ti->height;
-    if ((w <= 2 && h <= 2) || (ti->format & 0xf) != 3)
+    if ((w <= 2 && h <= 2) || (ti->flags & HALTEXF_KIND_MASK) != HALTEX_RGBA32)
         return 0;
     if (w & 1)
         hal_AssertFail("(w & 1)==0", file1, 0x4a);
     s32 w2 = w >> 1;
     s32 h2 = h >> 1;
-    if (ti->format & 0x8000) {
+    if (ti->flags & HALTEXF_ALPHA) {
         hal_AssertFail("FALSE", file1, 0xa2);
     } else {
-        u8* dest = ti->mips[0];
+        u8* dest = ti->mip[0];
         u8* copy = gsys_malloc((u32)(w * h * 3), 0);
         if (!dest)
             hal_AssertFail("dest!=NULL", file1, 0x55);

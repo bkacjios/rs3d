@@ -1,6 +1,7 @@
 // Object type Turret (original src/Objects/GunTurret.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "Objects/objects.h"
+#include "Objects/Ground.h"
+#include "main/viewport.h"
 #include "main/frame_step.h"
 
 // 0x0049F2C8: one-shot positional sound 0x26
@@ -18,9 +19,9 @@ __attribute__((noinline)) void __cdecl Turret_PlaySfx_2a(HalVec3* pos)
 RE_HOOK(0x0049F2F0, Turret_PlaySfx_2a);
 
 // 0x0049F318: stops the looping sound emitter
-__attribute__((noinline)) void __cdecl Turret_StopLoopSfx(void* vars)
+__attribute__((noinline)) void __cdecl Turret_StopLoopSfx(TurretVars* vars)
 {
-    Obj_StopLoopSfx(vars, 0xd2, 0x8c);
+    Obj_StopLoopSfxOf(&vars->turnSoundOn, &vars->turnSound);
 }
 RE_HOOK(0x0049F318, Turret_StopLoopSfx);
 
@@ -40,30 +41,30 @@ RE_HOOK(0x004A0399, Turret_SignedAnglePitch);
 
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
-// 0x0049FEA5: target selection with the turret's sight mode (actor +0x94, second mode 6 = unchanged); the attack state
-// (+0x72) is set to 1 whether or not a target was found.
-__attribute__((noinline)) void __cdecl Turret_SelectTarget(void* vars, f32 dt)
+// 0x0049FEA5: target selection with the actor's targetMode (second mode 6 = unchanged); the state
+// is set to TURRET_ACTIVE whether or not a target was found.
+__attribute__((noinline)) void __cdecl Turret_SelectTarget(TurretVars* vars, f32 dt)
 {
-    u8* actor = VarAt(u8*, vars, 0x34);
-    Ai_SelectTarget(VarAt(void*, vars, 0x38), *(s32*)(actor + 0x94), 6, dt);
-    VarAt(u16, vars, 0x72) = 1;
+    TurretActor* actor = vars->actor;
+    Ai_SelectTarget(vars->ai, actor->targetMode, 6, dt);
+    vars->state = TURRET_ACTIVE;
 }
 RE_HOOK(0x0049FEA5, Turret_SelectTarget);
 
-// 0x004A0588: hit flash timer (+0x7c) and its ramp (+0x80)
-__attribute__((noinline)) void __cdecl Turret_UpdateTimers(void* vars, f32 dt)
+// 0x004A0588: hit flash timer and its recoil
+__attribute__((noinline)) void __cdecl Turret_UpdateTimers(TurretVars* vars, f32 dt)
 {
-    Obj_StepFlashTimer(&VarAt(f32, vars, 0x7c), &VarAt(f32, vars, 0x80), dt);
+    Obj_StepFlashTimer(&vars->flash, &vars->recoil, dt);
 }
 RE_HOOK(0x004A0588, Turret_UpdateTimers);
 
-// 0x004A03FC: loop (+0xd2 = running, +0xd0 = 0x2000, emitter at +0x8c)
-__attribute__((noinline)) void __cdecl Turret_StartLoopSfx_27(void* vars)
+// 0x004A03FC: loop of the turning turret (turnPitch 0x2000)
+__attribute__((noinline)) void __cdecl Turret_StartLoopSfx_27(TurretVars* vars)
 {
-    if (VarAt(u8, vars, 0xd2) == 0) {
-        VarAt(u8, vars, 0xd2) = 1;
-        VarAt(u16, vars, 0xd0) = 0x2000;
-        Obj_StartLoopSfx(vars, 0x8c, 8.0f, 0.1f, 7, 0x27, 0x64, 0x28);
+    if (vars->turnSoundOn == 0) {
+        vars->turnSoundOn = 1;
+        vars->turnPitch = 0x2000;
+        Obj_StartLoopSfxAt(&vars->turnSound, &vars->body.frame.pos, 8.0f, 0.1f, 7, 0x27, 0x64, 0x28);
     }
 }
 RE_HOOK(0x004A03FC, Turret_StartLoopSfx_27);
@@ -74,21 +75,21 @@ __attribute__((noinline)) s32 __cdecl Turret_AimGun_B(GameObj* obj, s32 which)
 {
     (void)which;
     static const f32 kSpread[3] = {2.0f, 2.0f, 4.0f};
-    void* vars = obj->mem;
+    TurretVars* vars = obj->mem;
     ObjFrame gun;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a")), 0, &gun, NULL, 0);
-    Ai_Wobble(VarAt(void*, vars, 0x38), &gun, 0);
+    Model_GetLocator(vars->inst, "a", 0, &gun, NULL, 0);
+    Ai_Wobble(vars->ai, &gun, 0);
     f32 delay;
-    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 0, &delay) == 1) {
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 0, &gun, kSpread, 1, 10.0f, delay);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.5f, 0x16, 0x7f, 0x28);
+    if (AiMove_GunAimSpeed(vars->ai, &gun, 0, &delay) == 1) {
+        Ai_FireWeapon(vars->ai, 0, &gun, kSpread, 1, 10.0f, delay);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 15.0f, 0.5f, 0x16, 0x7f, 0x28);
     }
     return 0;
 }
 RE_HOOK(0x0049F4A4, Turret_AimGun_B);
 
 static const char kTurretFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\GunTurret.c";
-#define g_TurretMuzzleY RE_ARRAY(0x005FE1F8, f32)   // per turret type (+0x70): height factor of the aim point
+#define g_TurretMuzzleY RE_ARRAY(0x005FE1F8, f32)   // per TurretKind: height factor of the aim point
 #define g_TurretPitchHi RE_ARRAY(0x005FE210, f32)   // per type, stride 2 floats: allowed pitch up (degrees)
 #define g_TurretPitchLo RE_ARRAY(0x005FE214, f32)   // same stride: allowed pitch down (stored as a limit on -pitch)
 
@@ -96,32 +97,32 @@ static const char kTurretFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\G
 // (weapon type 2). Fires the second barrel with target flag 0. Always returns 0.
 __attribute__((noinline)) s32 __cdecl Turret_AimGun_A(GameObj* obj)
 {
-    void* vars = obj->mem;
+    TurretVars* vars = obj->mem;
     static const f32 kSpread[3] = {2.0f, 2.0f, 4.0f};
     ObjFrame gunA, gunB;
     HalMatrix m;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 0, &gunA, &m, 0);
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 1, &gunB, &m, 1);
-    Ai_Wobble(VarAt(void*, vars, 0x38), &gunA, 0);
-    Ai_Wobble(VarAt(void*, vars, 0x38), &gunB, 1);
+    Model_GetLocator(vars->inst, "a_b", 0, &gunA, &m, 0);
+    Model_GetLocator(vars->inst, "a_b", 1, &gunB, &m, 1);
+    Ai_Wobble(vars->ai, &gunA, 0);
+    Ai_Wobble(vars->ai, &gunB, 1);
     f32 delayA, delayB;
-    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunA, 0, &delayA) == 1 &&
-        AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunB, 0, &delayB) == 1) {
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gunA, kSpread, 1, 10.0f, delayA);
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gunB, kSpread, 0, 10.0f, delayB);
-        VarAt(f32, vars, 0x7c) = 0.0f;
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 18.0f, 0.5f, 0x16, 0x7f, 0x28);
+    if (AiMove_GunAimSpeed(vars->ai, &gunA, 0, &delayA) == 1 &&
+        AiMove_GunAimSpeed(vars->ai, &gunB, 0, &delayB) == 1) {
+        Ai_FireWeapon(vars->ai, 2, &gunA, kSpread, 1, 10.0f, delayA);
+        Ai_FireWeapon(vars->ai, 2, &gunB, kSpread, 0, 10.0f, delayB);
+        vars->flash = 0.0f;
+        Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.5f, 0x16, 0x7f, 0x28);
     }
     return 0;
 }
 RE_HOOK(0x0049F345, Turret_AimGun_A);
 
-// Fires the heavy shell(s) of Turret_AimGun_C / D from the two barrels "a_b". With `twin` (actor flag) both barrels fire
-// per call, otherwise they alternate (+0x74 toggles). A shell can carry a message (actor flag `sendMsg`).
-static void Turret_FireShells(void* vars, ObjFrame* f0, ObjFrame* f1, bool twin, bool sendMsg, const ShellInit* init,
+// Fires the heavy shell(s) of Turret_AimGun_C / D from the two barrels "a_b". Without `twin` both barrels fire
+// per call, with it they alternate (`barrel` toggles). A shell can carry a message (`sendMsg`).
+static void Turret_FireShells(TurretVars* vars, ObjFrame* f0, ObjFrame* f1, bool twin, bool sendMsg, const ShellInit* init,
                               bool shockwave)
 {
-    void* ai = VarAt(void*, vars, 0x38);
+    void* ai = vars->ai;
     u16 first = 0xffff, second = 0xffff;
     f32 delay0, delay1;
     if (!twin) {
@@ -136,8 +137,8 @@ static void Turret_FireShells(void* vars, ObjFrame* f0, ObjFrame* f1, bool twin,
                 Shockwave_SpawnType(&f1->pos, -0x80);
         }
     } else {
-        VarAt(u16, vars, 0x74) ^= 1;
-        ObjFrame* f = VarAt(u16, vars, 0x74) == 0 ? f1 : f0;
+        vars->barrel ^= 1;
+        ObjFrame* f = vars->barrel == 0 ? f1 : f0;
         f32 delay;
         if (AiMove_GunAimSpeed(ai, f, 0, &delay) == 1) {
             first = Ai_FireWeapon(ai, 0xb, f, NULL, 0, 5.0f, delay);
@@ -152,157 +153,155 @@ static void Turret_FireShells(void* vars, ObjFrame* f0, ObjFrame* f1, bool twin,
             msg_SendToList(second, 10, ((ShellInit*)(init)));
     }
     if (first != 0xffff || second != 0xffff)
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 19.0f, 0.5f, 0x30, 0x7f, 0x28);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 19.0f, 0.5f, 0x30, 0x7f, 0x28);
 }
 
-// 0x0049F557: artillery turret (type 1) gun callback. Only while the leader (target) is below 1/4 of the actor's height
-// value (+0xd0) and the ammo counter (+0xc0 by difficulty) is positive: ammo drops by 1 (2 without the actor flag
-// +0xc4), the barrels fire shells (weapon 0xb) with shockwaves. Returns 1 when the ammo ran out.
+// 0x0049F557: gun callback of the TURRET_ARTILLERY. Only while the leader (target) is below 1/4 of the shells' `height`
+// and `ammo` is positive: ammo drops by 1 (2 without
+// `alternate`), the barrels fire shells (weapon 0xb) with shockwaves. Returns 1 when the ammo ran out.
 __attribute__((noinline)) s32 __cdecl Turret_AimGun_C(GameObj* obj)
 {
-    void* vars = obj->mem;
-    u8* actor = VarAt(u8*, vars, 0x34);
+    TurretVars* vars = obj->mem;
+    TurretShells* shells = &vars->actor->artillery;
     f32 leaderBuf[12];
-    f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
+    f32* leader = AiGroup_GetLeaderPos(vars->ai, leaderBuf);
     s32 result = 0;
-    if (leader[1] <= *(f32*)(actor + 0xd0) * 0.25f) {
-        s32* ammo = ((s32*)(actor + 0xc0 + g_Difficulty * 4));
+    if (leader[1] <= shells->height * 0.25f) {
+        s32* ammo = &ByDifficulty(shells->ammo);
         if (*ammo > 0) {
-            *ammo = *ammo - (2 - (*(s32*)(actor + 0xc4) != 0));
+            *ammo = *ammo - (2 - (shells->alternate != 0));
             result = *ammo < 1;
             ShellInit init;
             init.type = 0;
-            init.leader = AiGroup_GetLeader(VarAt(void*, vars, 0x38));
-            init.life = ((f32)(*(s32*)(actor + 0xcc + g_Difficulty * 4))) * 0.033333335f;
+            init.leader = AiGroup_GetLeader(vars->ai);
+            init.life = ((f32)ByDifficulty(shells->life)) * 0.033333335f;
             init.p8 = 0.0f;
             init.pC = 0.0f;
             init.minusOne = -1.0f;
             init.mode = 2;
             ObjFrame f0, f1;
             HalMatrix m;
-            Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 0, &f0, &m, 0);
-            Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 1, &f1, &m, 1);
-            Ai_Wobble(VarAt(void*, vars, 0x38), &f0, 0);
-            Ai_Wobble(VarAt(void*, vars, 0x38), &f1, 1);
-            Turret_FireShells(vars, &f0, &f1, *(s32*)(actor + 0xc4) != 0, *(s32*)(actor + 0xc8) != 0, &init, true);
+            Model_GetLocator(vars->inst, "a_b", 0, &f0, &m, 0);
+            Model_GetLocator(vars->inst, "a_b", 1, &f1, &m, 1);
+            Ai_Wobble(vars->ai, &f0, 0);
+            Ai_Wobble(vars->ai, &f1, 1);
+            Turret_FireShells(vars, &f0, &f1, shells->alternate != 0, shells->homing != 0, &init, true);
         }
     }
     return result;
 }
 RE_HOOK(0x0049F557, Turret_AimGun_C);
 
-// 0x0049F97A: gun callback of the type 4 turret. Actor +0xc0 == 0: plain twin cannons (like A). Otherwise like C
-// (ammo at +0xc4, height value +0xd4, flags +0xc8/+0xcc, life +0xd0) but without shockwaves. Always returns 0.
+// 0x0049F97A: gun callback of the TURRET_TWIN. Without hasShells: plain twin cannons (like A). Otherwise like C
+// but without shockwaves. Always returns 0.
 __attribute__((noinline)) s32 __cdecl Turret_AimGun_D(GameObj* obj)
 {
-    void* vars = obj->mem;
-    u8* actor = VarAt(u8*, vars, 0x34);
+    TurretVars* vars = obj->mem;
+    TurretShells* shells = &vars->actor->twin.shells;
     static const f32 kSpread[3] = {2.0f, 2.0f, 4.0f};
     ObjFrame f0, f1;
     HalMatrix m;
-    if (*(s32*)(actor + 0xc0) == 0) {
-        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 0, &f0, &m, 0);
-        Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 1, &f1, &m, 1);
-        Ai_Wobble(VarAt(void*, vars, 0x38), &f0, 0);
-        Ai_Wobble(VarAt(void*, vars, 0x38), &f1, 1);
+    if (!vars->actor->twin.hasShells) {
+        Model_GetLocator(vars->inst, "a_b", 0, &f0, &m, 0);
+        Model_GetLocator(vars->inst, "a_b", 1, &f1, &m, 1);
+        Ai_Wobble(vars->ai, &f0, 0);
+        Ai_Wobble(vars->ai, &f1, 1);
         f32 d0, d1;
-        if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &f0, 0, &d0) == 1 &&
-            AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &f1, 0, &d1) == 1) {
-            Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &f0, kSpread, 1, 10.0f, d0);
-            Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &f1, kSpread, 0, 10.0f, d1);
-            Obj_PlaySfx3D(((HalVec3*)(vars)), 18.0f, 0.5f, 0x16, 0x7f, 0x28);
+        if (AiMove_GunAimSpeed(vars->ai, &f0, 0, &d0) == 1 &&
+            AiMove_GunAimSpeed(vars->ai, &f1, 0, &d1) == 1) {
+            Ai_FireWeapon(vars->ai, 2, &f0, kSpread, 1, 10.0f, d0);
+            Ai_FireWeapon(vars->ai, 2, &f1, kSpread, 0, 10.0f, d1);
+            Obj_PlaySfx3D(&vars->body.frame.pos, 18.0f, 0.5f, 0x16, 0x7f, 0x28);
         }
     } else {
         f32 leaderBuf[12];
-        f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
-        s32* ammo = ((s32*)(actor + 0xc4 + g_Difficulty * 4));
-        if (leader[1] <= *(f32*)(actor + 0xd4) * 0.25f && *ammo > 0) {
-            *ammo = *ammo - (2 - (*(s32*)(actor + 0xc8) != 0));
+        f32* leader = AiGroup_GetLeaderPos(vars->ai, leaderBuf);
+        s32* ammo = &ByDifficulty(shells->ammo);
+        if (leader[1] <= shells->height * 0.25f && *ammo > 0) {
+            *ammo = *ammo - (2 - (shells->alternate != 0));
             ShellInit init;
             init.type = 0;
-            init.leader = AiGroup_GetLeader(VarAt(void*, vars, 0x38));
-            init.life = ((f32)(*(s32*)(actor + 0xd0 + g_Difficulty * 4))) * 0.033333335f;
+            init.leader = AiGroup_GetLeader(vars->ai);
+            init.life = ((f32)ByDifficulty(shells->life)) * 0.033333335f;
             init.p8 = 0.0f;
             init.pC = 0.0f;
             init.minusOne = -1.0f;
             init.mode = 2;
-            Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 0, &f0, &m, 0);
-            Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a_b")), 1, &f1, &m, 1);
-            Ai_Wobble(VarAt(void*, vars, 0x38), &f0, 0);
-            Ai_Wobble(VarAt(void*, vars, 0x38), &f1, 1);
-            Turret_FireShells(vars, &f0, &f1, *(s32*)(actor + 0xc8) != 0, *(s32*)(actor + 0xcc) != 0, &init, false);
+            Model_GetLocator(vars->inst, "a_b", 0, &f0, &m, 0);
+            Model_GetLocator(vars->inst, "a_b", 1, &f1, &m, 1);
+            Ai_Wobble(vars->ai, &f0, 0);
+            Ai_Wobble(vars->ai, &f1, 1);
+            Turret_FireShells(vars, &f0, &f1, shells->alternate != 0, shells->homing != 0, &init, false);
         }
     }
     return 0;
 }
 RE_HOOK(0x0049F97A, Turret_AimGun_D);
 
-// 0x0049EFDE: AI reset. State +0x72 is 3 (dead) when the AI has no health, else 0. The gun callback depends on the
-// turret type (+0x70): 1 artillery (C), 3 (B), 4 (D), others (A).
+// 0x0049EFDE: AI reset. The state is TURRET_WRECK when the AI has no health, else TURRET_NEW. The gun callback depends on
+// the kind: TURRET_ARTILLERY C, TURRET_REBEL B, TURRET_TWIN D, others A.
 __attribute__((noinline)) void __cdecl Turret_OnAiReset(GameObj* obj)
 {
-    void* vars = obj->mem;
-    if (Ai_InitHealth(VarAt(void*, vars, 0x38), ((s32*)(VarAt(u8*, vars, 0x34) + 0x6c)),
-                      VarAt(void*, vars, 0x34)) < 1)
-        VarAt(u16, vars, 0x72) = 3;
+    TurretVars* vars = obj->mem;
+    if (Ai_InitHealth(vars->ai, &vars->actor->base.health,
+                      vars->actor) < 1)
+        vars->state = TURRET_WRECK;
     else
-        VarAt(u16, vars, 0x72) = 0;
-    VarAt(u32, vars, 0x84) = 0;
-    VarAt(f32, vars, 0x7c) = 1.0f;
-    VarAt(f32, vars, 0x80) = 0.0f;
-    VarAt(u16, vars, 0x74) = 0;
-    VarAt(u32, vars, 0x78) = *(u32*)(VarAt(u8*, vars, 0x34) + 0x9c + g_Difficulty * 4);
-    if (VarAt(f32, vars, 0x78) <= 0.0f)
+        vars->state = TURRET_NEW;
+    vars->blastTimer = 0.0f;
+    vars->flash = 1.0f;
+    vars->recoil = 0.0f;
+    vars->barrel = 0;
+    vars->trackSpeed = ByDifficulty(vars->actor->trackSpeed);
+    if (vars->trackSpeed <= 0.0f)
         Assert_Fail("turret->TrackingSpeed > 0.0f", kTurretFile, 0xa7);
-    u8* a = VarAt(u8*, vars, 0x34);
-    Ai_InitWander(VarAt(void*, vars, 0x38), *(f32*)(a + 0x98 + g_Difficulty * 4), *(f32*)(a + 0xa0 + g_Difficulty * 4),
-                  *(f32*)(a + 0xa4 + g_Difficulty * 4), *(f32*)(a + 0xa8 + g_Difficulty * 4));
-    Ai_SetMode(VarAt(AiRec*, vars, 0x38), *(s16*)(VarAt(u8*, vars, 0x34) + 0x8c));
-    a = VarAt(u8*, vars, 0x34);
+    TurretActor* a = vars->actor;
+    Ai_InitWander(vars->ai, ByDifficulty(a->cone), ByDifficulty(a->range),
+                  ByDifficulty(a->playerCone), ByDifficulty(a->playerRange));
+    Ai_SetMode(vars->ai, (s16)vars->actor->side);
+    a = vars->actor;
     void* cb;
     f32 p1, p2;
-    switch (VarAt(s16, vars, 0x70)) {
-    case 1: cb = ((void*)(Turret_AimGun_C)); p1 = 5.0f; p2 = 50.0f; break;
-    case 3: cb = ((void*)(Turret_AimGun_B)); p1 = 10.0f; p2 = 15.0f; break;
-    case 4: cb = ((void*)(Turret_AimGun_D)); p1 = 10.0f; p2 = 50.0f; break;
-    default: cb = ((void*)(Turret_AimGun_A)); p1 = 10.0f; p2 = 15.0f; break;
+    switch (vars->kind) {
+    case TURRET_ARTILLERY: cb = (void*)Turret_AimGun_C; p1 = 5.0f; p2 = 50.0f; break;
+    case TURRET_REBEL: cb = (void*)Turret_AimGun_B; p1 = 10.0f; p2 = 15.0f; break;
+    case TURRET_TWIN: cb = (void*)Turret_AimGun_D; p1 = 10.0f; p2 = 50.0f; break;
+    default: cb = (void*)Turret_AimGun_A; p1 = 10.0f; p2 = 15.0f; break;
     }
-    Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xac), *(s32*)(a + 0xb0), *(s32*)(a + 0xb4), *(s32*)(a + 0xb8), cb, 0,
-                p1, p2, *(s32*)(a + 0xbc + g_Difficulty * 4));
+    Ai_SetupGun(vars->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance, cb, 0,
+                p1, p2, ByDifficulty(a->gun_bc));
 }
 RE_HOOK(0x0049EFDE, Turret_OnAiReset);
 
-// 0x0049FED5: aims the turret at the leader. Yaw +0x5c / pitch +0x60 are stored 180 degrees offset (the model faces
+// 0x0049FED5: aims the turret at the leader. Yaw and pitch are stored 180 degrees offset (the model faces
 // -Z); the frame's forward vector is rotated by them just long enough to ask the group code whether to follow.
-// Turn rate +0x78, the aim point is lifted by g_TurretMuzzleY[type] * +0x54. Pitch is limited per type; the turn loop
+// It turns at trackSpeed, the aim point is lifted by g_TurretMuzzleY[kind] * scale. Pitch is limited per kind; the turn loop
 // sound runs while turning faster than 10 degrees.
-__attribute__((noinline)) void __cdecl Turret_UpdateMove(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Turret_UpdateMove(TurretVars* vars, f32 dt)
 {
     HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FE1D8)));   // (0, 0, 1)
-    HalVec3 savedFwd = {VarAt(f32, vars, 0xc), VarAt(f32, vars, 0x10), VarAt(f32, vars, 0x14)};
+    HalVec3 savedFwd = vars->body.frame.fwd;
     HalMatrix tilt;
-    hal_MtxSetRotX(&tilt, VarAt(f32, vars, 0x60));
-    hal_MtxRotateY(&tilt, VarAt(f32, vars, 0x5c) + 180.0f);
-    hal_MtxTransformPoint(&tilt, &savedFwd, ((HalVec3*)(((u8*)(vars)) + 0xc)));
-    bool follow = AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1;
-    VarAt(f32, vars, 0xc) = savedFwd.x;
-    VarAt(f32, vars, 0x10) = savedFwd.y;
-    VarAt(f32, vars, 0x14) = savedFwd.z;
+    hal_MtxSetRotX(&tilt, vars->pitch);
+    hal_MtxRotateY(&tilt, vars->yaw + 180.0f);
+    hal_MtxTransformPoint(&tilt, &savedFwd, &vars->body.frame.fwd);
+    bool follow = AiGroup_Leave(vars->ai) == 1 && AiGroup_UpdateFormation(vars->ai) == 1;
+    vars->body.frame.fwd = savedFwd;
     if (!follow)
         return;
     f32 leaderBuf[12];
-    f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
+    f32* leader = AiGroup_GetLeaderPos(vars->ai, leaderBuf);
     f32 steer[3];
-    AiMove_SteerToward(vars, leader, VarAt(s16, vars, 0x70) == 1 ? 5.0f : 10.0f, steer);
+    AiMove_SteerToward(&vars->body.frame, leader, vars->kind == TURRET_ARTILLERY ? 5.0f : 10.0f, steer);
     HalMatrix m, inv;
-    Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+    Frame_ToMatrix(&m, &vars->body.frame, 1.0f);
     hal_MtxInverse(&inv, &m);
     HalVec3 cur, dir, axis;
     hal_MtxTransformPoint(&inv, ((HalVec3*)(steer)), &cur);
-    cur.y = g_TurretMuzzleY[VarAt(s16, vars, 0x70)] * VarAt(f32, vars, 0x54) + cur.y;
+    cur.y = g_TurretMuzzleY[vars->kind] * vars->scale + cur.y;
     hal_VecNormalizeTo(&dir, &cur);
-    hal_MtxSetRotX(&m, VarAt(f32, vars, 0x60) + 180.0f);
-    hal_MtxRotateY(&m, VarAt(f32, vars, 0x5c));
+    hal_MtxSetRotX(&m, vars->pitch + 180.0f);
+    hal_MtxRotateY(&m, vars->yaw);
     hal_MtxTransformPoint(&m, kForward, &cur);
     f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
     if (angle <= 0.001f) {
@@ -310,8 +309,8 @@ __attribute__((noinline)) void __cdecl Turret_UpdateMove(void* vars, f32 dt)
         return;
     }
     bool slow = angle <= 10.0f;
-    if (dt * 30.0f * VarAt(f32, vars, 0x78) < angle)
-        angle = dt * 30.0f * VarAt(f32, vars, 0x78);
+    if (dt * 30.0f * vars->trackSpeed < angle)
+        angle = dt * 30.0f * vars->trackSpeed;
     hal_VecCross(&axis, &cur, &dir);
     hal_VecNormalize(&axis);
     HalQuat q;
@@ -324,10 +323,10 @@ __attribute__((noinline)) void __cdecl Turret_UpdateMove(void* vars, f32 dt)
     hal_MtxSetRotY(&m, -angle + 180.0f);
     hal_MtxTransformPoint(&m, &dir, &axis);
     axis.x = 0.0f;
-    VarAt(f32, vars, 0x5c) = angle + 180.0f;
-    VarAt(f32, vars, 0x60) = Turret_SignedAnglePitch(kForward, &axis) + 180.0f;
-    s32 type = VarAt(s16, vars, 0x70);
-    f32* pitch = &VarAt(f32, vars, 0x60);
+    vars->yaw = angle + 180.0f;
+    vars->pitch = Turret_SignedAnglePitch(kForward, &axis) + 180.0f;
+    s32 type = vars->kind;
+    f32* pitch = &vars->pitch;
     if ((*pitch) <= 180.0f) {
         if (-(*pitch) < g_TurretPitchLo[type * 2])
             (*pitch) = -g_TurretPitchLo[type * 2];
@@ -341,28 +340,28 @@ __attribute__((noinline)) void __cdecl Turret_UpdateMove(void* vars, f32 dt)
 }
 RE_HOOK(0x0049FED5, Turret_UpdateMove);
 
-// 0x004A0452: swaps in the wreck model by turret type (+0x70) and rebuilds its matrix from the actor's scale (+0x28..),
-// rotation (+0x1c..) and the object position.
-__attribute__((noinline)) void __cdecl Turret_SwapModel(void* vars)
+// 0x004A0452: swaps in the wreck model of the kind and rebuilds its matrix from the actor's scale,
+// rotation and the object position.
+__attribute__((noinline)) void __cdecl Turret_SwapModel(TurretVars* vars)
 {
-    Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+    Model_FreeInst(vars->inst);
     const char* name;
-    switch (VarAt(s16, vars, 0x70)) {
-    case 2: name = "megaturdst"; break;
-    case 3: name = "r_tur_dst"; break;
-    case 4: name = "b_ttu_dst"; break;
+    switch (vars->kind) {
+    case TURRET_MEGA: name = "megaturdst"; break;
+    case TURRET_REBEL: name = "r_tur_dst"; break;
+    case TURRET_TWIN: name = "b_ttu_dst"; break;
     default: name = "i_gtu_hi_dst"; break;
     }
-    VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(name);
-    if (VarAt(ModelInst*, vars, 0x30) == NULL)
+    vars->inst = Model_CreateInst(name);
+    if (vars->inst == NULL)
         Assert_Fail("turret->inst", kTurretFile, 0x2da);
-    u8* actor = VarAt(u8*, vars, 0x34);
-    HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28));
-    hal_MtxSetScale(m, *(f32*)(actor + 0x28), *(f32*)(actor + 0x2c), *(f32*)(actor + 0x30));
-    hal_MtxRotateX(m, *(f32*)(actor + 0x1c));
-    hal_MtxRotateY(m, *(f32*)(actor + 0x20));
-    hal_MtxRotateZ(m, *(f32*)(actor + 0x24));
-    hal_MtxAddTranslation(m, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
+    TurretActor* actor = vars->actor;
+    HalMatrix* m = &vars->inst->nodes[0].local;
+    hal_MtxSetScale(m, actor->base.scale.x, actor->base.scale.y, actor->base.scale.z);
+    hal_MtxRotateX(m, actor->base.hdr.euler.x);
+    hal_MtxRotateY(m, actor->base.hdr.euler.y);
+    hal_MtxRotateZ(m, actor->base.hdr.euler.z);
+    hal_MtxAddTranslation(m, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
 }
 RE_HOOK(0x004A0452, Turret_SwapModel);
 
@@ -370,35 +369,31 @@ RE_HOOK(0x004A0452, Turret_SwapModel);
 RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 voice, u16 pitch));
 
 // 0x0049D9A0: gun turrets (actor types 0x1e twin turret "i_mtu_hi", 0x28 mega turret, 0x41 "r_tur_hi", 0x42 "b_ttu_hi", every
-// other type the standard "i_gtu_hi"; the wrecks are the *_dst models). Vars: +0..0x2b ObjBody, +0x30 ModelInst*, +0x34 actor
-// record, +0x38 AiRec*, +0x3c / +0x40 / +0x44 body, guns and barrel nodes with their info records at +0x48 / +0x4c / +0x50,
-// +0x54 model scale factor, +0x58 draw scale, +0x5c yaw, +0x60 pitch, +0x64 / +0x66 / +0x68 / +0x6a list nodes (0xffff = none;
-// +0x64 is the one removed when the wreck appears, +0x6a only when actor +0x90 is set), +0x6c s32 frames out of sight, +0x70
-// s16 turret type (0 standard, 1 twin, 2 mega, 3 "r_tur", 4 "b_ttu"), +0x72 s16 state (0 new, 1 active, 2 exploding, 3 wreck),
-// +0x7c / +0x80 hit flash, +0x84 f32 timer, +0x88 s32 small explosions left, +0x8c loop emitter, +0xd0 pitch, +0xd2 loop
-// running. A turret created with no health left is a wreck from the start (wreck model, no AI list entries).
+// other type the standard "i_gtu_hi"; the wrecks are the *_dst models). objNode is the list node that is
+// removed when the wreck appears.
+// A turret created with no health left is a wreck from the start (wreck model, no AI list entries).
 // Messages: 1 create, 2 destroy, 3 update, 4 draw, 5 hit, 7 forward hit, 9 AI commands (8 side change, then forwarded like 7),
-// 11 query (writes the actor type to data+2). Always returns 1.
+// 11 query (writes the actor type to the ActorQuery). Always returns 1.
 s32 __cdecl Turret_Handler(GameObj* obj, s16 msg, void* data)
 {
-    void* vars = obj->mem;
+    TurretVars* vars = obj->mem;
     switch ((u16)msg) {
     case MSG_CREATE: {
-        u8* a = (u8*)data;
+        TurretActor* a = data;
         s16 type;
         s32 health;
         const char* modelName;
-        if (obj->flags & 1)
+        if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(GTURRET_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kTurretFile, 0x325);
-        switch (*(u16*)a) {
+        switch (a->base.hdr.type) {
         case 0x1e: type = 1; break;
         case 0x28: type = 2; break;
         case 0x41: type = 3; break;
         case 0x42: type = 4; break;
         default: type = 0; break;
         }
-        VarAt(u8*, vars, 0x34) = a;
-        health = *(s32*)(a + g_Difficulty * 4 + 0x6c);
+        vars->actor = a;
+        health = ByDifficulty(a->base.health);
         switch (type) {
         case 1: modelName = health > 0 ? "i_mtu_hi" : "i_gtu_hi_dst"; break;
         case 2: modelName = health > 0 ? "megaturret" : "megaturdst"; break;
@@ -406,30 +401,30 @@ s32 __cdecl Turret_Handler(GameObj* obj, s16 msg, void* data)
         case 4: modelName = health > 0 ? "b_ttu_hi" : "b_ttu_dst"; break;
         default: modelName = health > 0 ? "i_gtu_hi" : "i_gtu_hi_dst"; break;
         }
-        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
-        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+        vars->inst = Model_CreateInst(modelName);
+        if (vars->inst == NULL)
             Assert_Fail("turret->inst != NULL", kTurretFile, 0x352);
-        VarAt(f32, vars, 0) = *(f32*)(a + 0x10);
-        VarAt(f32, vars, 4) = *(f32*)(a + 0x14);
-        VarAt(f32, vars, 8) = *(f32*)(a + 0x18);
-        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
-        VarAt(u32, vars, 0x2c) = 0;
-        VarAt(u32, vars, 0x28) = 0;
-        VarAt(u32, vars, 0x24) = 0;
-        f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
-        VarAt(f32, vars, 0x54) = inv * *(f32*)(a + 0x28);
-        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
-        hal_MtxSetScale(mtx, *(f32*)(a + 0x28), *(f32*)(a + 0x2c), *(f32*)(a + 0x30));
-        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
-        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
-        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
-        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
-        obj->frame = vars;
-        obj->inst = VarAt(ModelInst*, vars, 0x30);
+        vars->body.frame.pos.x = a->base.hdr.pos.x;
+        vars->body.frame.pos.y = a->base.hdr.pos.y;
+        vars->body.frame.pos.z = a->base.hdr.pos.z;
+        Frame_SetRotation(&vars->body.frame, a->base.hdr.euler.x, a->base.hdr.euler.y, a->base.hdr.euler.z);
+        vars->body.vel.z = 0.0f;
+        vars->body.vel.y = 0.0f;
+        vars->body.vel.x = 0.0f;
+        f32 inv = 1.0f / vars->inst->def->radius;
+        vars->scale = inv * a->base.scale.x;
+        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        hal_MtxSetScale(mtx, a->base.scale.x, a->base.scale.y, a->base.scale.z);
+        hal_MtxRotateX(mtx, a->base.hdr.euler.x);
+        hal_MtxRotateY(mtx, a->base.hdr.euler.y);
+        hal_MtxRotateZ(mtx, a->base.hdr.euler.z);
+        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
+        obj->frame = &vars->body.frame;
+        obj->inst = vars->inst;
         if (health > 0) {
             const char *bodyName, *gunsName, *barrelName;
-            VarAt(u16, vars, 0x64) = List_Insert(g_ObjLists[14], obj);
-            VarAt(u16, vars, 0x66) = List_Insert(g_ObjLists[0x17 - (*(s32*)(a + 0x8c) != 1)], obj);
+            vars->objNode = List_Insert(g_ObjLists[14], obj);
+            vars->targetNode = List_Insert(g_ObjLists[0x17 - (a->side != 1)], obj);
             if (type > 0 && type <= 2) {                      // the twin and mega turrets: "barrels" as the barrel node
                 bodyName = "top_tran";
                 gunsName = "barrel_t";
@@ -439,103 +434,103 @@ s32 __cdecl Turret_Handler(GameObj* obj, s16 msg, void* data)
                 gunsName = "barrel_t";
                 barrelName = "rohr_tra";
             }
-            VarAt(void*, vars, 0x3c) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), bodyName, (void**)((u8*)vars + 0x48));
-            if (VarAt(void*, vars, 0x3c) == NULL)
+            vars->turret = Model_FindNode(vars->inst, bodyName, &vars->turretInfo);
+            if (vars->turret == NULL)
                 Assert_Fail("turret->tnode_Body != NULL", kTurretFile, 0x380);
-            VarAt(void*, vars, 0x40) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), gunsName, (void**)((u8*)vars + 0x4c));
-            if (VarAt(void*, vars, 0x40) == NULL)
+            vars->guns = Model_FindNode(vars->inst, gunsName, &vars->gunsInfo);
+            if (vars->guns == NULL)
                 Assert_Fail("turret->tnode_Guns != NULL", kTurretFile, 0x382);
-            VarAt(void*, vars, 0x44) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), barrelName, (void**)((u8*)vars + 0x50));
-            if (VarAt(void*, vars, 0x44) == NULL)
+            vars->barrels = Model_FindNode(vars->inst, barrelName, &vars->barrelsInfo);
+            if (vars->barrels == NULL)
                 Assert_Fail("turret->tnode_Barrels != NULL", kTurretFile, 0x384);
-            VarAt(u16, vars, 0x68) = List_Insert(g_ObjLists[*(s32*)(a + 0x8c) != 1 ? 8 : 6], obj);
-            if (*(s32*)(a + 0x90) != 0)
-                VarAt(u16, vars, 0x6a) = List_Insert(g_ObjLists[0xd - (*(s32*)(a + 0x8c) != 1)], obj);
+            vars->sideNode = List_Insert(g_ObjLists[a->side != 1 ? 8 : 6], obj);
+            if (a->inRadarList != 0)
+                vars->radarNode = List_Insert(g_ObjLists[0xd - (a->side != 1)], obj);
             else
-                VarAt(u16, vars, 0x6a) = 0xffff;
+                vars->radarNode = 0xffff;
         } else {
             List_Insert(g_ObjLists[10], obj);                 // a wreck: only the list of dead things (the node id is dropped)
         }
-        VarAt(f32, vars, 0x58) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x54);
-        VarAt(s16, vars, 0x70) = type;
-        AiSys_Create((AiRec**)((u8*)vars + 0x38), 0, obj, (void*)Turret_OnAiReset, NULL);
-        VarAt(u32, vars, 0x5c) = 0;
-        VarAt(u32, vars, 0x60) = 0;
-        VarAt(u32, vars, 0x6c) = 0;
-        VarAt(u8, vars, 0xd2) = 0;
+        vars->radius = vars->inst->def->sphereScale * vars->scale;
+        vars->kind = type;
+        AiSys_Create(&vars->ai, 0, obj, (void*)Turret_OnAiReset, NULL);
+        vars->yaw = 0.0f;
+        vars->pitch = 0.0f;
+        vars->farTicks = 0;
+        vars->turnSoundOn = 0;
         break;
     }
     case MSG_DESTROY: {
-        u8* a;
+        TurretActor* a;
         Turret_StopLoopSfx(vars);
-        a = VarAt(u8*, vars, 0x34);
-        Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), 0, a, 0, (s32*)(a + 0x70));
-        AiSys_Destroy((AiRec**)((u8*)vars + 0x38));
-        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        a = vars->actor;
+        Ai_OnDestroyed(vars->ai, 0, a, 0, &a->base.destroyed.counter);
+        AiSys_Destroy(&vars->ai);
+        Model_FreeInst(vars->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
-        VarAt(f32, vars, 0x84) = VarAt(f32, vars, 0x84) - dt;
-        switch (VarAt(s16, vars, 0x72)) {
-        case 0:
+        vars->blastTimer = vars->blastTimer - dt;
+        switch (vars->state) {
+        case TURRET_NEW:
             Turret_SelectTarget(vars, 10.0f);
             break;
-        case 1: {
+        case TURRET_ACTIVE: {
             s32 scriptIndex = 0;
-            switch (VarAt(s16, vars, 0x70)) {
-            case 0: scriptIndex = 0; break;
-            case 1: scriptIndex = 1; break;
-            case 2: scriptIndex = 2; break;
-            case 3: scriptIndex = 4; break;
-            case 4: scriptIndex = 5; break;
+            switch (vars->kind) {
+            case TURRET_GUN: scriptIndex = 0; break;
+            case TURRET_ARTILLERY: scriptIndex = 1; break;
+            case TURRET_MEGA: scriptIndex = 2; break;
+            case TURRET_REBEL: scriptIndex = 4; break;
+            case TURRET_TWIN: scriptIndex = 5; break;
             default: break;
             }
             if (g_ScriptBytes[scriptIndex] == 1) {
                 Turret_SelectTarget(vars, dt);
                 Turret_UpdateMove(vars, dt);
-                // The forward vector (+0xc) is turned by pitch and yaw (+180: the model faces -Z) just for the range check
+                // The forward vector is turned by pitch and yaw (+180: the model faces -Z) just for the range check
                 // of the AI, then restored.
-                HalVec3 saved = *(HalVec3*)((u8*)vars + 0xc);
+                HalVec3 saved = vars->body.frame.fwd;
                 HalMatrix m;
-                hal_MtxSetRotX(&m, VarAt(f32, vars, 0x60));
-                hal_MtxRotateY(&m, VarAt(f32, vars, 0x5c) + 180.0f);
-                hal_MtxTransformPoint(&m, &saved, (HalVec3*)((u8*)vars + 0xc));
-                u8 inRange = Ai_TargetInPlayerRange(VarAt(AiRec*, vars, 0x38));
-                *(HalVec3*)((u8*)vars + 0xc) = saved;
+                hal_MtxSetRotX(&m, vars->pitch);
+                hal_MtxRotateY(&m, vars->yaw + 180.0f);
+                hal_MtxTransformPoint(&m, &saved, &vars->body.frame.fwd);
+                u8 inRange = Ai_TargetInPlayerRange(vars->ai);
+                vars->body.frame.fwd = saved;
                 if (inRange != 0)
-                    Ai_UpdateGun(VarAt(AiRec*, vars, 0x38), dt, 0, 0);
+                    Ai_UpdateGun(vars->ai, dt, 0, 0);
             }
             break;
         }
-        case 2:                                               // blowing up: small explosions until the counter runs out
-            VarAt(f32, vars, 0x84) = VarAt(f32, vars, 0x84) - dt;   // (the timer is reduced twice per frame in this state)
-            if (!(VarAt(f32, vars, 0x84) > 0.0)) {
-                VarAt(f32, vars, 0x84) = ((f32)(crt_fabs(Obj_RandSigned(800.0f)) + 0.10000000149011612));
+        case TURRET_EXPLODING:    // blowing up: small explosions until the counter runs out
+            vars->blastTimer = vars->blastTimer - dt;   // (the timer is reduced twice per frame in this state)
+            if (!(vars->blastTimer > 0.0)) {
+                vars->blastTimer = ((f32)(crt_fabs(Obj_RandSigned(800.0f)) + 0.10000000149011612));
                 HalVec3 pos;
-                pos.x = Obj_RandSigned(400.0f) * 4.0f + VarAt(f32, vars, 0);
-                pos.y = ((f32)((double)VarAt(f32, vars, 4) - crt_fabs(Obj_RandSigned(320.0f) * 4.0f)));
-                pos.z = Obj_RandSigned(400.0f) * 4.0f + VarAt(f32, vars, 8);
+                pos.x = Obj_RandSigned(400.0f) * 4.0f + vars->body.frame.pos.x;
+                pos.y = ((f32)((double)vars->body.frame.pos.y - crt_fabs(Obj_RandSigned(320.0f) * 4.0f)));
+                pos.z = Obj_RandSigned(400.0f) * 4.0f + vars->body.frame.pos.z;
                 Explosion_SpawnSmall(&pos);
-                Turret_PlaySfx_2a((HalVec3*)vars);
-                VarAt(s32, vars, 0x88) = VarAt(s32, vars, 0x88) - 1;
-                if (VarAt(s32, vars, 0x88) <= 0) {
-                    Explosion_Spawn((HalVec3*)vars, VarAt(f32, vars, 0x58) * 3.0f);
-                    Shockwave_Spawn((HalVec3*)vars);
-                    Turret_PlaySfx_26((HalVec3*)vars);
-                    VarAt(s16, vars, 0x72) = 3;
+                Turret_PlaySfx_2a(&vars->body.frame.pos);
+                vars->blastsLeft = vars->blastsLeft - 1;
+                if (vars->blastsLeft <= 0) {
+                    Explosion_Spawn(&vars->body.frame.pos, vars->radius * 3.0f);
+                    Shockwave_Spawn(&vars->body.frame.pos);
+                    Turret_PlaySfx_26(&vars->body.frame.pos);
+                    vars->state = TURRET_WRECK;
                     Turret_SwapModel(vars);
                     obj->inst = NULL;
-                    Node_Remove(VarAt(u16, vars, 0x64), obj);
-                    s32 count = VarAt(s16, vars, 0x70) != 2 ? crt_rand() % 4 + 3 : crt_rand() % 3 + 5;
+                    Node_Remove(vars->objNode, obj);
+                    s32 count = vars->kind != TURRET_MEGA ? crt_rand() % 4 + 3 : crt_rand() % 3 + 5;
                     for (s32 i = 0; i < count; i++) {
                         HalVec3 p, v;
-                        Sfx_RandomConeDir(&p, &v, VarAt(f32, vars, 0x58) / 2.0f, 0x3c, 0, 0);
-                        p.x = p.x + VarAt(f32, vars, 0);
-                        p.y = p.y + VarAt(f32, vars, 4);
-                        p.z = p.z + VarAt(f32, vars, 8);
+                        Sfx_RandomConeDir(&p, &v, vars->radius / 2.0f, 0x3c, 0, 0);
+                        p.x = p.x + vars->body.frame.pos.x;
+                        p.y = p.y + vars->body.frame.pos.y;
+                        p.z = p.z + vars->body.frame.pos.z;
                         Sfx_RandomRange(&v.x, 3.0f, 4.0f);
-                        if (VarAt(s16, vars, 0x70) != 2) {
+                        if (vars->kind != TURRET_MEGA) {
                             f32 scale = ((f32)(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.30000001192092896));
                             f32 life = ((f32)(crt_fabs(Obj_RandSigned(42.66666793823242f)) + 2.0));
                             f32 spin = ((f32)(crt_fabs(Obj_RandSigned(12.800000190734863f)) + 12.0));
@@ -552,69 +547,68 @@ s32 __cdecl Turret_Handler(GameObj* obj, s16 msg, void* data)
             break;
         default: break;
         }
-        if (VarAt(s16, vars, 0x70) != 1)
+        if (vars->kind != TURRET_ARTILLERY)
             Turret_UpdateTimers(vars, dt * 4.0f);
-        if (L3d_IsNearViewer((HalVec3*)vars) != 0) {
-            VarAt(s32, vars, 0x6c) = 0;
+        if (L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
+            vars->farTicks = 0;
         } else {
-            VarAt(s32, vars, 0x6c) = VarAt(s32, vars, 0x6c) + g_FrameTicks;
-            if (VarAt(s32, vars, 0x6c) > 0x14) {
+            vars->farTicks = vars->farTicks + g_FrameTicks;
+            if (vars->farTicks > 0x14) {
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        Ai_DeleteIfOwned(vars->ai);
         break;
     }
     case MSG_DRAW: {
-        void** args = (void**)data;
-        if (VarAt(s16, vars, 0x72) != 3) {
+        DrawMsgArgs* args = data;
+        if (vars->state != TURRET_WRECK) {
             // the three moving nodes: body (yaw), guns (pitch) and barrels (recoil), see Obj_NodeMatrixBegin
-            HalMatrix* m = (HalMatrix*)(VarAt(u8*, vars, 0x3c) + 0x1c);
-            u8* info = VarAt(u8*, vars, 0x48);
+            HalMatrix* m = &vars->turret->local;
+            const void* info = vars->turretInfo;
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateY(m, VarAt(f32, vars, 0x5c));
+            hal_MtxRotateY(m, vars->yaw);
             Obj_NodeMatrixEnd(m, info);
-            m = (HalMatrix*)(VarAt(u8*, vars, 0x40) + 0x1c);
-            info = VarAt(u8*, vars, 0x4c);
+            m = &vars->guns->local;
+            info = vars->gunsInfo;
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxRotateX(m, VarAt(f32, vars, 0x60));
+            hal_MtxRotateX(m, vars->pitch);
             Obj_NodeMatrixEnd(m, info);
-            m = (HalMatrix*)(VarAt(u8*, vars, 0x44) + 0x1c);
-            info = VarAt(u8*, vars, 0x50);
+            m = &vars->barrels->local;
+            info = vars->barrelsInfo;
             Obj_NodeMatrixBegin(m, info);
-            hal_MtxAddTranslation(m, 0.0f, 0.0f, VarAt(f32, vars, 0x80) * 4.0f);
+            hal_MtxAddTranslation(m, 0.0f, 0.0f, vars->recoil * 4.0f);
             Obj_NodeMatrixEnd(m, info);
         }
-        if (VarAt(u8, vars, 0xd2) != 0) {
-            snd3d_SetEmitter((u8*)vars + 0x8c, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), 100);
-            u16 pitch = VarAt(u16, vars, 0xd0);
-            sndFXPitchBend(sndCheckEmitter((u8*)vars + 0x8c), pitch);
+        if (vars->turnSoundOn != 0) {
+            snd3d_SetEmitter(&vars->turnSound, &vars->body.frame.pos, &vars->body.vel, 100);
+            u16 pitch = vars->turnPitch;
+            sndFXPitchBend(sndCheckEmitter(&vars->turnSound), pitch);
         }
-        Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x58));
+        Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius);
         break;
     }
     case MSG_HIT: {
-        ObjHitMsg* hit = (ObjHitMsg*)data;
-        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        ObjHitMsg* hit = data;
+        AiRec* ai = vars->ai;
         if (Ai_GetHealth(ai) > 0) {
             Sfx_SpawnImpactByType((u8*)data);
-            Turret_PlaySfx_2a((HalVec3*)vars);
+            Turret_PlaySfx_2a(&vars->body.frame.pos);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
                 Turret_StopLoopSfx(vars);
-                VarAt(s16, vars, 0x72) = 2;
-                VarAt(u32, vars, 0x84) = 0;
-                VarAt(s32, vars, 0x88) = crt_rand() % 3 + 3;
+                vars->state = TURRET_EXPLODING;
+                vars->blastTimer = 0.0f;
+                vars->blastsLeft = crt_rand() % 3 + 3;
                 if (g_CurrentLevel != 0x11)
-                    Sfx_SpawnSmokeEmitter((HalVec3*)vars, (s16)0xffff, 1.6f, 0.7f, 1.2f, 1.5f);
-                Node_Remove(VarAt(u16, vars, 0x66), obj);
-                Node_Remove(VarAt(u16, vars, 0x68), obj);
-                if (VarAt(u16, vars, 0x6a) != 0xffff)
-                    Node_Remove(VarAt(u16, vars, 0x6a), obj);
+                    Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, (s16)0xffff, 1.6f, 0.7f, 1.2f, 1.5f);
+                Node_Remove(vars->targetNode, obj);
+                Node_Remove(vars->sideNode, obj);
+                if (vars->radarNode != 0xffff)
+                    Node_Remove(vars->radarNode, obj);
                 List_Insert(g_ObjLists[10], obj);             // (the node id is dropped)
-                u8* a = VarAt(u8*, vars, 0x34);
-                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74),
-                                 *(s32*)(a + 0x80), *(s32*)(a + 0x84));
+                TurretActor* a = vars->actor;
+                Actor_ApplyEvent(&a->base.destroyed);
                 Ai_CountMode1(obj);
                 Ai_ClearTarget(ai);
                 Obj_SetFlag10(obj);
@@ -625,19 +619,19 @@ s32 __cdecl Turret_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case 9: {
-        u8* d = (u8*)data;
-        if (d[0x18] == 8 && Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {      // side change
-            u32 side = *(u32*)d;
-            Node_Remove(VarAt(u16, vars, 0x66), obj);
-            VarAt(u16, vars, 0x66) = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-            Node_Remove(VarAt(u16, vars, 0x68), obj);
-            VarAt(u16, vars, 0x68) = List_Insert(g_ObjLists[side != 1 ? 9 : 7], obj);
-            if (VarAt(u16, vars, 0x6a) != 0xffff) {
-                Node_Remove(VarAt(u16, vars, 0x6a), obj);
-                if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x90) != 0)
-                    VarAt(u16, vars, 0x6a) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+        ActorNote* note = data;
+        if (note->kind == NOTE_SIDE && Ai_GetHealth(vars->ai) > 0) {      // side change
+            u32 side = note->side;
+            Node_Remove(vars->targetNode, obj);
+            vars->targetNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
+            Node_Remove(vars->sideNode, obj);
+            vars->sideNode = List_Insert(g_ObjLists[side != 1 ? 9 : 7], obj);
+            if (vars->radarNode != 0xffff) {
+                Node_Remove(vars->radarNode, obj);
+                if (vars->actor->inRadarList != 0)
+                    vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
             }
-            Ai_SetMode(VarAt(AiRec*, vars, 0x38), (s16)side);
+            Ai_SetMode(vars->ai, (s16)side);
         }
         Ai_ForwardHit(obj, data);
         break;
@@ -646,7 +640,7 @@ s32 __cdecl Turret_Handler(GameObj* obj, s16 msg, void* data)
         Ai_ForwardHit(obj, data);
         break;
     case 0xb:
-        *(u16*)((u8*)data + 2) = *(u16*)VarAt(u8*, vars, 0x34);
+        ((ActorQuery*)data)->type = vars->actor->base.hdr.type;
         return 1;
     default: break;
     }

@@ -21,7 +21,9 @@ RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));
 #define g_glideResTable     ((GlideResEntry*)RE_ADDR(0x0063B3B8))    // {res, w, h} 0-terminated
 #define g_glideLfbLockMode  (*(u8*)RE_ADDR(0x006D12F8))
 #define g_glideDllLoaded    (*(u8*)RE_ADDR(0x006D1514))
-#define g_hMainWnd          (*(u32*)RE_ADDR(0x00796628))
+RE_VAR(0x00796628, void*, g_hMainWnd);
+RE_VAR_DEF(0x0072E0CC, 0x4, GlideXfVertex *, g_glideXfVerts);
+RE_VAR_DEF(0x0072E0D0, 0x4, GrVertex *, g_glideVerts);
 #define g_halWidth          (*(u16*)RE_ADDR(0x007907E0))
 #define g_halHeight         (*(u16*)RE_ADDR(0x007907E2))
 
@@ -116,7 +118,7 @@ u8 __fastcall glide_SetMode(s16 width, s16 height, s32 bpp, s16 borderTop, s16 b
         return 1;
     if (g_glideCurRes != 0xff)
         grSstWinClose();
-    if (grSstWinOpen(g_hMainWnd, e->res, GR_REFRESH_60Hz, GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT, 2, 1)) {
+    if (grSstWinOpen((u32)(uintptr_t)g_hMainWnd, e->res, GR_REFRESH_60Hz, GR_COLORFORMAT_ABGR, GR_ORIGIN_UPPER_LEFT, 2, 1)) {
         g_glideCurRes = e->res;
         grGammaCorrectionValue(1.3f);
         return 1;
@@ -229,7 +231,7 @@ RE_HOOK(0x005779F0, glide_Activate);
 u8 __fastcall glide_LfbLock(u8 mode, HalFrameBufferInfo* out)
 {
     GrLfbInfo_t info;
-    info.size = 0x14;
+    info.size = sizeof info;
     FxBool ok;
     if ((mode & 0x7f) == 0)
         ok = grLfbLock(GR_LFB_WRITE_ONLY, GR_BUFFER_FRONTBUFFER, GR_LFBWRITEMODE_565, GR_ORIGIN_UPPER_LEFT, 0, &info);
@@ -238,7 +240,7 @@ u8 __fastcall glide_LfbLock(u8 mode, HalFrameBufferInfo* out)
     if ((u8)ok == 0)
         return 0;
     g_glideLfbLockMode = mode;
-    out->pixels = (void*)((u32)info.lfbPtr + (s32)g_glideBorderTop * (s32)info.strideInBytes);
+    out->pixels = (u8*)info.lfbPtr + (s32)g_glideBorderTop * (s32)info.strideInBytes;
     out->width = g_halWidth;
     out->pitch = info.strideInBytes;
     out->height = g_halHeight;

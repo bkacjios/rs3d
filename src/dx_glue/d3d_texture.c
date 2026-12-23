@@ -5,10 +5,12 @@
 #include "re/hook.h"
 #include "dx_glue/d3d.h"
 
-#define g_d3dTextures RE_ARRAY(0x0072bcc0, D3DTexRecord*)
-#define g_d3dPalettes RE_ARRAY(0x00734500, D3DPaletteRec)
-#define g_d3d         RE_GLOBAL(0x0073a500, D3DState)
-#define g_ddraw       RE_GLOBAL(0x0072b580, DDrawState)
+RE_VAR(0x0072BCC0, D3DTexRecord*[2048], g_d3dTextures);
+RE_VAR_DEF(0x0072BCC0, 0x2000, D3DTexRecord*[2048], g_d3dTextures);
+RE_VAR(0x00734500, D3DPaletteRec[2048], g_d3dPalettes);
+RE_VAR_DEF(0x00734500, 0x6000, D3DPaletteRec[2048], g_d3dPalettes);
+RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
+RE_VAR(0x0072B580, DDrawState, g_ddraw);
 
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 
@@ -55,7 +57,7 @@ u16 __fastcall d3dtex_GetFlags(u16 texIdx) { return g_d3dTextures[texIdx]->flags
 RE_HOOK(0x00573160, d3dtex_GetFlags);
 
 // 00573180
-u8 d3d_IsAlphaTestSupported(void) { return g_d3d.useAlphaTest; }
+u8 d3d_IsAlphaTestSupported(void) { return g_menuScaleD3D.useAlphaTest; }
 RE_HOOK(0x00573180, d3d_IsAlphaTestSupported);
 
 // 0057b880: 1 = TI Permedia 2 (104c:3d07), 2 = NVIDIA Riva 128 (12d2:0018), else 0.
@@ -366,7 +368,7 @@ void __fastcall d3dtex_TexAnimUnlock(HalTexLock* lock, u8* buf)
         n -= g_d3dPalettes[t->palIdx].count * 3u;
     DDSURFACEDESC2 desc;
     memset(&desc, 0, sizeof desc);
-    desc.dwSize = 0x7c;
+    desc.dwSize = sizeof desc;
     HRESULT_ hr = t->surface->lpVtbl->Lock(t->surface, NULL, &desc, 0x21, NULL);
     if (hr == 0) {
         hal_MemCopy(desc.lpSurface, buf, n);
@@ -544,7 +546,7 @@ DDPIXELFORMAT* __fastcall d3dtex_SelectFormatAndSize(u16* outW, u16* outH, DDPIX
     *outW = (u16)(1u << (bw & 31));
     *outH = (u16)(1u << (bh & 31));
 
-    D3DDEVICEDESC* caps = &g_d3d.hal_caps;
+    D3DDEVICEDESC* caps = &g_menuScaleD3D.hal_caps;
     if (caps->dwMinTextureWidth < 0x10)
         caps->dwMinTextureWidth = 0x10;
     if (caps->dwMinTextureHeight < 0x10)
@@ -655,7 +657,7 @@ u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8** mipData, const u8* palet
     if (texIdx == 0x800)
         return 0xffff;
     D3DTexRecord** slot = &g_d3dTextures[texIdx];
-    D3DTexRecord* rec = gsys_malloc(0x64, 0);
+    D3DTexRecord* rec = gsys_malloc(sizeof(D3DTexRecord), 0);
     *slot = rec;
     if (!rec)
         return 0xffff;
@@ -674,7 +676,7 @@ u16 __fastcall d3dtex_CreateTexture(u16 oldTexIdx, u8** mipData, const u8* palet
 
     DDSURFACEDESC2 desc;
     memset(&desc, 0, sizeof desc);
-    desc.dwSize = 0x7c;
+    desc.dwSize = sizeof desc;
     rec->pf = d3dtex_SelectFormatAndSize(&rec->surfW, &rec->surfH, &desc.ddpfPixelFormat, rec->uScale, rec->vScale,
                                          rec->uBias, rec->vBias, &rec->byteSize, rec);
     HRESULT_ hr;
@@ -772,7 +774,7 @@ void d3dtex_Init(void)
         g_d3dPalettes[i].rgb = NULL;
     d3dtex_SelectUVQuirkMode();
     g_d3dTexFormatCount = 0;
-    g_d3d.device->lpVtbl->EnumTextureFormats(g_d3d.device, (D3DEnumPixelFormatsCallback)d3dtex_EnumFormatCallback, NULL);
+    g_menuScaleD3D.device->lpVtbl->EnumTextureFormats(g_menuScaleD3D.device, (D3DEnumPixelFormatsCallback)d3dtex_EnumFormatCallback, NULL);
 
     const s32 n = g_d3dTexFormatCount;
     const D3DTexFormat* ft = g_d3dTexFormats;

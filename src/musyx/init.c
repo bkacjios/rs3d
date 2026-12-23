@@ -12,12 +12,15 @@
 #define g_synthOutputRate    RE_GLOBAL(0x007DE90C, u32)
 #define g_synthMaxMusicVoices RE_GLOBAL(0x007DE910, u8)
 #define g_synthMaxSFXVoices  RE_GLOBAL(0x007CCBC8, u8)
-#define g_vidRoot            RE_GLOBAL(0x006E1480, VID_LIST*)
-#define g_vidFreeList        RE_GLOBAL(0x006E14A4, VID_LIST*)
+RE_VAR_DEF(0x007D1F80, 0x5f00, SYNTH_VOICE[64], g_synthVoice);
+RE_VAR(0x006E1480, VID_LIST *, g_vidRoot);
+RE_VAR(0x006E14A4, VID_LIST *, g_vidFreeList);
 #define g_vidCurrentId       RE_GLOBAL(0x006E14AC, u32)
-#define g_vidNodes           ((VID_LIST*)RE_ADDR(0x006E14D0))
+RE_VAR(0x006E14D0, VID_LIST[64], g_vidNodes);
+RE_VAR_DEF(0x006E14D0, 0x400, VID_LIST[64], g_vidNodes);
 #define g_hwInfo             RE_GLOBAL(0x007DE700, HW_OUTPUT_INFO)
-#define g_salFpuReverbBuf    RE_GLOBAL(0x006E19C4, f32*)
+RE_VAR(0x006E19C4, f32 *, g_salFpuReverbBuf);
+RE_VAR_DEF(0x006E19C4, 0x4, f32 *, g_salFpuReverbBuf);
 #define g_dataNumSDirs       RE_GLOBAL(0x007CD7E0, s32)
 #define g_dataNumLayers      RE_GLOBAL(0x007CD7E4, s32)
 #define g_dataNumCurves      RE_GLOBAL(0x007D0E40, s32)
@@ -33,7 +36,7 @@ u8 __fastcall hwReinit(u32* rate, u16 voices, u16 numStudios, u32 outputMode);
 void __cdecl hwExit(void);
 void __cdecl hwSuspend(void);
 void __fastcall hw_SetOutputPaused(u8 paused);
-void __fastcall hw_NopParam(u32 a);
+void __fastcall hw_NopParam(void* a);
 void __cdecl hw_Nop(void);
 void __cdecl seqInit(void);
 
@@ -122,7 +125,7 @@ void* __cdecl sndGetHwInfo(void) { return g_sndActive ? (void*)&g_hwInfo : NULL;
 RE_HOOK(0x00593B74, sndGetHwInfo);
 
 // 00593b8d / 00593bab: forwarders to empty hw hooks
-void __fastcall snd_HwCallIfActive(u32 param) { if (g_sndActive) hw_NopParam(param); }
+void __fastcall snd_HwCallIfActive(void* param) { if (g_sndActive) hw_NopParam(param); }
 RE_HOOK(0x00593B8D, snd_HwCallIfActive);
 void __cdecl snd_HwCallLocked(void)
 {

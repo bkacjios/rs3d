@@ -9,26 +9,35 @@
 
 RE_FUNC(0x005506D0, void, __cdecl, Mem_Copy, (void *dst, const void *src, s32 n));
 
-#define g_animFrameHost       RE_GLOBAL(0x00708684, LecShareHost *)
-#define g_animFrameHostParam  RE_GLOBAL(0x006B0B08, void *)
-#define g_animFrameMemory     RE_GLOBAL(0x0070867C, MemoryVtbl *)
-#define g_animFrameBitmapApi  RE_GLOBAL(0x00708680, BitmapVtbl *)
-#define g_animFrameDebugOut   RE_GLOBAL(0x00708688, VirthercVtbl *)
-#define g_animFrameVideo      RE_GLOBAL(0x0070868C, VideoVtbl *)
-#define g_animFrameModule     RE_GLOBAL(0x0062D728, LecModule)
-#define g_animFrameVtbl       RE_GLOBAL(0x0062D738, AnimFrameVtbl)
-#define g_animFrameDebug      RE_GLOBAL(0x0062D750, DebugVtbl)
+RE_VAR(0x00708684, LecShareHost *, g_animFrameHost);
+RE_VAR_DEF(0x00708684, 0x4, LecShareHost *, g_animFrameHost);
+RE_VAR(0x006B0B08, void *, g_animFrameHostParam);
+RE_VAR_DEF(0x006B0B08, 0x4, void *, g_animFrameHostParam);
+RE_VAR(0x0070867C, MemoryVtbl *, g_animFrameMemory);
+RE_VAR_DEF(0x0070867C, 0x4, MemoryVtbl *, g_animFrameMemory);
+RE_VAR(0x00708680, BitmapVtbl *, g_animFrameBitmapApi);
+RE_VAR_DEF(0x00708680, 0x4, BitmapVtbl *, g_animFrameBitmapApi);
+RE_VAR(0x00708688, VirthercVtbl *, g_animFrameDebugOut);
+RE_VAR_DEF(0x00708688, 0x4, VirthercVtbl *, g_animFrameDebugOut);
+RE_VAR(0x0070868C, VideoVtbl *, g_animFrameVideo);
+RE_VAR_DEF(0x0070868C, 0x4, VideoVtbl *, g_animFrameVideo);
+RE_VAR(0x0062D728, LecModule, g_animFrameModule);
+RE_VAR(0x0062D738, AnimFrameVtbl, g_animFrameVtbl);
+RE_VAR(0x0062D750, DebugVtbl, g_animFrameDebug);
 #define g_animFrameDebugFlags RE_GLOBAL(0x006B0F10, u32)
 #define g_animStoredCodec     RE_GLOBAL(0x0062D720, s32)
 #define g_animLoadReadPos     RE_GLOBAL(0x0062D724, s32)
 #define g_animCodecFlags      RE_ARRAY(0x006B0658, u32)
-#define g_animCodecs          RE_ARRAY(0x006B07E8, FlobdecVtbl *)
+RE_VAR(0x006B07E8, FlobdecVtbl *[100], g_animCodecs);
+RE_VAR_DEF(0x006B07E8, 0x190, FlobdecVtbl *[100], g_animCodecs);
 #define g_animCodecTags       RE_ARRAY(0x006B0978, u32)
 #define g_animCodecCount      RE_GLOBAL(0x006B0F14, s32)
 #define g_animFadeTarget      RE_ARRAY(0x006B0B10, u32)
 #define g_animFadeSteps       RE_GLOBAL(0x006B0F2C, u32)
-#define g_animStoreBuf        RE_GLOBAL(0x006B0F18, u8 *)
-#define g_animLoadBuf         RE_GLOBAL(0x006B0F1C, u8 *)
+RE_VAR(0x006B0F18, u8 *, g_animStoreBuf);
+RE_VAR_DEF(0x006B0F18, 0x4, u8 *, g_animStoreBuf);
+RE_VAR(0x006B0F1C, u8 *, g_animLoadBuf);
+RE_VAR_DEF(0x006B0F1C, 0x4, u8 *, g_animLoadBuf);
 #define g_animStoreSize       RE_GLOBAL(0x006B0F20, s32)
 #define g_animLoadSize        RE_GLOBAL(0x006B0F24, s32)
 #define g_animLoadUsed        RE_GLOBAL(0x006B0F28, s32)
@@ -109,14 +118,14 @@ s32 __cdecl AnimFrame_Startup(void)
     g_animFrameVideo = (VideoVtbl *)g_animFrameHost->Acquire("VIDEO.display", cfg);
 
     if (g_animStoreSize != 0) {
-        g_animStoreBuf = (u8 *)g_animFrameMemory->Alloc(g_animStoreSize, kSrc, 0xe5);
+        g_animStoreBuf = (u8 *)g_animFrameMemory->Alloc(g_animStoreSize, kSrc, 0xcd);
         if (g_animStoreBuf == 0) {
             g_animFrameHost->Error("AnimFrame Module: Can't allocate overlay buffer (%ld bytes)", g_animStoreSize);
-            return -1; // original returns a non-zero string pointer here
+            return -1;
         }
     }
     if (g_animLoadSize != 0) {
-        g_animLoadBuf = (u8 *)g_animFrameMemory->Alloc(g_animLoadSize, kSrc, 0xea);
+        g_animLoadBuf = (u8 *)g_animFrameMemory->Alloc(g_animLoadSize, kSrc, 0xce);
         if (g_animLoadBuf == 0) {
             g_animFrameHost->Error("AnimFrame Module: Can't allocate preload buffer (%ld bytes)", g_animLoadSize);
             return -1;
@@ -405,3 +414,19 @@ RE_HOOK(0x00509C42, AnimFrame_DebugSetFlags);
 // @ 0x00509c4f  AnimFrame_DebugGetFlags
 u32 __cdecl AnimFrame_DebugGetFlags(void) { return g_animFrameDebugFlags; }
 RE_HOOK(0x00509C4F, AnimFrame_DebugGetFlags);
+
+RE_VAR_DATA(0x0062D728, 0x10, LecModule, g_animFrameModule,
+{
+    (void*)AnimFrame_Register, (void*)AnimFrame_Unregister, (void*)AnimFrame_Startup, (void*)AnimFrame_Shutdown,
+});
+
+RE_VAR_DATA(0x0062D738, 0x18, AnimFrameVtbl, g_animFrameVtbl,
+{
+    (void*)AnimFrame_ResetCodecs, (void*)AnimFrame_ParseFlhd, (void*)AnimFrame_RenderFrame, (void*)AnimFrame_Present,
+    (void*)AnimFrame_HandleLoad, (void*)AnimFrame_ReadLoadData,
+});
+
+RE_VAR_DATA(0x0062D750, 0xc, DebugVtbl, g_animFrameDebug,
+{
+    (void*)AnimFrame_DebugDescribe, (void*)AnimFrame_DebugSetFlags, (void*)AnimFrame_DebugGetFlags,
+});

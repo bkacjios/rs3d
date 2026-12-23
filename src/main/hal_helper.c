@@ -5,6 +5,7 @@
 #include <string.h>
 #include "gsys/base.h"
 #include "hal/hal.h"
+#include "main/renderfx.h"   // BitmapRes
 
 #define g_LevelResGroup  RE_GLOBAL(0x007051F0, s32)
 #define g_GameThreadId   RE_GLOBAL(0x00704FF0, u32)
@@ -25,16 +26,10 @@ RE_FUNC(0x005698B0, u32, __fastcall, HH_hal_MaterialCreateAuto, (HalMaterial* tm
 
 static const char kSrcFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\hal_helper.c";
 
-// A resource that holds a bitmap: u32 size, then a HalTexInfo (+4) whose pointers are file offsets.
-typedef struct BitmapRes {
-    u32        size;    // +0x00
-    HalTexInfo tex;     // +0x04
-} BitmapRes;
-
 // Material template every loader starts from.
 static void MaterialTemplate_Init(HalMaterial* m)
 {
-    m->flags = 1;
+    m->flags = HALMATF_TEXTURED;
     m->scaleU = 0.2f;
     m->scaleV = 1.0f;
     m->unk_0c = 0;
@@ -49,17 +44,18 @@ u16 __cdecl Texture_LoadResource(char* resName, char* texName, u16 flags)
     BitmapRes* data = HH_Data_Load(resName);
     if (data == NULL)
         HH_Assert_Fail("data != NULL", kSrcFile, 0x33);
-    Bitmap_Relocate(&data->tex, (s32)&data->tex);
+    HalTexInfo info;
+    HalTexInfo* tex = BITMAP_OPEN(&data->tex, &info);
     HalMaterial mat;
     MaterialTemplate_Init(&mat);
-    data->tex.flags |= flags;
+    tex->flags |= flags;
     if (texName != NULL) {
         strncpy(mat.name, texName, 0x10);
-        data->tex.name = mat.name;      // only valid until return, as in the original
+        tex->name = mat.name;      // only valid until return, as in the original
     } else {
-        strncpy(mat.name, data->tex.name, 0x10);
+        strncpy(mat.name, tex->name, 0x10);
     }
-    u16 id = (u16)HH_hal_MaterialCreateAuto(&mat, &data->tex, 0);
+    u16 id = (u16)HH_hal_MaterialCreateAuto(&mat, tex, 0);
     HH_gsys_free(data);
     return id;
 }
@@ -102,16 +98,17 @@ u16* __cdecl Texture_LoadSet(char* resName, char* nameFmt, u16* ids, u16 flags, 
     off = 0;
     s32 i;
     for (i = 0; i < count; i++) {
-        Bitmap_Relocate(&rec->tex, (s32)&rec->tex);
+        HalTexInfo info;
+        HalTexInfo* tex = BITMAP_OPEN(&rec->tex, &info);
         if (shareEvery == 0 || i % shareEvery == 0) {
-            rec->tex.flags |= flags;
+            tex->flags |= flags;
             if (nameFmt != NULL) {
                 HH_CRT_sprintf(mat.name, "%s%d", nameFmt, i);
-                rec->tex.name = mat.name;
+                tex->name = mat.name;
             } else {
-                strncpy(mat.name, rec->tex.name, 0x10);
+                strncpy(mat.name, tex->name, 0x10);
             }
-            out[i] = (u16)HH_hal_MaterialCreateAuto(&mat, &rec->tex, 0);
+            out[i] = (u16)HH_hal_MaterialCreateAuto(&mat, tex, 0);
         } else {
             out[i] = out[i - i % shareEvery];
         }
@@ -137,9 +134,9 @@ void __cdecl Texture_LoadStrip(char* resName, char* baseName, u16 frameHeight, u
     s32 slot = HH_gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, resName, 0);
     HH_gsys_GetData(g_GameThreadId, NULL, slot, 0, length, data);
     HH_gsys_UnloadResource(g_GameThreadId, slot);
-    Bitmap_Relocate(&data->tex, (s32)&data->tex);
+    HalTexInfo info;
+    HalTexInfo* tex = BITMAP_OPEN(&data->tex, &info);
 
-    HalTexInfo* tex = &data->tex;
     s32 frames = (s16)tex->height / (s32)frameHeight;
     if (frames > maxFrames)
         frames = maxFrames;
@@ -147,7 +144,7 @@ void __cdecl Texture_LoadStrip(char* resName, char* baseName, u16 frameHeight, u
 
     // bytes per row of the pixel format, by texture kind
     s32 rowBytes;
-    switch (tex->flags & 0xf) {
+    switch (tex->flags & HALTEXF_KIND_MASK) {
     case HALTEX_CI4:    rowBytes = ((s16)tex->width + 1) >> 1; break;
     case HALTEX_CI8:    rowBytes = (s16)tex->width; break;
     case HALTEX_RGBA16: rowBytes = (s16)tex->width << 1; break;

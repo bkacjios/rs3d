@@ -8,7 +8,7 @@
 #include "Fett/source/fett_objects.c"
 
 void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 invalidate) { ((void(__cdecl *)(FettObject *, FettObject *, s32, s32))0x4EF997)(a, b, force, invalidate); }
-s32 __cdecl str_SkipTokens(s32 text, s32 n) { return ((s32(__cdecl *)(s32, s32))0x505307)(text, n); }
+char *__cdecl str_SkipTokens(const char *text, s32 n) { return ((char *(__cdecl *)(const char *, s32))0x505307)(text, n); }
 
 static uint64_t acc;
 static void mix(uint64_t v) { acc = (acc ^ v) * 0x100000001b3ull + 0x9e37; }

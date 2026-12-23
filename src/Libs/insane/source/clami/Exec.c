@@ -27,18 +27,21 @@ enum {
     ERR_SYNTAX = (s32)0xffffff37
 };
 
-#define g_clamiFunctions     RE_GLOBAL(0x006b4958, ClamiFunction *)
-#define g_clamiConstants     RE_GLOBAL(0x006b495c, ClamiConstant *)
-#define g_clamiCompileOut    RE_GLOBAL(0x006b4960, char *)
-#define g_clamiCompilePos    RE_GLOBAL(0x006b4964, s32 *)
+RE_VAR(0x006B4958, ClamiFunction *, g_clamiFunctions);
+RE_VAR(0x006B495C, ClamiConstant *, g_clamiConstants);
+RE_VAR_DEF(0x006B495C, 0x4, ClamiConstant *, g_clamiConstants);
+RE_VAR(0x006B4960, char *, g_clamiCompileOut);
+RE_VAR_DEF(0x006B4960, 0x4, char *, g_clamiCompileOut);
+RE_VAR(0x006B4964, s32 *, g_clamiCompilePos);
+RE_VAR_DEF(0x006B4964, 0x4, s32 *, g_clamiCompilePos);
 #define g_clamiCompileMax    RE_GLOBAL(0x006b4968, s32)
-#define g_clamiSymtab        RE_GLOBAL(0x006b4970, ClamiSymtabVtbl *)
+RE_VAR(0x006B4970, ClamiSymtabVtbl *, g_clamiSymtab);
 #define g_clamiCompiling     RE_GLOBAL(0x006b4974, s32)
 #define g_clamiFunctionCount RE_GLOBAL(0x006b4978, s32)
 #define g_clamiConstantCount RE_GLOBAL(0x006b497c, s32)
 #define g_clamiCompileMark   RE_GLOBAL(0x006b4954, s32)
 #define g_clamiTypeSize      RE_ARRAY(0x00633b10, u8)
-#define g_clamiKeywords      RE_ARRAY(0x00633b20, ClamiKeyword)
+RE_VAR(0x00633B20, ClamiKeyword[28], g_clamiKeywords);
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 RE_FUNC(0x005A24A0, int, __cdecl, crt_sscanf, (const char *s, const char *fmt, ...));
@@ -90,7 +93,7 @@ s32 __cdecl Clami_EvalOperator(ClamiExec *ex, s32 lhs, s32 rhs, s32 opIndex, u32
             s32 idx = o->index < 0 ? 0 : o->index;
             if (count < 2) {
                 if (o->index < 0) {
-                    *out = (u32)var;
+                    *out = (u32)Clami_ValueOfPointer(var);
                 } else { // pointer variable: pointer arithmetic on its value
                     switch (type) {
                     case CLAMI_PCHAR:  *out = *var + idx; break;
@@ -103,7 +106,7 @@ s32 __cdecl Clami_EvalOperator(ClamiExec *ex, s32 lhs, s32 rhs, s32 opIndex, u32
             } else {
                 if (count <= idx)
                     return ERR_INDEX;
-                *out = (u32)var + idx * g_clamiTypeSize[type];
+                *out = (u32)Clami_ValueOfPointer(var) + idx * g_clamiTypeSize[type];
             }
             return 0;
         }
@@ -151,10 +154,10 @@ s32 __cdecl Clami_EvalOperator(ClamiExec *ex, s32 lhs, s32 rhs, s32 opIndex, u32
                 return -2;
         } else { // p[i] = x through a pointer variable
             switch (type) {
-            case CLAMI_PCHAR:  *(u8 *)(*var + idx) = (u8)r; break;
-            case CLAMI_PSHORT: *(u16 *)(*var + idx * 2) = (u16)r; break;
-            case CLAMI_PLONG:  *(u32 *)(*var + idx * 4) = r; break;
-            case CLAMI_PINT:   *(u32 *)(*var + idx * 4) = r; break;
+            case CLAMI_PCHAR:  *(u8 *)Clami_PointerOfValue(*var + idx) = (u8)r; break;
+            case CLAMI_PSHORT: *(u16 *)Clami_PointerOfValue(*var + idx * 2) = (u16)r; break;
+            case CLAMI_PLONG:  *(u32 *)Clami_PointerOfValue(*var + idx * 4) = r; break;
+            case CLAMI_PINT:   *(u32 *)Clami_PointerOfValue(*var + idx * 4) = r; break;
             }
         }
     }
@@ -590,7 +593,7 @@ s32 __cdecl Clami_ReadOperand(ClamiExec *ex, u32 *value, u32 *len)
 
 literal:
     if ((u8)*ex->pc >= '0' && (u8)*ex->pc <= '9') {
-        long v;
+        s32 v;
         char *start;
         if (ex->pc[0] == '0' && ex->pc[1] == 'x') {
             ex->pc += 2;
@@ -873,3 +876,11 @@ s32 __cdecl Clami_ReadTerminator(ClamiExec *ex, s32 parenIsOperand)
     return k;
 }
 RE_HOOK(0x0051C12C, Clami_ReadTerminator);
+
+RE_VAR_DATA(0x00633B20, 0xe0, ClamiKeyword[28], g_clamiKeywords,
+{
+    {"for", 3}, {"if", 2}, {"while", 5}, {"break", 5}, {"continue", 8}, {"do", 2}, {"else", 4}, {"goto", 4},
+    {"return", 6}, {"static", 6}, {"public", 6}, {"unsigned", 8}, {"signed", 6}, {"char", 4}, {"uchar", 5},
+    {"short", 5}, {"ushort", 6}, {"long", 4}, {"ulong", 5}, {"int", 3}, {"uint", 4}, {"#define", 7}, {"string", 6},
+    {"pchar", 5}, {"pshort", 6}, {"plong", 5}, {"pint", 4}, {"#proc", 5},
+});

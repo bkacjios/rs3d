@@ -87,7 +87,7 @@ void __cdecl Naboo_Init(NabooVars* vars, s32 player, u16 status);
 s32 __cdecl Naboo_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x24, "koelsch", "nv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 524, 533,
+        sizeof(NabooVars), "koelsch", "nv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 524, 533,
         ((void*)(RE_ADDR(0x005E9A68))), 0.15f, 0.25f, 8, FREE_ATTACHED_FIRST_WEAPONS_EARLY,
         ((void (__cdecl*)(void*, s32, u16))(Naboo_Init)), ((void (__cdecl*)(void*, f32))(Naboo_Control)), ((void (__cdecl*)(void*, f32))(Naboo_Update)), NULL,
     };
@@ -113,7 +113,7 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
 }
 RE_HOOK(0x0041957F, Naboo_FireLasers);
 
-// 0x00419755: fire mode 0 alternates guns (refireDelay), mode 1 fires both (unk_168); each volley
+// 0x00419755: fire mode 0 alternates guns (refireDelay), mode 1 fires both (refireDelayMulti); each volley
 // plays laser sound 0x71 at the shot. Action 0xf toggles the mode. The secondary alternates
 // its two launchers. Auto-aim range is 8 in and out of the cockpit (the original tests the
 // camera mode and picks 8.0 both ways).
@@ -123,7 +123,7 @@ void __cdecl Naboo_Update(NabooVars* vars, f32 dt)
     if (Craft_IsPlayerControlled(cv)) {
         if (Craft_LaserTrigger(cv, vars->player, dt)) {
             if (cv->fireMode == 1) {
-                cv->refireTimer += cv->unk_168;
+                cv->refireTimer += cv->refireDelayMulti;
                 Naboo_FireLasers(vars, cv->gunIndex, NULL);
                 Naboo_FireLasers(vars, cv->gunIndex + 1, NULL);
                 sndAddEmitter(NULL, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.2f, 0, 0x71, 0x5a, 0x28);
@@ -176,7 +176,7 @@ static const CraftTuning kNabooTuning = {
     .deadzoneY = 0.1f,
     .refireTimer = 0.0f,
     .refireDelay = 0.08f,
-    .unk_168 = 0.32f,
+    .refireDelayMulti = 0.32f,
     .unk_170 = 0.0f,
     .unk_174 = 0.08f,
 };
@@ -236,7 +236,7 @@ RE_HOOK(0x00419F00, Craft_InitSpeed);
 
 // ---- engine force feedback ----------------------------------------------------------------
 #define g_FFDisabled        RE_GLOBAL(0x007ACFA8, u8)
-#define g_GameOptionBits    RE_GLOBAL(0x0070424C, u32)   // 2: engine rumble, 4: throttle kicks [I]
+#define g_ProgressFlags2    RE_GLOBAL(0x0070424C, u32)   // 2: engine rumble, 4: throttle kicks [I]
 #define g_EngineRumbleOn    RE_GLOBAL(0x0064618C, u8)    // force effect 0 playing
 #define g_EngineLastSpeed   RE_GLOBAL(0x00646184, f32)
 #define g_EngineSpeedSteady RE_GLOBAL(0x00646188, u8)    // level already set at the end stop
@@ -256,15 +256,15 @@ void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick
     f32 diff = target - speed;
     if (g_FFDisabled)
         return;
-    if (!g_EngineRumbleOn && (g_GameOptionBits & 2)) {
+    if (!g_EngineRumbleOn && (g_ProgressFlags2 & 2)) {
         FF_PlayEffect(0, -1, -1, -1, 0);
         g_EngineRumbleOn = 1;
-    } else if (g_EngineRumbleOn && !(g_GameOptionBits & 2)) {
+    } else if (g_EngineRumbleOn && !(g_ProgressFlags2 & 2)) {
         FF_StopEffect(0);
         g_EngineRumbleOn = 0;
     }
     if (g_Throttle708158 != 0xffff0001 && !((double)(s32)g_Throttle708158 == (double)target || target != target) && kick &&
-        (g_GameOptionBits & 4)) {
+        (g_ProgressFlags2 & 4)) {
         if (!((double)g_ThrottleAccel * 0.9 > (double)diff)) {
             FF_PlayEffect(2, -1, 0, -1, 2);
         } else if (!(-(double)g_ThrottleDecel * 0.9 < (double)diff) ||
@@ -276,11 +276,11 @@ void __cdecl Craft_UpdateEngineEffects(f32 target, f32 speed, f32 scale, u8 kick
                 dir += 45;
             FF_PlayEffect(1, -1, dir, -1, 2);
         }
-    } else if ((g_Throttle708158 == 0xffff0001 || !g_EngineRumbleOn) && (g_GameOptionBits & 2)) {
+    } else if ((g_Throttle708158 == 0xffff0001 || !g_EngineRumbleOn) && (g_ProgressFlags2 & 2)) {
         FF_PlayEffect(0, -1, -1, -1, 0);
         g_EngineRumbleOn = 1;
     }
-    if (g_GameOptionBits & 2) {
+    if (g_ProgressFlags2 & 2) {
         g_EngineSetLevel = __builtin_fabs((double)(g_EngineLastSpeed - speed)) > (double)0.1f;
         if (g_EngineSetLevel) {
             g_EngineSpeedSteady = 0;

@@ -21,19 +21,19 @@ struct CockpitVars {
     u8 lightPhase[COCKPIT_MAX_LIGHTS];     // +0x1e1 0 off, 1 fade in, 2 on, 3 fade out
     u8 pad_1e7;
 };
-_Static_assert(sizeof(CockpitVars) == 0x1e8, "CockpitVars size");
+RE_LAYOUT32(CockpitVars, 0x1e8);
 
 // A warning light of a cockpit model (8 bytes, lists at 0x5e9080 by craft type, NULL-terminated).
 // The 6th letter of the name picks the colour: 'r', 'g' or 'w' ("ckpg1r").
 typedef struct CockpitLightDef CockpitLightDef;
 struct CockpitLightDef {
-    const char* name;
+    u32 name;             // RE_IMAGE_PTR, 0 ends the list
     u8 blink;             // row of g_CockpitBlink
     u8 pad[3];
 };
 
-#define g_Cockpit          RE_GLOBAL(0x00645A3C, CockpitVars*)
-#define g_CockpitModels    RE_ARRAY(0x005E8D48, const char*)    // [craft type] model names
+RE_VAR(0x00645A3C, CockpitVars *, g_Cockpit);
+RE_VAR(0x005E8D48, const char*[10], g_CockpitModels);  // [craft type] model names
 #define g_CockpitOffsets   RE_ARRAY(0x005E8CD8, HalVec3)        // [craft type] eye offset (scaled)
 #define g_CockpitScales    RE_ARRAY(0x005E8D70, f32)            // [craft type] model scale
 #define g_CockpitNearZ     RE_ARRAY(0x005E8E08, f32)            // [craft type] near plane in the cockpit
@@ -41,7 +41,7 @@ struct CockpitLightDef {
 #define g_CockpitClipNear  RE_GLOBAL(0x005E8E54, f32)           // current (Cockpit_GetClipRange)
 #define g_CockpitClipFar   RE_GLOBAL(0x005E8E58, f32)
 #define g_CockpitBlink     (*(f32 (*)[][4])RE_ADDR(0x005E8E60))          // [blink][phase] phase lengths (s)
-#define g_CockpitLights    RE_ARRAY(0x005E9080, CockpitLightDef*)   // [craft type]
+RE_VAR(0x005E9080, CockpitLightDef*[9], g_CockpitLights);  // [craft type]
 #define g_CockpitWhite     ((u8*)RE_ADDR(0x005E9070))                    // RGBA; [3] is set per light
 #define g_CockpitGreen     ((u8*)RE_ADDR(0x005E9074))
 #define g_CockpitRed       ((u8*)RE_ADDR(0x005E9078))
@@ -50,6 +50,6 @@ void __cdecl Cockpit_HitShake(CraftVars* cv, HalVec3* dir, f32 strength);
 s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data);
 void __cdecl Cockpit_InitLights(CockpitVars* ck, u8 craftType);
 void __cdecl Cockpit_UpdateLights(CockpitVars* ck, u8 craftType, f32 dt);
-HalObject** __cdecl Cockpit_FindNamed(char* name);
+ModelNamedObj* __cdecl Cockpit_FindNamed(char* name);
 void __cdecl Cockpit_GetMatrix(HalMatrix* out);
 void __cdecl Cockpit_GetClipRange(f32* nearZ, f32* farZ);

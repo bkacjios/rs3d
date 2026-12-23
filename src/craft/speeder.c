@@ -35,7 +35,7 @@ struct SpeederVars {
     u8 secondaryLatch;     // +0x11c the secondary button was down last frame
     u8 pad_11d[3];
 };
-_Static_assert(sizeof(SpeederVars) == 0x120, "SpeederVars size");
+RE_LAYOUT32(SpeederVars, 0x120);
 
 enum {
     ACT_AIRBRAKE_L = 10,   // [I] left air brake: hard turn
@@ -102,7 +102,7 @@ void __cdecl Speeder_Control(SpeederVars* vars, f32 dt)
             !Ctrl_IsActionDown(vars->player, ACT_BRAKE) && !Ctrl_IsActionDown(vars->player, ACT_BOOST)) {
             if (!Ctrl_IsActionDown(vars->player, ACT_AIRBRAKE_L) && !Ctrl_IsActionDown(vars->player, ACT_AIRBRAKE_R))
                 Craft_ThrottleFromStick(&target, &camDist, 0, dt);
-            else if (g_GameInfoFlags3 & 0x20000000)
+            else if (g_ProgressFlags & CHEAT_BIT(CHEAT_SPEEDER_TURN))
                 yawMul = 2;
         }
         if (Craft_GetBoostState() < 0 && !Ctrl_IsActionDown(vars->player, ACT_AIRBRAKE_L) &&
@@ -198,7 +198,8 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt);
 // the speeder then only runs its cable. [I]
 #define g_CameraTracking RE_GLOBAL(0x0064AEA8, u8)
 // 0x00646190: the speeder vars, also kept in a global
-#define g_SpeederVars    RE_GLOBAL(0x00646190, SpeederVars*)
+RE_VAR(0x00646190, SpeederVars *, g_SpeederVars);
+RE_VAR_DEF(0x00646190, 0x4, SpeederVars *, g_SpeederVars);
 
 // Message 9 carries a record with an object class at +0x18 and the object at +4. [I]
 static void Speeder_OnMsg9(u8* data)
@@ -212,7 +213,7 @@ static void Speeder_OnMsg9(u8* data)
 s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x120, "snowspeeder", "sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c", 911, 920,
+        sizeof(SpeederVars), "snowspeeder", "sv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c", 911, 920,
         ((void*)(RE_ADDR(0x00646198))), 0.125f, 0.125f, 4, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Speeder_Init)), ((void (__cdecl*)(void*, f32))(Speeder_Control)), ((void (__cdecl*)(void*, f32))(Speeder_Update)), NULL,
     };
@@ -249,7 +250,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
         }
         return 1;
     }
-    if (msg != MSG_DESTROY && (g_LoopFlags & 4))
+    if (msg != MSG_DESTROY && (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return 1;
     switch (msg) {
     case MSG_CREATE:
@@ -265,8 +266,8 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
             List_Insert(g_ObjListIds[0xe], obj);
             cv->shadow = Shadow_Create(d.shadowW, d.shadowL, d.shadowType);
             u16 soundParams[2] = {obj->id, cv->craftType};
-            Obj_Create(((void*)(EngineSound_Handler)), soundParams, 1, 100);
-            Obj_Create(((void*)(Glow_Handler)), &obj->id, 1, 100);
+            Obj_Create(((void*)(EngineSound_Handler)), soundParams, OBJF_SMALL_MEM, 100);
+            Obj_Create(((void*)(Glow_Handler)), &obj->id, OBJF_SMALL_MEM, 100);
         }
         break;
     case MSG_DESTROY:
@@ -276,7 +277,7 @@ s32 __cdecl Speeder_Handler(GameObj* obj, s16 msg, f32* data)
     case MSG_DRAW: {
         CraftVars* cv = Player_Craft(vars->player);
         if (!(cv->statusFlags & CRAFTST_HIDDEN)) {
-            Craft_HandleDraw(cv, ((void**)(data)));
+            Craft_HandleDraw(cv, (DrawMsgArgs*)data);
             TowCable_Draw(data);
         } else {
             Model_ReleaseSphereSlot(cv->inst);
@@ -356,7 +357,7 @@ static const CraftTuning kSpeederTuning = {
     .deadzoneY = 0.15f,
     .refireTimer = 0.0f,
     .refireDelay = 0.137f,
-    .unk_168 = 0.0f,
+    .refireDelayMulti = 0.0f,
     .unk_170 = 0.0f,
     .unk_174 = 0.0f,
 };
@@ -380,7 +381,7 @@ void __cdecl Speeder_Init(SpeederVars* vars, s32 player, u16 status)
     cv->decelStep = (f32)((double)Speeder_Pick(vars, 3.5625f, 1.78125f) / 10.0 / 3.0);
     Craft_ApplyTuning(cv, &kSpeederTuning, false);
     cv->unk_10c = 1.0f;
-    g_PlayerCheatFlags[player] &= ~0x2000000u;
+    g_PlayerCheatFlags[player] &= ~CTRLF_ROLL_BUTTON;
     vars->brakeT[0] = 0.0f;
     vars->brakeT[1] = 0.0f;
     const char* file = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\speeder.c";
@@ -517,7 +518,7 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
                 vars->towing = 0;
                 vars->slow = 0;
                 Camera_SetMode(cv->player, cv->cameraMode, 1);
-                g_LoopFlags &= ~0x100u;
+                g_LoopFlags &= ~LOOP_NO_HUD;
                 release = false;
             }
             if (vars->towing)
@@ -551,7 +552,7 @@ void __cdecl Speeder_Update(SpeederVars* vars, f32 dt)
                     Craft_SayWarning(Speeder_Line(0x128, 0x20c), 9);
                 FF_PlayEffect(10, -1, -1, -1, 2);
                 Camera_StartTowCutscene(cv->player);
-                g_LoopFlags &= ~0x100u;
+                g_LoopFlags &= ~LOOP_NO_HUD;
             }
             break;
         }

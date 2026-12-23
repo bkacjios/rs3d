@@ -8,6 +8,7 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+RE_VAR(0x00796660, void*[0x600], g_halTransBuckets);
 
 RE_FUNC(0x005766C0, void, __cdecl, glide_TexNextFrame, (void));
 RE_FUNC(0x00587660, void, __cdecl, gsys_Nop, (void));
@@ -28,11 +29,16 @@ RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 #define g_halRenderModeTable RE_ARRAY(0x0063aff4, u8)       // dword entries, index = quality (flags>>22 & 7)
 #define g_halFogStart        RE_GLOBAL(0x00743164, f32)     // (fogDist-near)/(far-near) of the current object/view
 #define g_halNearOverFog     RE_GLOBAL(0x007482a0, f32)     // near / fogDist
-#define g_halDLEnd           RE_GLOBAL(0x007ace80, u8*)
-#define g_halDLHeadPtr       RE_GLOBAL(0x00741d40, HalDLBlock**)
-#define g_halDLTailPtr       RE_GLOBAL(0x00743160, HalDLBlock**)
-#define g_halFrameHead       RE_ARRAY(0x00743168, HalDLBlock*)   // [2] frame DL chain heads per parity
-#define g_halFrameTail       RE_GLOBAL(0x0073d7d8, HalDLBlock*)  // shared tail of the current frame chain
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
+RE_VAR(0x00741D40, HalDLBlock**, g_halDLHeadPtr);
+RE_VAR_DEF(0x00741D40, 0x4, HalDLBlock**, g_halDLHeadPtr);
+RE_VAR(0x00743160, HalDLBlock**, g_halDLTailPtr);
+RE_VAR_DEF(0x00743160, 0x4, HalDLBlock**, g_halDLTailPtr);
+RE_VAR(0x00743168, HalDLBlock*[2], g_halFrameHead);  // frame DL chain heads by parity
+RE_VAR_DEF(0x00743168, 0x8, HalDLBlock*[2], g_halFrameHead);
+RE_VAR(0x0073D7D0, HalMatrix *[2], g_halMatrixPool);  // by frame parity
+RE_VAR(0x0073D7D8, HalDLBlock*, g_halFrameTail);  // shared tail of the current frame chain
+RE_VAR_DEF(0x0073D7D8, 0x4, HalDLBlock*, g_halFrameTail);
 #define g_halWidth           RE_GLOBAL(0x007907e0, s16)
 #define g_halHeight          RE_GLOBAL(0x007907e2, s16)
 #define g_halBorderTop       RE_GLOBAL(0x007907e4, s16)
@@ -41,16 +47,17 @@ RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 #define g_halBorderB         RE_GLOBAL(0x00790820, u8)
 // Frame/border layout of the view inside the mode (set by the mode code): left band width,
 // top band height, right band start x, bottom band start y, and the fill colour.
-#define g_halInsetLeft       RE_GLOBAL(0x00790822, s16)
-#define g_halInsetTop        RE_GLOBAL(0x00790824, s16)
-#define g_halInsetRight      RE_GLOBAL(0x00790826, s16)
-#define g_halInsetBottom     RE_GLOBAL(0x00790828, s16)
+#define g_halInsetLeft       RE_GLOBAL(0x00790822, u16)
+#define g_halInsetTop        RE_GLOBAL(0x00790824, u16)
+#define g_halInsetRight      RE_GLOBAL(0x00790826, u16)
+#define g_halInsetBottom     RE_GLOBAL(0x00790828, u16)
 #define g_halInsetR          RE_GLOBAL(0x0079082a, u8)
 #define g_halInsetG          RE_GLOBAL(0x0079082b, u8)
 #define g_halInsetB          RE_GLOBAL(0x0079082c, u8)
 #define g_halClearPending    RE_GLOBAL(0x006d0220, u8)
 #define g_halClearPendingSrc RE_GLOBAL(0x0079082e, u8)
-#define g_halClearRectList   RE_GLOBAL(0x006d01d8, u32*)   // {u32 count; s16 (*rects)[4]} or NULL
+RE_VAR(0x006D01D8, ClearRectList*, g_halClearRectList);  // or NULL
+RE_VAR_DEF(0x006D01D8, 0x4, ClearRectList*, g_halClearRectList);
 // Current hardware viewport rectangle (clip limits for clear rects).
 #define g_halClipX0          RE_GLOBAL(0x00743170, s16)
 #define g_halClipY0          RE_GLOBAL(0x0074317a, s16)
@@ -61,8 +68,8 @@ RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 #define g_halSolidCount      RE_GLOBAL(0x00743174, u32)
 #define g_halTransCount      RE_GLOBAL(0x00796654, u32)
 #define g_halUncacheCount    RE_GLOBAL(0x0073d7c0, u32)
-#define g_halMatrixPoolCur   RE_GLOBAL(0x0073d7c4, HalMatrix*)
-#define g_halMatrixPool      RE_ARRAY(0x0073d7d0, HalMatrix*)    // [2] by frame parity
+RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
+RE_VAR(0x0073DBE0, u8 *, g_halFrameDLTail);
 #define g_halCpuMHz          RE_GLOBAL(0x0079664e, u16)
 #define g_halSwFrame         RE_ARRAY(0x006d0204, u32)
 #define g_halSwTotal         RE_ARRAY(0x006d020c, u32)
@@ -80,7 +87,8 @@ RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 #define g_halSortPosB        RE_GLOBAL(0x00796600, u32)          // wrap 0x400, ring over g_halSortTabB
 #define g_halSortTabA        RE_ARRAY(0x00747188, u8)            // 0x1002 bytes
 #define g_halSortTabB        RE_ARRAY(0x00742d60, u8)            // 0x400 bytes
-#define g_halSortScratch     RE_ADDR(0x00790840)                          // returned by hal_NextSortStamp
+RE_VAR(0x00790840, HalSortNode[3000], g_halSortScratch);  // returned by hal_NextSortStamp
+RE_VAR_DEF(0x00790840, 0x5dc0, HalSortNode[3000], g_halSortScratch);
 
 // Reserve n bytes for a command; start a new block when the current one cannot hold it.
 static inline u8* DLReserve(u8* dl, u32 n)
@@ -155,7 +163,7 @@ u32 __fastcall hal_GetFrameTiming(HalFrameTiming* out)
     out->unk_00[2] = 0.0f;
     out->frameTime = g_halTimeFrame;
     out->renderTime = g_halTimeRender;
-    out->unk_1c = 0.0f;
+    out->refreshPeriod = 0.0f;
     out->sinceLastCall = g_halTimeTotal;
     out->avgFrameTime = g_halTimeSumFrame / g_halTimeCntFrame;
     out->avgRenderTime = g_halTimeSumRender / g_halTimeCntRender;
@@ -176,7 +184,7 @@ void hal_ClearTransBuckets(void)
     g_halTransCount = 0;
     RE_GLOBAL(0x0073dd00, u32) = 0;
     RE_GLOBAL(0x007905d8, u32) = 0;
-    memset((void*)RE_ADDR(0x00796660), 0, 0x1800);
+    memset(g_halTransBuckets, 0, sizeof g_halTransBuckets);
 }
 RE_HOOK(0x0056A1C0, hal_ClearTransBuckets);
 
@@ -218,7 +226,7 @@ u32 hal_BeginFrame(void)
     g_halFrameHead[g_halFrameParity] = NULL;
     hal_ResetFrameDL();
     g_halUncacheCount = 0;
-    RE_GLOBAL(0x0073dbe0, u32) = 0;
+    g_halFrameDLTail = NULL;
     RE_GLOBAL(0x00797e68, u32) = 0;
     g_halMatrixPoolCur = g_halMatrixPool[g_halFrameParity];
 #ifdef RE_FIXES
@@ -247,7 +255,7 @@ RE_HOOK(0x0056A2F0, hal_ClearSortTables);
 
 // 0056be90: new material sort stamp (1..255, never 0). Entries of the two ring tables are
 // zeroed 32 at a time so stale stamps expire. Returns the scratch table at 00790840.
-u8* hal_NextSortStamp(void)
+HalSortNode* hal_NextSortStamp(void)
 {
     if (++g_halSortStamp == 0)
         g_halSortStamp = 1;
@@ -259,7 +267,7 @@ u8* hal_NextSortStamp(void)
         if (++g_halSortPosB == 0x400)
             g_halSortPosB = 0;
     }
-    return (u8*)g_halSortScratch;
+    return g_halSortScratch;
 }
 RE_HOOK(0x0056BE90, hal_NextSortStamp);
 
@@ -378,30 +386,30 @@ static u8* EmitViewportClear(u8* dl, s16 x0, s16 y0, s16 x1, s16 y1, u8 clearCol
 
 // 0056dda0: for every rectangle of the clear list (or the whole viewport if none is set) emit a
 // viewport + clear pair, clipped to the current viewport. Rect coordinates are relative to the
-// top border; list layout {u32 count; s16 (*rects)[4]}. Returns the new write pointer.
+// top border. Returns the new write pointer.
 u8* __fastcall hal_EmitClearRects(u8* dl, u8 clearColor, u8 clearDepth)
 {
-    s16 defaultRect[4];
-    u32 defaultList[2];
-    const u32* list = g_halClearRectList;
+    ClearRect defaultRect;
+    ClearRectList defaultList;
+    const ClearRectList* list = g_halClearRectList;
     if (!list) {
-        defaultRect[0] = g_halClipX0;
-        defaultRect[1] = g_halClipY0 - g_halBorderTop;
-        defaultRect[2] = g_halClipX1;
-        defaultRect[3] = g_halClipY1 - g_halBorderTop;
-        defaultList[0] = 1;
-        defaultList[1] = (u32)(uintptr_t)defaultRect;
-        list = defaultList;
+        defaultRect.x0 = g_halClipX0;
+        defaultRect.y0 = g_halClipY0 - g_halBorderTop;
+        defaultRect.x1 = g_halClipX1;
+        defaultRect.y1 = g_halClipY1 - g_halBorderTop;
+        defaultList.count = 1;
+        defaultList.rects = &defaultRect;
+        list = &defaultList;
     }
-    const u16* rect = (const u16*)(uintptr_t)list[1];
-    for (u32 i = 0; i < list[0]; i++, rect += 4) {
+    const ClearRect* rect = list->rects;
+    for (u32 i = 0; i < (u32)list->count; i++, rect++) {
         // clamp to the viewport (compare as the original: rect values zero-extended)
-        s32 x0 = rect[0] > g_halClipX0 ? rect[0] : g_halClipX0;
-        s32 y0 = (u16)(rect[1] + g_halBorderTop);
+        s32 x0 = rect->x0 > g_halClipX0 ? rect->x0 : g_halClipX0;
+        s32 y0 = (u16)(rect->y0 + g_halBorderTop);
         if (y0 <= g_halClipY0)
             y0 = g_halClipY0;
-        s32 x1 = g_halClipX1 <= rect[2] ? g_halClipX1 : rect[2];
-        s32 y1 = (u16)(rect[3] + g_halBorderTop);
+        s32 x1 = g_halClipX1 <= rect->x1 ? g_halClipX1 : rect->x1;
+        s32 y1 = (u16)(rect->y1 + g_halBorderTop);
         if (g_halClipY1 <= y1)
             y1 = g_halClipY1;
         dl = EmitViewportClear(dl, (s16)x0, (s16)y0, (s16)x1, (s16)y1, clearColor, clearDepth, g_halBorderR,
@@ -412,9 +420,9 @@ u8* __fastcall hal_EmitClearRects(u8* dl, u8 clearColor, u8 clearDepth)
 RE_HOOK(0x0056DDA0, hal_EmitClearRects);
 
 // 0056df70
-u8 __fastcall hal_SetClearRectList(void* list)
+u8 __fastcall hal_SetClearRectList(ClearRectList* list)
 {
-    g_halClearRectList = (u32*)list;
+    g_halClearRectList = list;
     return 1;
 }
 RE_HOOK(0x0056DF70, hal_SetClearRectList);

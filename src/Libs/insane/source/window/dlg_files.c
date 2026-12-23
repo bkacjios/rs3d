@@ -8,11 +8,11 @@
 #include "Libs/insane/source/window/dialog.h"
 
 #define DLG_SEND(w, msg, a, p1, p2, p3, p4) \
-    ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (s32)(p1), (s32)(p2), (s32)(p3), (s32)(p4)) : 0)
+    ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (intptr_t)(p1), (intptr_t)(p2), (intptr_t)(p3), (intptr_t)(p4)) : 0)
 
 // The file dialog keeps its two controls in globals: the file list window and the name field.
-#define g_dlgFileListWin RE_GLOBAL(0x0072B500, GuiWindow *)
-#define g_dlgFileNameWin RE_GLOBAL(0x0072B504, GuiWindow *)
+RE_VAR(0x0072B500, GuiWindow *, g_dlgFileListWin);
+RE_VAR(0x0072B504, GuiWindow *, g_dlgFileNameWin);
 
 #define GUI_TIMER_GETTICKS(svc) (((s32(__cdecl *)(void))((void **)(svc))[6])())
 
@@ -375,7 +375,7 @@ RE_HOOK(0x0055C7B0, Win_FileListPaint);
 // the scroll bar, height minus the bars above; message 0xb code 0x16 = go to path p1 and select the entry named p2
 // (the repaint goes to the `user` argument, which is 0 = the whole desktop: probably meant for the window; every other code
 // of 0xb answers 1 as well); message 0xc code 0x1a copies the path to p1, 0x1b the selected entry name (or "") to p1.
-s32 __cdecl Win_FileListProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_FileListProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     DlgFileList *l = win->classData;
     s32 res = 0;

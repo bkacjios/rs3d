@@ -23,7 +23,7 @@ RE_FUNC(0x004EFA38, void, __cdecl, FettObject_ResizeDrag, (FettObject * obj, s32
 RE_FUNC(0x004F03C8, void, __cdecl, FettObject_Relayout, (FettObject * obj, s32 ticks, s32 invalidate, s32 force));
 RE_FUNC(0x004ECCA3, s32, __cdecl, FettObject_Activate, (FettObject * obj, s32 x, s32 y, s32 buttons, s32 prevButtons, s32 e));
 RE_FUNC(0x004ECD46, s32, __cdecl, FettObject_SetVal6, (FettObject * obj, s32 msg, s32 a, s32 b, s32 c, s32 d));
-RE_FUNC(0x004ED0A1, s32, __cdecl, FettObject_GetVal6, (FettObject * obj, s32 msg, s32 *a, s32 b, s32 c, s32 d));
+RE_FUNC(0x004ED0A1, s32, __cdecl, FettObject_GetVal6, (FettObject * obj, s32 msg, s32 a, s32 b, s32 c, s32 d));
 
 // hooked in other files
 FettObject *__cdecl obj_ObjectFind(const char *name);
@@ -36,21 +36,22 @@ void __cdecl FettDirty_Flush(void *unused);
 s32 __cdecl sou_SoundStop(s32 voice);
 s32 __cdecl FettSound_Play(s32 slot, s32 vol, s32 pan);
 
-#define OBJ_FIRST RE_GLOBAL(0x007085F4, FettObject *)
-#define OBJ_END ((FettObject *)RE_ADDR(0x007085F8))
+#define OBJ_FIRST ((FettObject *)g_fettObjList.first)
+#define OBJ_END ((FettObject *)&g_fettObjList.last)
 #define OBJ_NEXT(o) ((FettObject *)((o)->node.succ))
 
-#define g_lastCodeObject RE_GLOBAL(0x0065998C, FettObject *)   // object whose ~CODE / link code ran last
+RE_VAR(0x0065998C, FettObject *, g_lastCodeObject);  // object whose ~CODE / link code ran last
 #define g_inputBusy RE_GLOBAL(0x0065999C, s32)                 // HandleInput has run since the view loaded
 #define g_lastTicks RE_GLOBAL(0x006599A0, s32)
 #define g_lastMouseX RE_GLOBAL(0x0060E300, s32)
 #define g_lastMouseY RE_GLOBAL(0x0060E304, s32)
-#define g_hilite RE_GLOBAL(0x00659990, FettObject *)
+RE_VAR(0x00659990, FettObject *, g_hilite);
 
-#define g_scriptSvc2 RE_GLOBAL(0x0070865C, void **)   // SCRIPT: [1] compile text -> handle, [9] run(handle, 0)
-#define g_keyboardSvc RE_GLOBAL(0x0070864C, void **)  // KEYBOARD: [1] key down?
-#define g_mouseSvc RE_GLOBAL(0x00708634, void **)     // MOUSE: [6] poll(&x, &y, &buttons, 0)
-#define g_videoSvc RE_GLOBAL(0x0070861C, void **)     // VIDEO: [2] present(bitmap, 0, 0, arg)
+RE_VAR(0x0070865C, void* *, g_fettScript);  // SCRIPT: [1] compile text -> handle, [9] run(handle, 0)
+RE_VAR(0x0070864C, void* *, g_inputSvc_m);  // KEYBOARD: [1] key down?
+RE_VAR(0x00708634, void* *, g_mouseSvc);  // MOUSE: [6] poll(&x, &y, &buttons, 0)
+RE_VAR_DEF(0x00708634, 0x4, void* *, g_mouseSvc);
+RE_VAR(0x0070861C, void* *, g_videoSvc);  // VIDEO: [2] present(bitmap, 0, 0, arg)
 
 #define F_HIDDEN 0x1
 #define F_POLYGON 0x2
@@ -59,29 +60,24 @@ s32 __cdecl FettSound_Play(s32 slot, s32 vol, s32 pan);
 #define F_DISABLED 0x100
 #define F_HELD 0x1000
 #define F_LOCKED 0x2000
-#define OBJ_GROUP_NAME(o) ((char *)(o) + 0x1b0)
-#define OBJ_LAID_OUT(o) (*(s32 *)((u8 *)(o) + 0x1dc))
-#define OBJ_SOUND(o) (*(s32 *)((u8 *)(o) + 0x88))
-#define OBJ_MODE(o) (*(s32 *)((u8 *)(o) + 0x8c))     // keys 0..9 in editor mode
-#define OBJ_CURSOR(o) (*(s32 *)((u8 *)(o) + 0x94))
 
 typedef s32(__cdecl *KeyDownFn)(s32 code);
 typedef s32(__cdecl *MousePollFn)(s32 *x, s32 *y, s32 *buttons, s32 zero);
 typedef s32(__cdecl *ScriptCompileFn)(const char *text, s32 zero, const char *name, s32 size);
 typedef s32(__cdecl *ScriptRunFn)(s32 handle, s32 zero);
-typedef s32(__cdecl *VideoPresentFn)(InsaneBitmap *bm, s32 a, s32 b, s32 c);
+typedef s32(__cdecl *VideoPresentFn)(InsaneBitmap *bm, s32 x, s32 y, InsaneRect *clip);
 
 static s32 keyDown(s32 code)
 {
-    return ((KeyDownFn)g_keyboardSvc[1])(code);
+    return ((KeyDownFn)g_inputSvc_m[1])(code);
 }
 
-// plays the click sound of `o` (sound slot at +0x88) unless it is already selected. The original
+// plays the click sound of `o` unless it is already selected. The original
 // pushes 5 arguments (slot, 0x6e, 0, 0, 0x3e8); the callee takes the first three.
 static void playSelectSound(FettObject *o)
 {
     sou_SoundStop(0x3e8);
-    FettSound_Play(OBJ_SOUND(o), 0x6e, 0);
+    FettSound_Play(o->sound, 0x6e, 0);
 }
 
 static void textClassSetVal(FettObject *o, s32 msg, s32 value)
@@ -106,16 +102,16 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
             if (obj != 0 && strcmp(link, "~CODE") == 0) {
                 g_lastCodeObject = obj;
                 if (obj->code != 0)
-                    ((ScriptRunFn)g_scriptSvc2[9])((s32)obj->code, 0);
+                    ((ScriptRunFn)g_fettScript[9])((s32)(uintptr_t)obj->code, 0);
                 else
                     Fett_GotoView(obj->linkView, obj->linkTarget, 0);
             } else if (obj != 0 && strcmp(link, "~LINK") == 0) {
                 Fett_GotoView(obj->linkView, obj->linkTarget, 0);
             } else {
-                s32 code = ((ScriptCompileFn)g_scriptSvc2[1])(link, 0, "Link Code", strlen(link) + 1);
+                s32 code = ((ScriptCompileFn)g_fettScript[1])(link, 0, "Link Code", strlen(link) + 1);
                 if (code != 0) {
                     g_lastCodeObject = obj;
-                    ((ScriptRunFn)g_scriptSvc2[9])(code, 0);
+                    ((ScriptRunFn)g_fettScript[9])(code, 0);
                 }
             }
         }
@@ -140,7 +136,7 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                 continue;
             }
             cursorOver = 1;
-            FettGui_SetCursor((OBJ_CURSOR(obj) != 0 && buttons != 0) ? 3 : OBJ_CURSOR(obj));
+            FettGui_SetCursor((obj->cursor != 0 && buttons != 0) ? 3 : obj->cursor);
 
             if (editorMode == 0 || (buttons != 0 && prevButtons == 0)) {
                 if (editorMode != 0 && (keyDown(0x164) || keyDown(0x165) || keyDown(0x166) || keyDown(0x167))) {
@@ -159,9 +155,9 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                 } else {
                     if ((obj->flags & F_SELECTED) == 0)
                         newlySelected = 1;
-                    group = (OBJ_GROUP_NAME(obj)[0] != 0) ? obj_ObjectFind(OBJ_GROUP_NAME(obj)) : 0;
+                    group = (obj->groupName[0] != 0) ? obj_ObjectFind(obj->groupName) : 0;
                     FettObject_Select(obj, group, ticks, editorMode);
-                    if (newlySelected && OBJ_SOUND(obj) != 0)
+                    if (newlySelected && obj->sound != 0)
                         playSelectSound(obj);
                     if (editorMode != 0) {
                         FettDirty_Add(&obj->rect);
@@ -170,13 +166,13 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                     obj->flags |= F_SELECTED;
                     FettObject_SetHilite(obj);
                     if (group != 0) {
-                        if (newlySelected && (group->flags & F_SELECTED) == 0 && OBJ_SOUND(group) != 0)
+                        if (newlySelected && (group->flags & F_SELECTED) == 0 && group->sound != 0)
                             playSelectSound(group);
                         group->flags |= F_SELECTED;
                     }
                 }
                 if (editorMode != 0)
-                    OBJ_LAID_OUT(obj) = 0;
+                    obj->laidOut = 0;
             }
 
             if (editorMode == 0) {
@@ -218,7 +214,7 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                     FettObject_ResizeDrag(obj, handle, x1, y1, screen->width, screen->height, 0);
                     FettObject_Relayout(obj, ticks, 1, 1);
                     FettObject_DrawAll(screen, unused, ticks, editorMode);
-                    ((VideoPresentFn)g_videoSvc[2])(screen, 0, 0, unused);
+                    ((VideoPresentFn)g_videoSvc[2])(screen, 0, 0, (InsaneRect *)(intptr_t)unused);
                 } while (buttons != 0);
                 obj->vtbl->Refresh(obj, 1);
                 continue;
@@ -236,7 +232,7 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
             case '=':
                 if (strcmp("TEXT", obj->vtbl->Describe(3)) == 0) {
                     s32 mode = 0;
-                    FettObject_GetVal6(obj, 5, &mode, 0, 0, 0);
+                    FettObject_GetVal6(obj, 5, Clami_ValueOfPointer(&mode), 0, 0, 0);
                     if (mode == 0) {
                         handle = 3;
                         dx = (key != '-') ? 10 : -10;
@@ -255,7 +251,7 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                 break;
             case 'H':   // hide / unhide
                 obj->flags ^= F_HIDDEN;
-                OBJ_LAID_OUT(obj) = 0;
+                obj->laidOut = 0;
                 break;
             case 'L':
                 if (strcmp("TEXT", obj->vtbl->Describe(3)) == 0)
@@ -267,11 +263,11 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                 break;
             case '0': case '1': case '2': case '3': case '4':
             case '5': case '6': case '7': case '8': case '9':
-                OBJ_MODE(obj) = key - '0';
+                obj->mode = key - '0';
                 break;
-            case 0x13b: OBJ_CURSOR(obj) = 0; break;   // F1..F3: cursor shape
-            case 0x13c: OBJ_CURSOR(obj) = 1; break;
-            case 0x13d: OBJ_CURSOR(obj) = 3; break;
+            case 0x13b: obj->cursor = 0; break;   // F1..F3: cursor shape
+            case 0x13c: obj->cursor = 1; break;
+            case 0x13d: obj->cursor = 3; break;
             case 0x148:   // up
                 dx = 0;
                 dy = ctrled ? -10 : -1;
@@ -307,7 +303,7 @@ s32 __cdecl FettObject_HandleInput(InsaneBitmap *screen, s32 unused, s32 mouseX,
                         FettObject_ResizeDrag(obj, handle, -dx, dy, screen->width, screen->height, 0);
                     FettObject_Relayout(obj, ticks, 1, 1);
                     FettObject_DrawAll(screen, unused, ticks, editorMode);
-                    ((VideoPresentFn)g_videoSvc[2])(screen, 0, 0, unused);
+                    ((VideoPresentFn)g_videoSvc[2])(screen, 0, 0, (InsaneRect *)(intptr_t)unused);
                     obj->vtbl->Refresh(obj, 1);
                 }
             }

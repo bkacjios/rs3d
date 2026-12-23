@@ -3,6 +3,9 @@
 #pragma once
 #include "craft/craft.h"
 #include "main/extern.h"
+#include "main/camera.h"
+#include "main/game.h"     // g_Players, CTRLF_
+#include "frontend/cheats.h"
 #include "main/sim.h"
 #include "main/snd.h"
 
@@ -11,35 +14,25 @@
 // and the matrix of the player named by cv->player through this array, not through cv.
 static inline CraftVars* Player_Craft(s32 player)
 {
-    return ((CraftVars*)(RE_ADDR(0x00704D44) + player * 0x2A0));
+    return &g_Players[player].craftVars;
 }
 
 #define g_LoopMode       RE_GLOBAL(0x00704D28, u32)
 #define g_PlayerDying    RE_GLOBAL(0x00704FED, u8)
 #define g_GameLevel      RE_GLOBAL(0x00704220, u8)     // GameInfo.level
 #define g_Difficulty     RE_GLOBAL(0x00705508, u32)
-// GameInfo.cheatFlags (0x70423c), indexed by player like an array. Bits used by the flight code:
+// GameInfo.cheatFlags (0x70423c), indexed by player like an array. Bits: CTRLF_ (main/game_flags.h)
 #define g_PlayerCtrlFlags RE_ARRAY(0x0070423C, u32)
-enum PlayerCtrlFlag {
-    CTRLF_ALT_MODE      = 0x0000001, // [I] alternative steering: roll on action 0x10 always, bank yaw on
-    CTRLF_AUTO_PITCH    = 0x0000002, // [I] level the nose when the stick is centred and pitch > 60
-    CTRLF_AUTO_LEVEL    = 0x0000004, // [I] roll back to level when the stick is centred
-    CTRLF_INVERT_PITCH  = 0x0000008,
-    CTRLF_LINEAR_STICK  = 0x0000080, // no squared stick response
-    CTRLF_NO_CRASH      = 0x1000000, // [I] collisions do not hurt (cheat)
-    CTRLF_ROLL_BUTTON   = 0x2000000, // [I] action 0x10 turns the turn axis into roll
-};
-typedef enum PlayerCtrlFlag PlayerCtrlFlag;
 // GameInfo word at 0x704248 (cheatFlags[3]), game-wide craft options [I]:
-//   0x00000002 big V-wing (model drawn at 1.4x, bigger shadow)
-//   0x20000000 snowspeeder air brake turns twice as hard while the boost state is up
-#define g_GameInfoFlags3 RE_GLOBAL(0x00704248, u32)
+//   CHEAT_BIT(CHEAT_CAR) big V-wing (model drawn at 1.4x, bigger shadow)
+//   CHEAT_BIT(CHEAT_SPEEDER_TURN) snowspeeder air brake turns twice as hard while the boost state is up
+#define g_ProgressFlags RE_GLOBAL(0x00704248, u32)
 // Combined analog stick per device: [0] pitch axis, [1] turn axis (stride 0x14).
 #define g_CtrlAxes       (((f32 (*)[5])(RE_ADDR(0x00706920))))
-// Viewport camera object: +0 u16 flags (0x80: dying camera), +4 u16 camera mode (2, 3 = cockpit).
-static inline u16* Viewport_Camera(s32 player)
+// The camera the player's viewport shows (mode 2, 3 = cockpit).
+static inline Camera* Viewport_Camera(s32 player)
 {
-    return *((u16**)(RE_ADDR(0x00705004) + player * 0x12C));
+    return g_Viewports[player].camera;
 }
 
 // Level box and altitude limits (set by Craft_PlaceAtStart)
@@ -95,7 +88,7 @@ RE_FUNC(0x004D9D7D, u16, __cdecl, Player_GetObjId, (s32 player));
 // 0x5e970c: u16 object classes the craft collides with ({0xe, 0xffff}); the same address as a
 // char* table holds the collision locator names for indices 1..5: zt, zb, zl, zr, zf.
 #define g_CollideClasses RE_ARRAY(0x005E970C, u16)
-#define g_CollideLocators RE_ARRAY(0x005E970C, char*)
+#define Collide_Locator(i) ((char*)RE_IMAGE_PTR(RE_IMAGE(0x005E970C, u32)[i]))
 #define g_WorldUp        RE_GLOBAL(0x005E9700, HalVec3)   // (0, 1, 0)
 RE_FUNC(0x004CC520, s32, __cdecl, L3d_CheckZone, (ObjBody* body, f32 dt, u16* zones));
 RE_FUNC(0x004CA7E6, s32, __cdecl, World_GetSurfaceType, (f32 x, f32 z, void* cache));

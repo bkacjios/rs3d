@@ -61,7 +61,7 @@ static s32 run(int which, u32 seed) {
     case 1: data = actor; break;
     case 3: dt = frnd(0.001f, 0.2f); data = &dt; break;
     case 4: for (int i = 0; i < 4; i++) dargs[i] = blk(0x40); data = dargs; break;
-    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; h->unk_02 = 5; h->type = 10; h->damage = rnd() % 5; h->pos = 0; data = h; break; }
+    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; h->shooterId = 5; h->type = 10; h->damage = rnd() % 5; h->pos = 0; data = h; break; }
     case 9: { u8* d = blk(0x30); d[0x18] = (u8[]){8, 8, 8, 1, 0, 0xff}[rnd() % 6]; *(u32*)d = rnd() % 3; data = d; break; }
     default: data = blk(0x20);
   }

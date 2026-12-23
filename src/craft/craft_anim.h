@@ -6,15 +6,7 @@
 #include "craft/craft_fn.h"
 
 // Rest transform of a model node (the `info` argument; the node definition record [I]).
-typedef struct NodeAnimInfo NodeAnimInfo;
-struct NodeAnimInfo {
-    u8 unk_00[0x4c];
-    u32 flags;          // +0x4c 1 pivot, 2 scale, 4 rotation, 8 offset
-    HalVec3 pivot;      // +0x50 rotation centre
-    HalVec3 scale;      // +0x5c
-    HalQuat rot;        // +0x68 rest rotation
-    HalVec3 offset;     // +0x78 translation after the rotation
-};
+typedef ModelNodeInfo NodeAnimInfo;
 
 // Also bound elsewhere (Objects/objects.h binds them too: a TU must not include both).
 RE_FUNC(0x00568580, void, __thiscall, hal_MtxAddTranslation, (HalMatrix* m, f32 x, f32 y, f32 z));
@@ -23,34 +15,34 @@ RE_FUNC(0x005685F0, void, __thiscall, hal_MtxPreScale, (HalMatrix* m, f32 x, f32
 // The node's local matrix.
 static inline HalMatrix* NodeAnim_Matrix(void* node)
 {
-    return (HalMatrix*)((u8*)node + 0x1c);
+    return &((ModelNode*)node)->local;
 }
 
 // Identity, then move the pivot to the origin and scale.
 static inline void NodeAnim_Begin(HalMatrix* m, NodeAnimInfo* info)
 {
     hal_MtxIdentity(m);
-    if (info->flags & 1)
+    if (info->flags & NODE_PIVOT)
         hal_MtxAddTranslation(m, -info->pivot.x, -info->pivot.y, -info->pivot.z);
-    if (info->flags & 2)
+    if (info->flags & NODE_SCALE)
         hal_MtxPreScale(m, info->scale.x, info->scale.y, info->scale.z);
 }
 
 static inline void NodeAnim_Rest(HalMatrix* m, NodeAnimInfo* info)
 {
-    if (info->flags & 4)
+    if (info->flags & NODE_ROT)
         hal_MtxMulQuat(m, &info->rot);
 }
 
 // Back from the pivot, plus the offset.
 static inline void NodeAnim_End(HalMatrix* m, NodeAnimInfo* info)
 {
-    if ((info->flags & 8) && (info->flags & 1))
+    if ((info->flags & NODE_OFFSET) && (info->flags & NODE_PIVOT))
         hal_MtxAddTranslation(m, info->offset.x + info->pivot.x, info->offset.y + info->pivot.y,
                               info->offset.z + info->pivot.z);
-    else if ((info->flags & 8) && !(info->flags & 1))
+    else if ((info->flags & NODE_OFFSET) && !(info->flags & NODE_PIVOT))
         hal_MtxAddTranslation(m, info->offset.x, info->offset.y, info->offset.z);
-    else if (info->flags & 1)
+    else if (info->flags & NODE_PIVOT)
         hal_MtxAddTranslation(m, info->pivot.x, info->pivot.y, info->pivot.z);
 }
 

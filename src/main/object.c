@@ -14,14 +14,18 @@
 #endif
 #include <stdio.h>
 #include <string.h>
+#include "world/world_map.h"
+#include "world/level_actors.h"
 
 #define g_modelBuckets      RE_ARRAY(0x0064B240, u16)
-#define g_modelEvenCount    RE_GLOBAL(0x0064B274, s32)
-#define g_modelSimpleBlocks RE_GLOBAL(0x0064B278, u8*)
+#define g_modelEvenCount    RE_GLOBAL(0x0064B274, u16)
+RE_VAR(0x0064B278, u8 *, g_modelSimpleBlocks);
+RE_VAR_DEF(0x0064B278, 0x4, u8 *, g_modelSimpleBlocks);
 #define g_modelDirFree      RE_GLOBAL(0x0064B27C, u16)
-#define g_modelOddCount     RE_GLOBAL(0x0064B280, s32)
-#define g_modelDir          RE_ARRAY(0x0064B288, ModelDirEntry)
-#define g_modelSimpleFree   RE_GLOBAL(0x0064B708, s32)
+#define g_modelOddCount     RE_GLOBAL(0x0064B280, u16)
+RE_VAR(0x0064B288, ModelDirEntry[96], g_modelDir);
+RE_VAR_DEF(0x0064B288, 0x480, ModelDirEntry[96], g_modelDir);
+#define g_modelSimpleFree   RE_GLOBAL(0x0064B708, u8)
 #define g_modelSimpleStack  RE_ARRAY(0x0064B710, u8)
 #define g_modelSimpleUsed   RE_GLOBAL(0x00704CCC, s32)
 #define g_SphereFreeCount   RE_GLOBAL(0x007079E0, u16)  // s32 in the globals; used as u16
@@ -152,11 +156,11 @@ void __cdecl Frame_GetEuler(ObjFrame* f, f32* out)
 }
 RE_HOOK(0x0046F68A, Frame_GetEuler);
 
-// 0046f76e: axis-aligned box test; box+0x10 = min corner, box+0x28 = size.
+// 0046f76e: axis-aligned box test; box = an AreaActor.
 s32 __cdecl Box_ContainsPoint(HalVec3* p, void* box, s32 ignoreY)
 {
-    const f32* min = (const f32*)((u8*)box + 0x10);
-    const f32* size = (const f32*)((u8*)box + 0x28);
+    const f32* min = &((const AreaActor*)box)->pos.x;
+    const f32* size = &((const AreaActor*)box)->size.x;
     if (p->x < min[0] || p->x > min[0] + size[0])
         return 0;
     if (p->z < min[2] || p->z > min[2] + size[2])
@@ -172,6 +176,13 @@ RE_HOOK(0x0046F76E, Box_ContainsPoint);
 // ---------------------------------------------------------------------------------------------
 // Model directory
 
+// A model file has 32-bit offsets where the structures have pointers. In 32-bit builds the loader turns them into pointers in place, as
+// the original does; elsewhere it makes the structures from the file (Hob_Build).
+enum { MODELS_IN_PLACE = sizeof(void*) == 4 };
+
+static inline HalNode* SingleInst_Node(ModelInst* inst) { return (HalNode*)inst->nodes; }
+static inline HalObject* SingleInst_Obj(ModelInst* inst) { return &((SingleInst*)inst)->obj; }
+
 // 0046f820
 void __cdecl Model_InitSystem()
 {
@@ -186,7 +197,7 @@ void __cdecl Model_InitSystem()
     g_modelDirFree = 0;
     g_modelOddCount = 0;
     g_modelEvenCount = 0;
-    g_modelSimpleBlocks = (u8*)gsys_malloc(0x60 * 0x9c, 0);
+    g_modelSimpleBlocks = (u8*)gsys_malloc(0x60 * sizeof(SingleInst), 0);
     if (g_modelSimpleBlocks == NULL)
         Assert_Fail("simple_blocks != NULL", kFile, 0x87);
     for (int i = 0; i < 0x60; i++)
@@ -256,7 +267,7 @@ RE_HOOK(0x004705EB, Model_Exists);
 ModelDef* __cdecl Model_FindPooledDef(char* name)
 {
     u16 e = Model_Lookup(name);
-    if (e == ODIR_END || (((ModelDef*)g_modelDir[e].def)->flags & 1) == 0)
+    if (e == ODIR_END || (((ModelDef*)g_modelDir[e].def)->flags & MDEFF_SINGLE) == 0)
         return NULL;
     return (ModelDef*)g_modelDir[e].def;
 }
@@ -265,17 +276,17 @@ RE_HOOK(0x0047136C, Model_FindPooledDef);
 // ---------------------------------------------------------------------------------------------
 // Instances
 
-static inline ModelDef* Def(ModelInst* inst) { return (ModelDef*)inst->def; }
+static inline ModelDef* Def(ModelInst* inst) { return inst->def; }
 static inline ModelNode* InstNode(ModelInst* inst, int i)
 {
-    return (ModelNode*)((u8*)inst + 0xc + i * 0x4c);
+    return &inst->nodes[i];
 }
 
 // 004710e0
 void __cdecl Model_FreeInst(ModelInst* inst)
 {
     ModelDef* def = Def(inst);
-    if ((inst->flags & 0x1000) == 0) {
+    if ((inst->flags & INSTF_CLONE) == 0) {
         def->refCount--;
         if (def->refCount == 0)
             Model_UncacheDef(def);
@@ -284,15 +295,15 @@ void __cdecl Model_FreeInst(ModelInst* inst)
         g_SphereFreeCount++;
         g_sphereSlotStack[g_SphereFreeCount] = inst->sphereSlot;
     }
-    if (inst->flags & 0x80)
+    if (inst->flags & INSTF_TEST_EVEN)
         g_modelEvenCount--;
-    if (inst->flags & 0x100)
+    if (inst->flags & INSTF_TEST_ODD)
         g_modelOddCount--;
-    if ((inst->flags & 4) == 0) {
-        if ((inst->flags & 1) == 0 || (inst->flags & 0x1000) != 0)
+    if ((inst->flags & INSTF_POOLED) == 0) {
+        if ((inst->flags & INSTF_SINGLE) == 0 || (inst->flags & INSTF_CLONE) != 0)
             gsys_free(inst);
     } else {
-        g_modelSimpleStack[g_modelSimpleFree] = (u8)(((u8*)inst - g_modelSimpleBlocks) / 0x9c);
+        g_modelSimpleStack[g_modelSimpleFree] = (u8)(((u8*)inst - g_modelSimpleBlocks) / sizeof(SingleInst));
         g_modelSimpleFree++;
         g_modelSimpleUsed--;
     }
@@ -303,16 +314,15 @@ RE_HOOK(0x004710E0, Model_FreeInst);
 void __cdecl Model_UncacheDef(ModelDef* def)
 {
     for (int lod = 0; lod < 4 && def->lod[lod] != NULL; lod++) {
-        u32* entry = (u32*)def->lod[lod];
-        for (u32 n = *(u16*)def->lod[lod]; (s32)n > 0; n--) {
+        HalObject** entry = def->lod[lod]->obj;
+        for (u32 n = def->lod[lod]->numNodes; (s32)n > 0; n--) {
             while (true) {
-                entry++;
-                HalObject* obj = (HalObject*)*entry;
+                HalObject* obj = *entry++;
                 if (obj == NULL)
                     break;
-                if (obj->flags & 0x10) {
+                if (obj->flags & HALOBJ_CACHED) {
                     hal_UncacheObject(obj);
-                    obj->flags |= 8;
+                    obj->flags |= HALOBJ_CACHE;
                 }
             }
         }
@@ -329,42 +339,41 @@ void __cdecl Model_Uncache(ModelInst* inst)
     }
     for (int b = 0; b < NUM_BUCKETS; b++) {
         for (u16 e = g_modelBuckets[b]; e != ODIR_END; e = g_modelDir[e].next) {
-            if ((((ModelDef*)g_modelDir[e].def)->flags & 2) == 0)
+            if ((((ModelDef*)g_modelDir[e].def)->flags & MDEFF_KEEP) == 0)
                 Model_UncacheDef((ModelDef*)g_modelDir[e].def);
         }
     }
 }
 RE_HOOK(0x004712D5, Model_Uncache);
 
-// 0047147e: relinks each node's object chain to the objects of LOD `lod`. The object copies
-// (0x44 bytes each) follow the node records; the LOD table lists, per node, a 0-terminated run of
-// source objects.
+// 0047147e: relinks each node's object chain to the objects of LOD `lod`. The object copies follow the node
+// records; the LOD table lists, per node, a 0-terminated run of source objects.
 void __cdecl Model_SetLod(ModelInst* inst, s32 lod)
 {
     ModelDef* def = Def(inst);
-    u16* table = (u16*)def->lod[lod];
-    if (table == NULL || table[1] > def->skeleton[1])
+    ModelLodList* table = def->lod[lod];
+    if (table == NULL || table->numObjects > def->skeleton->numObjects)
         return;
-    u16 numNodes = def->skeleton[0];
-    u32* copy = (u32*)((u8*)inst + 0xc + numNodes * 0x4c);
-    u32* src = (u32*)table;
+    u16 numNodes = def->skeleton->numNodes;
     ModelNode* node = InstNode(inst, 0);
-    for (int i = 0; src++, i < (int)numNodes; i++) {
-        if (*src == 0) {
+    HalObject* copy = (HalObject*)(node + numNodes);
+    HalObject** src = table->obj;
+    for (int i = 0; i < (int)numNodes; i++, src++) {
+        if (*src == NULL) {
             node->objects = NULL;
         } else {
             node->objects = copy;
-            u32* prev = NULL;
+            HalObject* prev = NULL;
             do {
-                copy[0] = src[1] == 0 ? 0 : (u32)(copy + 0x11);   // next
-                copy[1] = (u32)prev;
-                copy[2] = *src;                                    // source object
+                copy->next = src[1] == NULL ? NULL : copy + 1;
+                copy->prev = prev;
+                copy->source = *src;
                 prev = copy;
-                copy += 0x11;
+                copy++;
                 src++;
-            } while (*src != 0);
+            } while (*src != NULL);
         }
-        node = (ModelNode*)((u8*)node + 0x4c);
+        node++;
     }
     inst->lod = (u8)lod;
 }
@@ -373,7 +382,7 @@ RE_HOOK(0x0047147E, Model_SetLod);
 // 00471c01
 void __cdecl Model_ReleaseSphereSlot(ModelInst* inst)
 {
-    if (inst->sphereSlot != 0 && (inst->flags & 0x20) == 0) {
+    if (inst->sphereSlot != 0 && (inst->flags & INSTF_KEEP_SPHERE) == 0) {
         g_SphereFreeCount++;
         g_sphereSlotStack[g_SphereFreeCount] = inst->sphereSlot;
         inst->sphereSlot = 0;
@@ -392,7 +401,7 @@ ModelNode* __cdecl Model_FindNode(ModelInst* inst, char* name, void** outInfo)
             if (name[i] == '\0') {
                 u8 node = (u8)e[9];
                 if (outInfo != NULL)
-                    *outInfo = *(void**)((u8*)Def(inst)->skeleton + 8 + node * 8);
+                    *outInfo = Def(inst)->skeleton->entry[node].node;
                 return InstNode(inst, node);
             }
         }
@@ -402,14 +411,13 @@ ModelNode* __cdecl Model_FindNode(ModelInst* inst, char* name, void** outInfo)
 RE_HOOK(0x00471C50, Model_FindNode);
 
 // 00471cfc
-void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name)
+ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name)
 {
-    u32* e = (u32*)Def(inst)->names2C;
+    ModelNamedObj* e = Def(inst)->names2C;
     if (e == NULL)
         return NULL;
-    for (; *e != 0; e += 3) {
-        const char* n = (const char*)(e + 1);
-        for (u32 i = 0; i < 7 && n[i] == name[i]; i++) {
+    for (; e->obj != NULL; e++) {
+        for (u32 i = 0; i < 7 && e->name[i] == name[i]; i++) {
             if (name[i] == '\0')
                 return e;
         }
@@ -433,14 +441,14 @@ void __cdecl HalObjList_SetFlags(void* objList, u32 set, u32 clear)
 }
 RE_HOOK(0x0047253E, HalObjList_SetFlags);
 
-// 00472574: node layout here: +0 next sibling, +0xc first child, +0x10 object list.
+// 00472574: siblings and children.
 void __cdecl HalNodeTree_SetFlags(void* node, u32 set, u32 clear)
 {
-    for (u32* n = (u32*)node; n != NULL; n = (u32*)n[0]) {
-        if (n[4] != 0)
-            HalObjList_SetFlags((void*)n[4], set, clear);
-        if (n[3] != 0)
-            HalNodeTree_SetFlags((void*)n[3], set, clear);
+    for (HalNode* n = node; n != NULL; n = n->next) {
+        if (n->objects != NULL)
+            HalObjList_SetFlags(n->objects, set, clear);
+        if (n->children != NULL)
+            HalNodeTree_SetFlags(n->children, set, clear);
     }
 }
 RE_HOOK(0x00472574, HalNodeTree_SetFlags);
@@ -459,10 +467,9 @@ RE_HOOK(0x00471D89, Model_SetDrawFlags);
 // material id in the high half of word 2.
 void __cdecl Model_RemapMaterial(void* obj, u16 from, s32 to)
 {
-    // obj->prims is a chain of meshes: +0 next, +8 first primitive, +0xc primitive count.
-    for (u32* mesh = (u32*)((HalObject*)obj)->prims; mesh != NULL; mesh = (u32*)mesh[0]) {
-        u8* prim = (u8*)mesh[2];
-        for (s32 n = (s32)mesh[3]; n > 0; n--) {
+    for (HalMesh* mesh = ((HalObject*)obj)->prims; mesh != NULL; mesh = mesh->next) {
+        u8* prim = (u8*)mesh->polys;
+        for (s32 n = (s32)mesh->numPolys; n > 0; n--) {
             u32* p = (u32*)prim;
             if (from == 0xffff || (p[2] >> 16) == from)
                 p[2] = (p[2] & 0xffff) | ((u32)to << 16);
@@ -632,7 +639,7 @@ static int Model_ShadowInView(void* view, const HalVec3* pos, f32 scale)
 {
     if (!modern_RtShadows())
         return 0;
-    const f32* d = RE_GLOBAL(0x00703FE8, f32*) + 4;   // the level's light, as Shadow_Draw has it: its way through the world
+    const f32* d = ((f32*)g_WorldMap.sun[0]) + 4;   // the level's light, as Shadow_Draw has it: its way through the world
     const f32 len = (f32)crt_sqrt((double)(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]));
     if (!(len > 0.0f))
         return 0;
@@ -653,16 +660,15 @@ u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 sca
 RE_HOOK(0x004719A6, Model_IsVisible);
 
 // 0046f9ba: compiles the display lists of every object in the node tree (siblings and
-// children) except those in skipList, whose 12-byte entries start with the object pointer
-// and end with a NULL entry.
-void __cdecl Model_CompileNodeTree(HalNode* node, void** skipList)
+// children) except those in skipList.
+void __cdecl Model_CompileNodeTree(HalNode* node, ModelNamedObj* skipList)
 {
     for (; node != NULL; node = node->next) {
         for (HalObject* obj = node->objects; obj != NULL; obj = obj->next) {
             s32 i = 0;
-            while (skipList[i * 3] != NULL && obj != skipList[i * 3])
+            while (skipList[i].obj != NULL && obj != skipList[i].obj)
                 i++;
-            if (skipList[i * 3] == NULL)
+            if (skipList[i].obj == NULL)
                 obj_CompileObject(obj, NULL, NULL);
         }
         if (node->children != NULL)
@@ -671,78 +677,95 @@ void __cdecl Model_CompileNodeTree(HalNode* node, void** skipList)
 }
 RE_HOOK(0x0046F9BA, Model_CompileNodeTree);
 
-// Single-object instance (0x9c bytes): ModelInst header, one node at +0x0c, one HalObject at
-// +0x58 that shares the model's first object (source).
-#define SINST_NODE(i)   ((HalNode*)((u8*)(i) + 0x0c))
-#define SINST_OBJ(i)    ((HalObject*)((u8*)(i) + 0x58))
-
 // 00470b6f: buf may be NULL (allocated). Bumps the model's reference count.
 ModelInst* __cdecl Model_CreateSingleInst(ModelDef* def, ModelInst* buf)
 {
     ModelInst* inst = buf;
     if (inst == NULL) {
-        inst = gsys_malloc(0x9c, 0);
+        inst = gsys_malloc(sizeof(SingleInst), 0);
         if (inst == NULL)
             Assert_Fail("in != NULL", kFile, 0x2a8);
     }
     inst->def = def;
     def->refCount++;
     inst->lodDist = NULL;
-    inst->flags = 1;
+    inst->flags = INSTF_SINGLE;
     inst->lod = 0;
     inst->sphereSlot = 0;
-    HalNode* node = SINST_NODE(inst);   // its next/prev are the instance's draw links
+    HalNode* node = SingleInst_Node(inst);   // its next/prev are the instance's draw links
     node->children = NULL;
-    node->unk_08 = 0;
+    node->parent = NULL;
     node->next = NULL;
     node->prev = NULL;
-    node->objects = SINST_OBJ(inst);
+    node->objects = SingleInst_Obj(inst);
     node->unk_14 = 0;
-    HalObject* obj = SINST_OBJ(inst);
-    obj->unk_04 = 0;
+    HalObject* obj = SingleInst_Obj(inst);
+    obj->prev = NULL;
     obj->next = NULL;
-    obj->source = ((HalObject**)def->lod[0])[1];
-    obj->flags = 4;
+    obj->source = def->lod[0]->obj[0];
+    obj->flags = HALOBJ_INSTANCE;
     obj_ClearObjectViewFlags(obj);
     return inst;
 }
 RE_HOOK(0x00470B6F, Model_CreateSingleInst);
 
-// 00470c63: private copy of the model's first object (its size is stored in the dword before
-// it), with the mesh pointers moved into the copy; NULL if no model has that name.
+// The bytes of a mesh's polygon records.
+static u32 Mesh_PolyBytes(const HalMesh* mesh)
+{
+    const u8* p = (const u8*)mesh->polys;
+    for (u32 i = 0; i < mesh->numPolys; i++)
+        p += (((const u32*)p)[1] & 0x3f000000) >> 22;
+    return (u32)(p - (const u8*)mesh->polys);
+}
+
+// 00470c63: private copy of the model's first object with its mesh and polygons; NULL if no model has that name. In the file
+// these follow each other, and the dword before the object has the size of all three.
 ModelInst* __cdecl Model_CloneSingleInst(char* name)
 {
     u16 e = Model_Lookup(name);
     if (e == ODIR_END)
         return NULL;
     ModelDef* def = (ModelDef*)g_modelDir[e].def;
-    u8* src = ((u8**)def->lod[0])[1];
-    u32 size = ((u32*)src)[-1];
-    ModelInst* inst = gsys_malloc(size + 0x58, 0);
+    HalObject* from = def->lod[0]->obj[0];
+    u8* src = (u8*)from;
+    u32 size = MODELS_IN_PLACE ? ((u32*)src)[-1] : sizeof(HalObject) + sizeof(HalMesh) + Mesh_PolyBytes(from->prims);
+    ModelInst* inst = gsys_malloc(size + sizeof(ModelInst), 0);
     if (inst == NULL)
         Assert_Fail("in != NULL", kFile, 0x2de);
-    HalObject* obj = SINST_OBJ(inst);
-    hal_MemCopy(obj, src, size);
+    HalObject* obj = SingleInst_Obj(inst);
+    if (MODELS_IN_PLACE) {
+        hal_MemCopy(obj, src, size);
+    } else {
+        HalMesh* fromMesh = from->prims;
+        HalMesh* toMesh = (HalMesh*)(obj + 1);
+        *obj = *from;
+        *toMesh = *fromMesh;
+        hal_MemCopy(toMesh + 1, fromMesh->polys, size - sizeof(HalObject) - sizeof(HalMesh));
+        obj->prims = toMesh;
+        toMesh->polys = (u32*)(toMesh + 1);
+    }
     inst->def = g_modelDir[e].def;
     inst->lodDist = NULL;
-    inst->flags = 0x1001;
+    inst->flags = INSTF_SINGLE | INSTF_CLONE;
     inst->lod = 0;
     inst->sphereSlot = 0;
-    HalNode* node = SINST_NODE(inst);
+    HalNode* node = SingleInst_Node(inst);
     node->children = NULL;
-    node->unk_08 = 0;
+    node->parent = NULL;
     node->next = NULL;
     node->prev = NULL;
     node->objects = obj;
     node->unk_14 = 0;
-    obj->unk_04 = 0;
+    obj->prev = NULL;
     obj->next = NULL;
-    obj->flags &= ~8u;
+    obj->flags &= ~HALOBJ_CACHE;
     // Relocate the mesh header and its polygon pointer from src into the copy (not a refCount
     // bump: the original does not touch def->refCount here).
-    obj->prims = (u8*)inst + 0x58 + ((u8*)obj->prims - src);
-    HalMesh* mesh = obj->prims;
-    mesh->polys = (u32*)((u8*)inst + 0x58 + ((u8*)mesh->polys - src));
+    if (MODELS_IN_PLACE) {
+        obj->prims = (u8*)obj + ((u8*)obj->prims - src);
+        HalMesh* mesh = obj->prims;
+        mesh->polys = (u32*)((u8*)obj + ((u8*)mesh->polys - src));
+    }
     obj_ClearObjectViewFlags(obj);
     return inst;
 }
@@ -755,7 +778,7 @@ void __cdecl Model_TintInst(ModelInst* inst, u8* rgba)
     s32 k[4];
     for (int c = 0; c < 4; c++)
         k[c] = ((s32)rgba[c] << 8) / 0xff;
-    HalMesh* mesh = SINST_NODE(inst)->objects->prims;
+    HalMesh* mesh = SingleInst_Node(inst)->objects->prims;
     u8* dst = (u8*)mesh->polys;
     HalNode* root = Def(inst)->root;
     u8* src = (u8*)((HalMesh*)root->objects->prims)->polys;
@@ -890,39 +913,47 @@ RE_FUNC(0x005872D0, u8, __stdcall, gsys_UnloadResource, (u32 thread, int slot));
 // Adds base to the file offset *p unless it is 0 (= NULL). The fields are read as pointers later,
 // so the access must be allowed to alias them.
 typedef u32 __attribute__((may_alias)) FileOffset;
-static inline void Reloc(void* p, u32 base)
+static inline void RelocOffset(void* p, u32 base)
 {
     FileOffset* ofs = (FileOffset*)p;
     if (*ofs != 0)
         *ofs += base;
 }
 
+// The same for a pointer field. Where the structures were made from the file (Hob_Build), base is 0.
+#define RELOC(field, base) \
+    do {                   \
+        if ((field) != NULL) \
+            (field) = (void*)((uintptr_t)(field) + (base)); \
+    } while (0)
+
 // 004725d4: turns the file offsets of an object list into pointers and marks the objects as
-// cacheable. Objects listed in skipList (12-byte entries, NULL-ended) keep their geometry in the
+// cacheable. Objects listed in skipList keep their geometry in the
 // package at `base`; the others have it at texBase (the same address unless the package was
 // loaded in two parts). matMap (may be NULL) maps the file's material numbers to HAL materials.
 // Quirk kept: without matMap the polygon offsets stay unrelocated.
-void __cdecl Model_RelocObjects(void* obj, s32 base, s32 texBase, void* matMap, void* skipList)
+void __cdecl Model_RelocObjects(void* obj, s32 base, s32 texBase, void* matMap, ModelNamedObj* skipList)
 {
     for (HalObject* o = (HalObject*)obj; o != NULL; o = o->next) {
         u32 geo = (u32)texBase;
-        for (void** e = (void**)skipList; *e != NULL; e += 3) {
-            if (*e == o) {
+        for (ModelNamedObj* e = skipList; e->obj != NULL; e++) {
+            if (e->obj == o) {
                 geo = (u32)base;
                 break;
             }
         }
-        ((u32*)o)[-1] -= (u32)o - (u32)base;    // end offset -> object size
-        o->flags |= 0x100008;
-        Reloc(&o->next, (u32)base);
-        Reloc(&o->unk_04, (u32)base);
+        if (MODELS_IN_PLACE)
+            ((u32*)o)[-1] -= (u32)((u8*)o - (u8*)base);    // end offset -> object size
+        o->flags |= 0x100000 | HALOBJ_CACHE;
+        RELOC(o->next, (u32)base);
+        RELOC(o->prev, (u32)base);
         if (o->prims != NULL) {
             o->prims = (u8*)o->prims + geo;
             for (HalMesh* mesh = (HalMesh*)o->prims; mesh != NULL; mesh = mesh->next) {
-                Reloc(&mesh->next, geo);
-                Reloc(&mesh->unk_04, geo);
+                RELOC(mesh->next, geo);
+                RELOC(mesh->prev, geo);
                 if (mesh->polys != NULL && matMap != NULL) {
-                    Reloc(&mesh->polys, geo);
+                    RELOC(mesh->polys, geo);
                     u32* p = mesh->polys;
                     for (u32 i = 0; i < mesh->numPolys; i++) {
                         p[2] = (u32)((u16*)matMap)[p[2] >> 16] << 16;
@@ -931,8 +962,8 @@ void __cdecl Model_RelocObjects(void* obj, s32 base, s32 texBase, void* matMap, 
                 }
             }
         }
-        Reloc(&o->verts, geo);
-        Reloc(&o->normals, geo);
+        RELOC(o->verts, geo);
+        RELOC(o->normals, geo);
     }
 }
 RE_HOOK(0x004725D4, Model_RelocObjects);
@@ -940,25 +971,25 @@ RE_HOOK(0x004725D4, Model_RelocObjects);
 // Node of a model file: a HalNode followed by the transform its matrix is built from.
 typedef struct ModelFileNode {
     HalNode node;       // +0x00
-    u32     flags;      // +0x4c 1 pivot, 2 scale, 4 rot, 8 trans
+    u32     flags;      // +0x4c NODE_*
     HalVec3 pivot;      // +0x50
     HalVec3 scale;      // +0x5c
     HalQuat rot;        // +0x68
     HalVec3 trans;      // +0x78
 } ModelFileNode;
-_Static_assert(sizeof(ModelFileNode) == 0x84, "ModelFileNode");
+RE_LAYOUT32(ModelFileNode, 0x84);
 
 // 004727a4: relocates a node tree (siblings and children) with its objects, and builds each
 // node's matrix: to the pivot, scale, rotate, back from the pivot plus the translation.
-void __cdecl Model_RelocNodes(void* node, s32 base, s32 texBase, void* matMap, void* skipList)
+void __cdecl Model_RelocNodes(void* node, s32 base, s32 texBase, void* matMap, ModelNamedObj* skipList)
 {
     for (ModelFileNode* n = (ModelFileNode*)node; n != NULL; n = (ModelFileNode*)n->node.next) {
-        Reloc(&n->node.next, (u32)base);
-        Reloc(&n->node.prev, (u32)base);
-        Reloc(&n->node.unk_08, (u32)base);
-        Reloc(&n->node.children, (u32)base);
+        RELOC(n->node.next, (u32)base);
+        RELOC(n->node.prev, (u32)base);
+        RELOC(n->node.parent, (u32)base);
+        RELOC(n->node.children, (u32)base);
         if (n->node.objects != NULL) {
-            Reloc(&n->node.objects, (u32)base);
+            RELOC(n->node.objects, (u32)base);
             Model_RelocObjects(n->node.objects, base, texBase, matMap, skipList);
         }
         if (n->node.children != NULL)
@@ -966,18 +997,18 @@ void __cdecl Model_RelocNodes(void* node, s32 base, s32 texBase, void* matMap, v
 
         HalMatrix* m = &n->node.local;
         hal_MtxIdentity(m);
-        if (n->flags & 1)
+        if (n->flags & NODE_PIVOT)
             obj_MtxAddTranslation(m, -n->pivot.x, -n->pivot.y, -n->pivot.z);
-        if (n->flags & 2)
+        if (n->flags & NODE_SCALE)
             obj_MtxPreScale(m, n->scale.x, n->scale.y, n->scale.z);
-        if (n->flags & 4)
+        if (n->flags & NODE_ROT)
             obj_MtxMulQuat(m, &n->rot);
-        if ((n->flags & 8) && (n->flags & 1))
+        if ((n->flags & NODE_OFFSET) && (n->flags & NODE_PIVOT))
             obj_MtxAddTranslation(m, n->trans.x + n->pivot.x, n->trans.y + n->pivot.y,
                                   n->trans.z + n->pivot.z);
-        else if (n->flags & 8)
+        else if (n->flags & NODE_OFFSET)
             obj_MtxAddTranslation(m, n->trans.x, n->trans.y, n->trans.z);
-        else if (n->flags & 1)
+        else if (n->flags & NODE_PIVOT)
             obj_MtxAddTranslation(m, n->pivot.x, n->pivot.y, n->pivot.z);
     }
 }
@@ -991,7 +1022,7 @@ static void Model_SelectLod(ModelInst* inst, ModelDef* def, f32 depth)
     const f32* dist = inst->lodDist;
     if (dist == NULL)
         dist = g_defaultLodDist;
-    void** next = (void**)((u8*)def + 0x1c);    // &def->lod[1]
+    void** next = (void**)&def->lod[1];
     s32 lod = 0;
 #ifdef RE_ENHANCEMENTS
     if (!option_FullModels())   // Full models (video page): models no longer change as they come nearer
@@ -1006,22 +1037,21 @@ static void Model_SelectLod(ModelInst* inst, ModelDef* def, f32 depth)
 // objects between HAL flags 0x120 and 0xa0 and has them recompiled.
 static void Model_Blink(ModelInst* inst, ModelDef* def)
 {
-    if ((inst->flags & 8) == 0 || inst->lod != 0 || def->blinkFrame > g_RenderFrameCount)
+    if ((inst->flags & INSTF_BLINK) == 0 || inst->lod != 0 || def->blinkFrame > g_RenderFrameCount)
         return;
     def->blinkFrame = g_RenderFrameCount + 1;
-    def->flags ^= 0x10;
-    HalNodeTree_SetFlags(def->root, (def->flags & 0x10) ? 0x120 : 0xa0, 0x100000);
+    def->flags ^= MDEFF_BLINK_ON;
+    HalNodeTree_SetFlags(def->root, (def->flags & MDEFF_BLINK_ON) ? 0x120 : 0xa0, 0x100000);
 }
 
 // Puts the instance at the head of the view's node list.
-static void Model_LinkToView(void* view, ModelInst* inst)
+static void Model_LinkToView(HalView* view, ModelInst* inst)
 {
-    void** head = (void**)view;
-    inst->drawNext = *head;
+    inst->drawNext = view->root;
     if (inst->drawNext != NULL)
-        ((void**)inst->drawNext)[1] = &inst->drawNext;
+        ((ModelNode*)inst->drawNext)->drawPrev = &inst->drawNext;
     inst->drawPrev = NULL;
-    *head = &inst->drawNext;
+    view->root = (HalNode*)&inst->drawNext;
 }
 
 // Visibility test of this frame's half of the instances. Flag 0x80 puts an instance in the half
@@ -1029,14 +1059,14 @@ static void Model_LinkToView(void* view, ModelInst* inst)
 // half and is tested at once.
 static bool Model_FrameTest(void* view, ModelInst* inst, ObjFrame* frame, f32 scale, f32* depth)
 {
-    if ((inst->flags & 0x180) == 0) {
+    if ((inst->flags & (INSTF_TEST_EVEN | INSTF_TEST_ODD)) == 0) {
         u16* even = (u16*)&g_modelEvenCount;
         u16* odd = (u16*)&g_modelOddCount;
         if (*even < *odd) {
-            inst->flags |= 0x80;
+            inst->flags |= INSTF_TEST_EVEN;
             (*even)++;
         } else {
-            inst->flags |= 0x100;
+            inst->flags |= INSTF_TEST_ODD;
             (*odd)++;
         }
     }
@@ -1045,10 +1075,10 @@ static bool Model_FrameTest(void* view, ModelInst* inst, ObjFrame* frame, f32 sc
         && !Model_ShadowInView(view, &frame->pos, scale)
 #endif
     ) {
-        inst->flags &= 0xfdff;
+        inst->flags &= (u16)~INSTF_VISIBLE;
         return false;
     }
-    inst->flags |= 0x200;
+    inst->flags |= INSTF_VISIBLE;
     return true;
 }
 
@@ -1065,18 +1095,18 @@ s32 __cdecl Model_Draw(void* view, ModelInst* inst, ObjFrame* frame, f32 scale)
     Model_ReleaseSphereSlot(inst);
     if (g_inFrontend != 0) {
         if ((u8)obj_SphereInView(view, NULL, &frame->pos, scale, &depth) != 0)
-            inst->flags |= 0x200;
+            inst->flags |= INSTF_VISIBLE;
         else
-            inst->flags &= 0xfdff;
+            inst->flags &= (u16)~INSTF_VISIBLE;
     } else {
-        u16 skip = (g_RenderFrameCount & 1) ? 0x80 : 0x100;
+        u16 skip = (g_RenderFrameCount & 1) ? INSTF_TEST_EVEN : INSTF_TEST_ODD;
         if ((inst->flags & skip) == 0) {
             if (!Model_FrameTest(view, inst, frame, scale, &depth))
                 return 0;
             tested = true;
         }
     }
-    if ((inst->flags & 0x200) == 0)
+    if ((inst->flags & INSTF_VISIBLE) == 0)
         return 0;
     if (def->lod[1] != NULL && tested)
         Model_SelectLod(inst, def, depth);
@@ -1091,7 +1121,7 @@ RE_HOOK(0x004715B2, Model_Draw);
 s32 __cdecl Model_DrawGrowing(void* view, ModelInst* inst, ObjFrame* frame, f32 scale, f32 grow)
 {
     ModelDef* def = Def(inst);
-    HalMatrix* mtx = (HalMatrix*)((u8*)inst + 0x28);
+    HalMatrix* mtx = ModelInst_Matrix(inst);
     f32 depth;
     Model_ReleaseSphereSlot(inst);
     if ((u8)obj_SphereInView(view, NULL, &frame->pos, (scale + grow) * def->sphereScale, &depth) == 0
@@ -1105,7 +1135,7 @@ s32 __cdecl Model_DrawGrowing(void* view, ModelInst* inst, ObjFrame* frame, f32 
     if (def->lod[1] != NULL)
         Model_SelectLod(inst, def, depth);
     Model_Blink(inst, def);
-    long double ratio = (long double)depth / *(f32*)((u8*)view + 0x28);     // zFar
+    long double ratio = (long double)depth / ((HalView*)view)->zFar;
     f32 extra = ratio > 1.0L ? grow : (f32)((f32)ratio * (long double)grow);
     Frame_ToMatrix(mtx, frame, scale + extra);
     Model_LinkToView(view, inst);
@@ -1122,16 +1152,16 @@ ModelInst* __cdecl Model_CreateInst(char* name)
     if (e == ODIR_END)
         return NULL;
     ModelDef* def = (ModelDef*)g_modelDir[e].def;
-    u16* skel = def->skeleton;                  // [0] nodes, [1] objects
-    u32* src = (u32*)def->lod[0] + 1;           // per node a 0-terminated run of objects
+    ModelSkeleton* skel = def->skeleton;
+    HalObject** src = def->lod[0]->obj;         // per node a 0-terminated run of objects
     ModelInst* inst;
-    if ((def->flags & 1) && (u8)g_modelSimpleFree != 0) {
+    if ((def->flags & MDEFF_SINGLE) && (u8)g_modelSimpleFree != 0) {
         g_modelSimpleFree--;
-        inst = (ModelInst*)(g_modelSimpleBlocks + g_modelSimpleStack[(u8)g_modelSimpleFree] * 0x9c);
-        inst->flags = 4;
+        inst = (ModelInst*)(g_modelSimpleBlocks + g_modelSimpleStack[(u8)g_modelSimpleFree] * sizeof(SingleInst));
+        inst->flags = INSTF_POOLED;
         g_modelSimpleUsed++;
     } else {
-        inst = (ModelInst*)gsys_malloc(skel[0] * 0x4c + skel[1] * 0x44 + 0xc, 0);
+        inst = (ModelInst*)gsys_malloc(skel->numNodes * sizeof(ModelNode) + skel->numObjects * sizeof(HalObject) + offsetof(ModelInst, nodes), 0);
         if (inst == NULL)
             Assert_Fail("inst != NULL", kFile, 0x256);
         inst->flags = 0;
@@ -1142,15 +1172,14 @@ ModelInst* __cdecl Model_CreateInst(char* name)
     inst->lodDist = NULL;
     inst->lod = 0;
     inst->sphereSlot = 0;
-    HalObject* obj = (HalObject*)(nodes + skel[0]);
-    for (s32 i = 0; i < (s32)skel[1]; i++) {
-        obj[i].flags = 4;
+    HalObject* obj = (HalObject*)(nodes + skel->numNodes);
+    for (s32 i = 0; i < (s32)skel->numObjects; i++) {
+        obj[i].flags = HALOBJ_INSTANCE;
         obj_ClearObjectViewFlags(&obj[i]);
     }
-    for (s32 i = 0; i < (s32)skel[0]; i++) {
-        // Skeleton entry: four 6-bit node numbers (1-based, 0 = none), then the model's node.
-        u32 links = *(u32*)((u8*)skel + 4 + i * 8);
-        HalNode* from = *(HalNode**)((u8*)skel + 8 + i * 8);
+    for (s32 i = 0; i < (s32)skel->numNodes; i++) {
+        u32 links = skel->entry[i].links;
+        HalNode* from = skel->entry[i].node;
         u32 next = (links >> 24) & 0x3f, prev = (links >> 18) & 0x3f;
         u32 parent = (links >> 12) & 0x3f, child = (links >> 6) & 0x3f;
         ModelNode* n = &nodes[i];
@@ -1159,22 +1188,22 @@ ModelInst* __cdecl Model_CreateInst(char* name)
         n->parent = parent ? &nodes[parent - 1] : NULL;
         n->child = child ? &nodes[child - 1] : NULL;
         n->unk_14 = from->unk_14;
-        n->unk_18 = from->unk_18;
+        n->glowFlags = from->glowFlags;
         hal_MemCopy(&n->local, &from->local, 0x30);
-        if (*src == 0) {
+        if (*src == NULL) {
             n->objects = NULL;
         } else {
             n->objects = obj;
             HalObject* last = NULL;
             do {
-                obj->next = src[1] != 0 ? obj + 1 : NULL;
-                obj->unk_04 = (u32)last;
-                obj->source = (HalObject*)*src;
-                obj->flags = 4;
+                obj->next = src[1] != NULL ? obj + 1 : NULL;
+                obj->prev = last;
+                obj->source = *src;
+                obj->flags = HALOBJ_INSTANCE;
                 last = obj;
                 obj++;
                 src++;
-            } while (*src != 0);
+            } while (*src != NULL);
         }
         src++;
     }
@@ -1190,22 +1219,258 @@ static void Opkg_ReadResource(char* name, u32 size, void* dst)
     gsys_UnloadResource(g_GameThreadId, slot);
 }
 
-// .HMT file: header, material records at +8, and a texture table (u16 count, records at +4).
+// .HMT file: header, material records at +8, and a texture table (u16 count, HalTexFile records at +4).
 typedef struct HmtFile {
     u16         numMaterials;   // +0
     u16         pad;
-    u8*         textures;       // +4 file offset of the texture table, 0 = none
+    u32         textures;       // +4 file offset of the texture table, 0 = none
     HalMaterial mat[];          // +8; .texture is an index into the table
 } HmtFile;
 
-// .HOB file: header and the models; everything else is reached through them.
+// .HOB file: header and the models; everything else is reached through them. This is how the game has it in memory. In the file each
+// pointer is a 32-bit offset from the file's start, and that is what a 32-bit build reads.
 typedef struct HobFile {
     u16      numModels;         // +0
     u16      pad;
     u32      headerSize;        // +4 size of the part without geometry (unused here, see below)
     ModelDef model[];           // +8
 } HobFile;
-_Static_assert(sizeof(ModelDef) == 0x74, "ModelDef");
+RE_LAYOUT32(ModelDef, 0x74);
+
+// The same as the file has it, for builds whose pointers are larger.
+typedef struct HobDef {         // ModelDef
+    char name[16];
+    u32  root, skeleton, lod[4], nodeNames, names2C, locators;      // +0x10
+    u8   values[0x24];          // +0x34 radius .. center, no pointers
+    u32  shapes;                // +0x58
+    u8   box[0x18];             // +0x5c boxMin, boxMax
+} HobDef;
+typedef struct HobNode {        // ModelFileNode
+    u32 next, prev, parent, children, objects;
+    u32 unk_14, glowFlags;
+    u8  local[0x30];            // +0x1c
+    u8  rest[0x38];             // +0x4c flags .. trans, no pointers
+} HobNode;
+typedef struct HobObject {      // HalObject
+    u32 next, prev, source, flags, lights, numVerts, numNormals;
+    f32 fogDist;                // +0x1c
+    u32 prims, verts, normals, flags2, viewStamp;
+    u32 made[4];                // +0x34 the display lists: made by the game
+} HobObject;
+typedef struct HobMesh { u32 next, prev, polys, numPolys; } HobMesh;                                    // HalMesh
+typedef struct HobSkeleton { u16 numNodes, numObjects; struct { u32 links, node; } entry[]; } HobSkeleton;   // ModelSkeleton
+typedef struct HobLodList { u16 numNodes, numObjects; u32 obj[]; } HobLodList;                          // ModelLodList
+typedef struct HobNamedObj { u32 obj; char name[8]; } HobNamedObj;                                      // ModelNamedObj
+_Static_assert(sizeof(HobDef) == 0x74 && sizeof(HobNode) == 0x84 && sizeof(HobObject) == 0x44 && sizeof(HobMesh) == 0x10
+               && sizeof(HobNamedObj) == 0xc, "the .HOB file's records");
+
+typedef struct HobBuilder {
+    const u8* file;
+    u32       size;
+    u8*       out;              // the structures go here
+    size_t    used;
+    void**    made;             // per dword of the file: the structure made of what starts there
+} HobBuilder;
+
+// Room for a structure.
+static void* Hob_New(HobBuilder* b, size_t size)
+{
+    void* p = b->out + b->used;
+    b->used += (size + 7) & ~(size_t)7;
+    return p;
+}
+
+// What the file has at an offset.
+static const void* Hob_At(const HobBuilder* b, u32 ofs)
+{
+    if (ofs >= b->size)
+        Assert_Fail("ofs < size", kFile, __LINE__);
+    return b->file + ofs;
+}
+
+// Data without pointers stays where it is in the file.
+static void* Hob_Data(const HobBuilder* b, u32 ofs)
+{
+    return ofs == 0 ? NULL : (void*)Hob_At(b, ofs);
+}
+
+// A link back: to something that is made already, or to nothing.
+static void* Hob_Made(const HobBuilder* b, u32 ofs)
+{
+    return ofs == 0 ? NULL : b->made[ofs / 4];
+}
+
+static HalMesh* Hob_Mesh(HobBuilder* b, u32 ofs)
+{
+    HalMesh* first = NULL;
+    HalMesh** link = &first;
+    for (; ofs != 0; ofs = ((const HobMesh*)Hob_At(b, ofs))->next) {
+        if ((*link = Hob_Made(b, ofs)) != NULL)
+            break;
+        const HobMesh* f = Hob_At(b, ofs);
+        HalMesh* m = b->made[ofs / 4] = *link = Hob_New(b, sizeof(HalMesh));
+        m->next = NULL;
+        m->prev = Hob_Made(b, f->prev);
+        m->polys = Hob_Data(b, f->polys);
+        m->numPolys = f->numPolys;
+        link = &m->next;
+    }
+    return first;
+}
+
+// An object and, for a node's list, those after it.
+static HalObject* Hob_Object(HobBuilder* b, u32 ofs, bool list)
+{
+    HalObject* first = NULL;
+    HalObject** link = &first;
+    for (; ofs != 0; ofs = list ? ((const HobObject*)Hob_At(b, ofs))->next : 0) {
+        if ((*link = Hob_Made(b, ofs)) != NULL)
+            break;
+        const HobObject* f = Hob_At(b, ofs);
+        HalObject* o = b->made[ofs / 4] = *link = Hob_New(b, sizeof(HalObject));
+        memset(o, 0, sizeof(HalObject));
+        o->prev = Hob_Made(b, f->prev);
+        o->flags = f->flags;
+        o->numVerts = f->numVerts;
+        o->numNormals = f->numNormals;
+        o->fogDist = f->fogDist;
+        o->prims = Hob_Mesh(b, f->prims);
+        o->verts = Hob_Data(b, f->verts);
+        o->normals = Hob_Data(b, f->normals);
+        o->flags2 = f->flags2;
+        o->viewStamp = f->viewStamp;
+        link = &o->next;
+    }
+    return first;
+}
+
+// A node with its children, objects and the siblings after it.
+static HalNode* Hob_Node(HobBuilder* b, u32 ofs)
+{
+    HalNode* first = NULL;
+    HalNode** link = &first;
+    for (; ofs != 0; ofs = ((const HobNode*)Hob_At(b, ofs))->next) {
+        if ((*link = Hob_Made(b, ofs)) != NULL)
+            break;
+        const HobNode* f = Hob_At(b, ofs);
+        ModelFileNode* n = Hob_New(b, sizeof(ModelFileNode));
+        b->made[ofs / 4] = *link = &n->node;
+        n->node.next = NULL;
+        n->node.prev = Hob_Made(b, f->prev);
+        n->node.parent = Hob_Made(b, f->parent);
+        n->node.unk_14 = f->unk_14;
+        n->node.glowFlags = f->glowFlags;
+        memcpy(&n->node.local, f->local, sizeof f->local);
+        memcpy(&n->flags, f->rest, sizeof f->rest);
+        n->node.children = Hob_Node(b, f->children);
+        n->node.objects = Hob_Object(b, f->objects, true);
+        link = &n->node.next;
+    }
+    return first;
+}
+
+static ModelSkeleton* Hob_Skeleton(HobBuilder* b, u32 ofs)
+{
+    if (ofs == 0)
+        return NULL;
+    const HobSkeleton* f = Hob_At(b, ofs);
+    ModelSkeleton* s = Hob_New(b, sizeof(ModelSkeleton) + f->numNodes * sizeof(s->entry[0]));
+    s->numNodes = f->numNodes;
+    s->numObjects = f->numObjects;
+    for (u32 i = 0; i < f->numNodes; i++) {
+        s->entry[i].links = f->entry[i].links;
+        s->entry[i].node = Hob_Node(b, f->entry[i].node);
+    }
+    return s;
+}
+
+static ModelLodList* Hob_LodList(HobBuilder* b, u32 ofs, bool tree)
+{
+    if (ofs == 0)
+        return NULL;
+    const HobLodList* f = Hob_At(b, ofs);
+    u32 num = 0;
+    for (u32 node = 0; node < f->numNodes; node++) {
+        while (f->obj[num] != 0)
+            num++;
+        num++;
+    }
+    ModelLodList* l = Hob_New(b, sizeof(ModelLodList) + num * sizeof(l->obj[0]));
+    l->numNodes = f->numNodes;
+    l->numObjects = f->numObjects;
+    for (u32 i = 0; i < num; i++)
+        l->obj[i] = Hob_Object(b, f->obj[i], tree);
+    return l;
+}
+
+static ModelNamedObj* Hob_NamedObjs(HobBuilder* b, u32 ofs)
+{
+    const HobNamedObj* f = Hob_At(b, ofs);
+    u32 num = 0;
+    while (f[num].obj != 0)
+        num++;
+    ModelNamedObj* e = Hob_New(b, (num + 1) * sizeof(ModelNamedObj));
+    for (u32 i = 0; i < num; i++) {
+        e[i].obj = Hob_Object(b, f[i].obj, true);
+        memcpy(e[i].name, f[i].name, sizeof e[i].name);
+    }
+    e[num].obj = NULL;
+    return e;
+}
+
+static void Hob_BuildModels(HobBuilder* b)
+{
+    const HobFile* in = (const HobFile*)b->file;       // its first 8 bytes
+    const HobDef* f = (const HobDef*)(b->file + 8);
+    HobFile* out = Hob_New(b, sizeof(HobFile) + in->numModels * sizeof(ModelDef));
+    out->numModels = in->numModels;
+    out->headerSize = in->headerSize;
+    for (u32 i = 0; i < in->numModels; i++, f++) {
+        ModelDef* def = &out->model[i];
+        memcpy(def->name, f->name, sizeof def->name);
+        memcpy(&def->radius, f->values, sizeof f->values);
+        memcpy(&def->boxMin, f->box, sizeof f->box);
+        def->root = Hob_Node(b, f->root);               // first: the tables name what is in it
+        def->skeleton = Hob_Skeleton(b, f->skeleton);
+        for (s32 lod = 0; lod < 4; lod++)
+            def->lod[lod] = Hob_LodList(b, f->lod[lod], lod == 0);
+        def->names2C = Hob_NamedObjs(b, f->names2C);
+        def->nodeNames = (ModelNodeName*)Hob_At(b, f->nodeNames);
+        def->locators = (char*)Hob_At(b, f->locators);
+        def->shapes = (ModelShape*)Hob_At(b, f->shapes);
+    }
+}
+
+// Makes the structures of a model file with this machine's pointers. The result is one block, like the original's: the structures and,
+// after them, the file with the geometry and the other data without pointers. Frees `file`; *size becomes the block's.
+static HobFile* Hob_Build(HobFile* file, u32* size)
+{
+    u32 fileSize = *size;
+    HobBuilder b = {(const u8*)file, fileSize};
+    size_t madeSize = (fileSize / 4 + 1) * sizeof(void*);
+    // A first run into spare memory finds the size: no structure has more than twice its size in the file.
+    b.made = gsys_malloc(madeSize, 0);
+    b.out = gsys_malloc(fileSize * 2 + 64, 0);
+    if (b.made == NULL || b.out == NULL)
+        Assert_Fail("hob != NULL", kFile, __LINE__);
+    memset(b.made, 0, madeSize);
+    Hob_BuildModels(&b);
+    size_t used = b.used;
+    gsys_free(b.out);
+
+    *size = (u32)used + fileSize;
+    b.out = gsys_malloc(*size, 0x100);
+    if (b.out == NULL)
+        Assert_Fail("opkg != NULL", kFile, __LINE__);
+    memcpy(b.out + used, file, fileSize);
+    b.file = b.out + used;
+    b.used = 0;
+    memset(b.made, 0, madeSize);
+    Hob_BuildModels(&b);
+    gsys_free(b.made);
+    gsys_free(file);
+    return (HobFile*)b.out;
+}
 
 // 0046fa6c: loads the package `name`: materials and textures (.HMT) and models (.HOB), and
 // registers each model in the directory. tint (f32[3], NULL = none) multiplies the vertex
@@ -1262,15 +1527,27 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
 #endif
 
     u8* table = NULL;
-    if (omat->textures != NULL) {
-        table = (u8*)omat + (u32)omat->textures;
-        omat->textures = table;
+    HalTexInfo* made = NULL;        // the table's records where they cannot be relocated in place
+    if (omat->textures != 0) {
+        table = (u8*)omat + omat->textures;
+        if (MODELS_IN_PLACE) {
+            omat->textures = (u32)(uintptr_t)table;
+        } else {
+            made = *(u16*)table != 0 ? gsys_malloc(*(u16*)table * sizeof(HalTexInfo), 0) : NULL;
+            if (made == NULL && *(u16*)table != 0)
+                Assert_Fail("made != NULL", kFile, 0x114);
+        }
         for (s32 i = 0; i < (s32)*(u16*)table; i++) {
-            HalTexInfo* t = (HalTexInfo*)(table + 4 + i * 0x34);
-            Reloc(&t->palette, (u32)omat);
-            Reloc(&t->name, (u32)omat);
-            for (s32 m = 0; m < 8; m++)
-                Reloc(&t->mip[m], (u32)omat);
+            HalTexInfo* t;
+            if (MODELS_IN_PLACE) {
+                t = (HalTexInfo*)(table + 4 + i * 0x34);
+                RelocOffset(&t->palette, (u32)(uintptr_t)omat);
+                RelocOffset(&t->name, (u32)(uintptr_t)omat);
+                for (s32 m = 0; m < 8; m++)
+                    RelocOffset(&t->mip[m], (u32)(uintptr_t)omat);
+            } else {
+                t = HalTexInfo_FromFile(&made[i], (HalTexFile*)(table + 4) + i, omat);
+            }
             if (texFlags & 2) {
                 obj_HalveTexture(t);
                 if (texFlags & 4)
@@ -1287,9 +1564,13 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         Assert_Fail("mat_list != NULL", kFile, 0x14f);
     for (s32 i = 0; i < (s32)omat->numMaterials; i++) {
         HalMaterial* mat = &omat->mat[i];
-        HalTexInfo* t = (mat->flags & 1) ? (HalTexInfo*)(table + 4 + mat->texture * 0x34) : NULL;
+        HalTexInfo* t = !(mat->flags & 1)  ? NULL
+                        : MODELS_IN_PLACE ? (HalTexInfo*)(table + 4 + mat->texture * 0x34)
+                                          : &made[mat->texture];
         matList[i] = (u16)obj_MaterialCreateAuto(mat, t, 0);
     }
+    if (made != NULL)
+        gsys_free(made);
     gsys_free(omat);
 
     sprintf(file, "%s_HOB", name);
@@ -1303,8 +1584,12 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         Assert_Fail("opkg != NULL", kFile, 0x16f);
     Opkg_ReadResource(file, size, opkg);
 
-    u32 srcBase = (u32)opkg;
+    u32 srcBase = (u32)(uintptr_t)opkg;
     u32 base = srcBase;
+    if (!MODELS_IN_PLACE) {
+        opkg = Hob_Build(opkg, &size);      // its pointers are complete
+        srcBase = base = 0;
+    }
     HobFile* fileBlock = NULL;
     if (compile) {
         fileBlock = opkg;
@@ -1313,7 +1598,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
             Assert_Fail("opkg != NULL", kFile, 0x17d);
         hal_MemCopy(opkg, fileBlock, fileBlock->headerSize + 4);
         srcBase = base;
-        base = (u32)opkg;
+        base = (u32)(uintptr_t)opkg;
     }
 #ifdef RE_MODERN_RENDERER
     modern_NotePackage(opkg, compile ? fileBlock->headerSize + 4 : size,
@@ -1321,38 +1606,38 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
 #endif
     for (s32 i = 0; i < (s32)opkg->numModels; i++) {
         ModelDef* def = &opkg->model[i];
-        def->flags = 1;
+        def->flags = MDEFF_SINGLE;
         def->refCount = 0;
         def->blinkFrame = g_RenderFrameCount;
         // These four are relocated even when the offset is 0.
         def->nodeNames = (ModelNodeName*)((u8*)def->nodeNames + base);
-        u32* names = (u32*)((u8*)def->names2C + base);
+        ModelNamedObj* names = (ModelNamedObj*)((u8*)def->names2C + base);
         def->names2C = names;
-        for (u32* n = names; *n != 0; n += 3)
-            *n += base;
+        for (ModelNamedObj* n = names; n->obj != NULL; n++)
+            n->obj = (HalObject*)((u8*)n->obj + base);
         def->locators += base;
         def->shapes = (ModelShape*)((u8*)def->shapes + base);
 
-        Reloc(&def->root, base);
+        RELOC(def->root, base);
         if (def->skeleton != NULL) {
-            u16* skel = (u16*)((u8*)def->skeleton + base);
+            ModelSkeleton* skel = (ModelSkeleton*)((u8*)def->skeleton + base);
             def->skeleton = skel;
-            for (s32 k = 0; k < (s32)skel[0]; k++)
-                *(u32*)((u8*)skel + 8 + k * 8) += base;
-            if (skel[0] != 1 || skel[1] != 1)
-                def->flags &= 0xfffe;
+            for (s32 k = 0; k < (s32)skel->numNodes; k++)
+                skel->entry[k].node = (HalNode*)((u8*)skel->entry[k].node + base);
+            if (skel->numNodes != 1 || skel->numObjects != 1)
+                def->flags &= (u16)~MDEFF_SINGLE;
         }
         for (s32 lod = 0; lod < 4; lod++) {
             if (def->lod[lod] == NULL)
                 continue;
-            u32* list = (u32*)((u8*)def->lod[lod] + base);
+            ModelLodList* list = (ModelLodList*)((u8*)def->lod[lod] + base);
             def->lod[lod] = list;
             s32 k = 0;
-            for (s32 node = 0; node < (s32)*(u16*)list; node++, k++) {
-                for (; list[k + 1] != 0; k++) {
-                    list[k + 1] += base;
+            for (s32 node = 0; node < (s32)list->numNodes; node++, k++) {
+                for (; list->obj[k] != NULL; k++) {
+                    list->obj[k] = (HalObject*)((u8*)list->obj[k] + base);
                     if (lod > 0) {      // LOD 0 objects are relocated through the node tree
-                        HalObject* o = (HalObject*)list[k + 1];
+                        HalObject* o = list->obj[k];
                         o->next = NULL;
                         Model_RelocObjects(o, (s32)base, (s32)srcBase, matList, names);
                         if (tint != NULL)
@@ -1370,19 +1655,19 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
             Model_TintNodes((HalNode*)def->root, (f32*)tint);
 
         if (compile) {
-            Model_CompileNodeTree((HalNode*)def->root, (void**)names);
+            Model_CompileNodeTree(def->root, names);
             for (s32 lod = 1; lod < 4; lod++) {
                 if (def->lod[lod] == NULL)
                     continue;
-                u32* list = (u32*)def->lod[lod];
+                ModelLodList* list = def->lod[lod];
                 s32 k = 0;
-                for (s32 node = 0; node < (s32)*(u16*)list; node++, k++) {
-                    for (; list[k + 1] != 0; k++)
-                        obj_CompileObject((HalObject*)list[k + 1], NULL, NULL);
+                for (s32 node = 0; node < (s32)list->numNodes; node++, k++) {
+                    for (; list->obj[k] != NULL; k++)
+                        obj_CompileObject(list->obj[k], NULL, NULL);
                 }
             }
             def->refCount = 1;
-            def->flags |= 2;
+            def->flags |= MDEFF_KEEP;
         }
 
         s32 hash = 0;

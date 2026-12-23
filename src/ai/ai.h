@@ -5,6 +5,7 @@
 #pragma once
 #include "re/hook.h"
 #include "craft/craft.h"
+#include "world/level_actors.h"
 
 // ---- decompiled (src/ai/ai.c) -------------------------------------------------------------
 s32 __cdecl Ai_GetHealth(AiRec* ai);
@@ -74,14 +75,14 @@ typedef struct AiRayQuery {
     f32  range;             /* +0x14 ray length; cut to the terrain hit */
     s16  done;              /* +0x18 iteration finished */
     u16  pad_1a;
-    f32  hitDist;           /* +0x1c last hit (WorldHit.unk_18) */
+    f32  hitDist;           /* +0x1c last hit (WorldHit.frac) */
     f32  dists[8];          /* +0x20 */
     ObjListIter iter;       /* +0x40 */
     u16  pad_46;
     HalVec3 delta;          /* +0x48 ray vector */
     HalVec3 origin;         /* +0x54 */
 } AiRayQuery;
-_Static_assert(sizeof(AiRayQuery) == 0x60, "AiRayQuery size");
+RE_CHECK_LAYOUT(sizeof(AiRayQuery) == 0x60, "AiRayQuery size");
 
 // Cone query (Ai_FindBestTarget, 0x6c bytes).
 typedef struct AiConeQuery {
@@ -96,7 +97,7 @@ typedef struct AiConeQuery {
     u8   pad_2b;
     u16  ids[32];           /* +0x2c best first; ids[0] = 0xffff when none */
 } AiConeQuery;
-_Static_assert(sizeof(AiConeQuery) == 0x6c, "AiConeQuery size");
+RE_LAYOUT32(AiConeQuery, 0x6c);
 
 void __cdecl Ai_SwapTargets(f32* keys, u16* ids, s32 i, s32 j);
 void __cdecl Ai_SortTargets(f32* keys, u16* ids, s32 lo, s32 hi);   // quicksort, smallest key first
@@ -120,7 +121,7 @@ void __cdecl Ai_UpdateGun(void* ai, f32 dt, s32 unused, s32 which);
 // AiPath / AiRoam: AiRec.move (craft.h). Mode in AiRec.moveMode: 1 path, 2 roam in a sphere,
 // 3 roam in a box, 4 follow. Ai_ForwardHit (0x403c00) is bound in Objects/objects.h.
 // Line-of-fire check of gun `which` (0, 1 or an AiGun*): 1 = may fire (ai_movement.c).
-u8 __cdecl AiMove_GunAimSpeed(void* ai, ObjFrame* gunFrame, s32 which, f32* out);
+u8 __cdecl AiMove_GunAimSpeed(void* ai, ObjFrame* gunFrame, intptr_t which, f32* out);
 u8 __cdecl AiMove_Lookahead(void* ai, ObjBody* target, f32 dist, s32 which, f32* out);
 // Lead: where target (pos, fwd, up, vel) is once a shot of shotSpeed covers the distance.
 void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out);
@@ -128,10 +129,10 @@ void __cdecl AiMove_SteerToward(void* from, f32* target, f32 shotSpeed, f32* out
 f32 __cdecl AiMove_AvoidTerrain(f32* origin, f32* dir, u16 selfId, u16* outId, f32 range, f32 stopDist,
                                 f32* outDist, f32* outNormal, u32 flags, u8* outHits);
 void __cdecl Ai_CountMode1(GameObj* obj);
-u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
+u8 __cdecl AiMove_StartPath(AiRec* ai, PathActor* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth,
                               u8 reset);
-u8 __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
-u8 __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44);
+u8 __cdecl AiMove_StartPathA(AiRec* ai, void* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth);
+u8 __cdecl AiMove_StartPathB(AiRec* ai, PathActor* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth);
 u8 __cdecl AiMove_SetVariance(AiRec* ai, f32 maxVariance, f32 b, f32 turnLimit);
 void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset);
 void __cdecl AiMove_Update(AiRec* ai, f32 dt);
@@ -147,8 +148,8 @@ void __cdecl AiMove_SetSpeed(AiRec* ai, f32 speed, f32 minSpeed, f32 blendTime, 
 f32 __cdecl AiMove_GetSpeed(AiRec* ai);
 void __cdecl AiMove_Stop(AiRec* ai);
 f32 __cdecl AiMove_SetVar40(AiRec* ai, f32 value);
-u8 __cdecl AiMove_StartRoam(AiRec* ai, u8* area, f32 speed, f32 turnRate);      // mode 2 (sphere)
-u8 __cdecl AiMove_StartRoamBox(AiRec* ai, u8* area, f32 speed, f32 turnRate);   // mode 3 (box)
+u8 __cdecl AiMove_StartRoam(AiRec* ai, void* area, f32 speed, f32 turnRate);      // mode 2 (sphere)
+u8 __cdecl AiMove_StartRoamBox(AiRec* ai, void* area, f32 speed, f32 turnRate);   // mode 3 (box)
 u8 __cdecl AiMove_SetRoam(AiRec* ai, f32 period, f32 periodVar, f32 angle, f32 angleVar, f32 turnRate);
 u8 __cdecl AiMove_SetRoamBox(AiRec* ai, f32 period, f32 periodVar, f32 angle, f32 angleVar, f32 turnRate);
 void __cdecl AiMove_UpdateRoam(AiRec* ai, f32 dt);

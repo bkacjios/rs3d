@@ -9,9 +9,10 @@
 
 #include <windows.h>
 
-#define g_hInstance          RE_GLOBAL(0x00796620, HINSTANCE)
-#define g_CmdLine            RE_GLOBAL(0x00796624, char*)
-#define g_hMainWnd           RE_GLOBAL(0x00796628, HWND)
+RE_VAR(0x00796620, HINSTANCE, g_hInstance);
+RE_VAR(0x00796624, char *, g_CmdLine);
+RE_VAR_DEF(0x00796624, 0x4, char *, g_CmdLine);
+RE_VAR(0x00796628, void *, g_hMainWnd);
 #define g_LogWindowId        RE_GLOBAL(0x0079662C, u16)
 #define g_OsMinorVersion     RE_GLOBAL(0x00796630, u32)
 #define g_OsMajorVersion     RE_GLOBAL(0x00796634, u32)
@@ -23,7 +24,8 @@
 #define g_AppActive          RE_GLOBAL(0x00796650, u8)
 #define g_LogWindowEnabled   RE_GLOBAL(0x00796651, u8)
 #define g_LogFileEnabled     RE_GLOBAL(0x00796652, u8)
-#define g_AppDesc            RE_GLOBAL(0x007905C8, AppDescriptor*)
+RE_VAR(0x007905C8, AppDescriptor *, g_AppDesc);
+RE_VAR_DEF(0x007905C8, 0x4, AppDescriptor *, g_AppDesc);
 #define g_halDriverType      RE_GLOBAL(0x00790830, u8)   // 0 Glide, 1/2 D3D, 0xff none yet
 #define g_SoundInitialized   RE_GLOBAL(0x006DF510, u8)
 #define g_MessageLoopRunning RE_GLOBAL(0x006DF520, u8)
@@ -31,7 +33,7 @@
 #ifdef RE_MODERN_RENDERER
 extern VideoDeviceList g_VideoDevices;   // gsys_boot.c
 #else
-#define g_VideoDevices       RE_GLOBAL(0x006DF628, VideoDeviceList)
+RE_VAR(0x006DF628, VideoDeviceList, g_VideoDevices);
 #endif
 
 // Original helpers.
@@ -82,7 +84,7 @@ void __fastcall gsys_QueueKeyChar(u32 ch, u16 scan, u8 released);   // gsys/gsys
 // 00587670: window procedure of the main window ("HALClass").
 // Everything except key messages, (de)activation and a few system commands goes
 // to DefWindowProc. Messages are ignored until WinMain's message loop is running.
-s32 __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, u32 wParam, s32 lParam)
+LRESULT __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, WPARAM wParam, LPARAM lParam)
 {
     switch (msg) {
     case WM_CREATE:
@@ -134,7 +136,7 @@ s32 __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, u32 wParam, s32 lParam)
         if (g_MessageLoopRunning) {
             // The original passes 1 for key down, 0 for key up (the parameter
             // is named `released` in gsys_QueueKeyChar but holds the down state).
-            gsys_QueueKeyChar(wParam, (u16)(((u32)lParam >> 16) & 0x1ff), 1);
+            gsys_QueueKeyChar((u32)wParam, (u16)(((u32)lParam >> 16) & 0x1ff), 1);
             return 0;
         }
         break;
@@ -142,7 +144,7 @@ s32 __stdcall gsys_MainWndProc(HWND hwnd, u32 msg, u32 wParam, s32 lParam)
     case WM_KEYUP:
     case WM_SYSKEYUP:
         if (g_MessageLoopRunning) {
-            gsys_QueueKeyChar(wParam, (u16)(((u32)lParam >> 16) & 0x1ff), 0);
+            gsys_QueueKeyChar((u32)wParam, (u16)(((u32)lParam >> 16) & 0x1ff), 0);
             return 0;
         }
         break;
@@ -261,7 +263,7 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
                             g_SoundInitialized = 1;
                             if (sndInit(g_AppDesc->sound.sampleRate, g_AppDesc->sound.enabled,
                                         g_AppDesc->sound.voices, g_AppDesc->sound.channels, 1,
-                                        g_AppDesc->sound.unk_08, g_AppDesc->sound.qualityFlags,
+                                        g_AppDesc->sound.numStudios, g_AppDesc->sound.qualityFlags,
                                         g_hMainWnd) != 0) {
                                 gsys_FatalError("Could not initialize SAL/MOSysFX.");
                                 gsys_ShutdownInput();
@@ -291,9 +293,9 @@ s32 __stdcall App_WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, char* cm
                                 devIdx = g_AppDesc->hal.videoDevice;
                                 ddevice = (devIdx == 0xff) ? 0 : g_VideoDevices.ddrawDevice[devIdx];
                                 if (!hal_Init(g_AppDesc->video.width, g_AppDesc->video.height,
-                                              g_AppDesc->video.bpp, g_AppDesc->hal.unk_08,
-                                              g_AppDesc->hal.unk_0a, 0, g_AppDesc->video.unk_09,
-                                              driver, g_AppDesc->hal.unk_00, ddevice)) {
+                                              g_AppDesc->video.bpp, g_AppDesc->hal.borderTop,
+                                              g_AppDesc->hal.borderBottom, 0, g_AppDesc->video.unk_09,
+                                              driver, g_AppDesc->hal.vsync, ddevice)) {
                                     ddraw_Shutdown();
                                     gsys_FatalError("Could not initialize HAL.");
                                     sndQuit();

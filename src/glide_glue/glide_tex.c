@@ -10,6 +10,14 @@
 #include <string.h>
 #include "re/hook.h"
 #include "glide_glue/glide.h"
+RE_VAR_DEF(0x0072E4E8, 0x8, GlideTexBlock*[2], g_glideTexUsed);
+RE_VAR_DEF(0x0072E4F0, 0x8, GlideTexBlock*[2], g_glideTexFree);
+RE_VAR_DEF(0x0072E500, 0x4000, GlidePaletteSlot[0x800], g_glidePalettes);
+RE_VAR_DEF(0x00732500, 0x2000, GlideTexture*[0x800], g_glideTextures);
+
+// tested by glide_TexInit (& 0x1000). The address is inside the renderer's list, entry 556: nothing else is known to be there.
+RE_VAR(0x0073DD20, u32[0x1000], g_halSolidList);
+#define g_glideDriverCaps     (g_halSolidList[0x8B3])
 
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
@@ -24,7 +32,7 @@ RE_FUNC(0x0057D780, void*, __fastcall, hal_BlitP4ToP8Keyed, (void* dst, u16 dstW
 RE_FUNC(0x0057DC70, void*, __fastcall, hal_BlitP8ToP8Keyed, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* paletteRGB, const u8* keyRGB));
 RE_FUNC(0x0057E9E0, void*, __fastcall, hal_Blit1555To16,
         (void* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits,
-         u8 aShift, u8 aBits, const u8* keyRGB, u32 planeMode, const u32* alphaInfo));
+         u8 aShift, u8 aBits, const u8* keyRGB, u32 planeMode, const HalAlphaPlane* alphaInfo));
 RE_FUNC(0x0057F430, void*, __fastcall, hal_BlitRGBA32To16,
         (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u8 rShift, u8 rBits, u8 gShift, u8 gBits, u8 bShift, u8 bBits,
          u8 aShift, u8 aBits, u32 unused));
@@ -36,8 +44,8 @@ RE_FUNC(0x0057DEA0, void*, __fastcall, hal_BlitIA44ToAI44, (void* dst, u16 dstW,
 RE_FUNC(0x0057E920, void*, __fastcall, hal_BlitIA88ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 unused));
 RE_FUNC(0x0057CAE0, void*, __fastcall, hal_BlitI4ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags));
 RE_FUNC(0x0057E200, void*, __fastcall, hal_BlitI8ToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, const u8* keyIndex, u32 flags));
-RE_FUNC(0x0057CE90, void*, __fastcall, hal_BlitI4AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const u32* alphaInfo));
-RE_FUNC(0x0057E3A0, void*, __fastcall, hal_BlitI8AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const u32* alphaInfo));
+RE_FUNC(0x0057CE90, void*, __fastcall, hal_BlitI4AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const HalAlphaPlane* alphaInfo));
+RE_FUNC(0x0057E3A0, void*, __fastcall, hal_BlitI8AlphaPlaneToAI88, (void* dst, u16 dstW, u16 dstH, const u8* src, u16 srcW, u16 srcH, u32 planeMode, const HalAlphaPlane* alphaInfo));
 
 // ------------------------------------------------------------------ TMU memory (free / used block lists)
 
@@ -49,7 +57,7 @@ u8 glide_TexMemInit(void)
     g_glideTexFree[0] = NULL;
     g_glideTexFree[1] = NULL;
     for (s32 t = 0; t < g_glideNumTmus; t++) {
-        GlideTexBlock* blk = gsys_malloc(0x1c, 0);
+        GlideTexBlock* blk = gsys_malloc(sizeof(GlideTexBlock), 0);
         if (blk == NULL)
             return 0;
         g_glideTexFree[t] = blk;
@@ -170,7 +178,7 @@ u8 __fastcall glide_TexBlockTake(GlideTexBlock* freeBlk, GlideTexBlock** out, u3
                 blk->next->prev = blk->prev;
             gsys_free(blk);
         }
-        GlideTexBlock* nb = gsys_malloc(0x1c, 0);
+        GlideTexBlock* nb = gsys_malloc(sizeof(GlideTexBlock), 0);
         if (nb == NULL)
             return 0;
         nb->start = start;
@@ -611,7 +619,7 @@ void __fastcall glide_TexConvert(u8* dst, u16 texIdx, u8** mip, u8* palette, u8 
     for (u32 lvl = 0; lvl < tex->numLods; lvl++) {
         u16 fl = tex->flags;
         u8* s = mip[lvl];
-        u32 alphaInfo[2];
+        HalAlphaPlane alphaInfo;
         switch (fl & 0xf) {
         case 0:   // CI4
             if (fl & 0x8000)
@@ -627,13 +635,13 @@ void __fastcall glide_TexConvert(u8* dst, u16 texIdx, u8** mip, u8* palette, u8 
             break;
         case 2:   // ARGB1555 -> 4444 with an alpha plane, else 1555
             if (fl & 0x800) {
-                alphaInfo[0] = (u32)mip[lvl + 1];
-                alphaInfo[1] = alphaPlaneShift;
-                dst = hal_Blit1555To16(dst, dstW, dstH, (const u16*)s, srcW, srcH, 8, 4, 4, 4, 0, 4, 0xc, 4, NULL, 1, alphaInfo);
+                alphaInfo.plane = mip[lvl + 1];
+                alphaInfo.shift = alphaPlaneShift;
+                dst = hal_Blit1555To16(dst, dstW, dstH, (const u16*)s, srcW, srcH, 8, 4, 4, 4, 0, 4, 0xc, 4, NULL, 1, &alphaInfo);
             } else if (fl & 0x400) {
-                alphaInfo[0] = (u32)mip[lvl + 1];
-                alphaInfo[1] = alphaPlaneShift;
-                dst = hal_Blit1555To16(dst, dstW, dstH, (const u16*)s, srcW, srcH, 8, 4, 4, 4, 0, 4, 0xc, 4, NULL, 2, alphaInfo);
+                alphaInfo.plane = mip[lvl + 1];
+                alphaInfo.shift = alphaPlaneShift;
+                dst = hal_Blit1555To16(dst, dstW, dstH, (const u16*)s, srcW, srcH, 8, 4, 4, 4, 0, 4, 0xc, 4, NULL, 2, &alphaInfo);
             } else {
                 dst = hal_Blit1555To16(dst, dstW, dstH, (const u16*)s, srcW, srcH, 0xa, 5, 5, 5, 0, 5, 0xf, 1, key, 0, NULL);
             }
@@ -648,13 +656,13 @@ void __fastcall glide_TexConvert(u8* dst, u16 texIdx, u8** mip, u8* palette, u8 
             if (fl & 0x8000) {
                 dst = hal_BlitIA44ToAI44(dst, dstW, dstH, s, srcW, srcH, 0);
             } else if (fl & 0x800) {
-                alphaInfo[0] = (u32)mip[lvl + 1];
-                alphaInfo[1] = alphaPlaneShift;
-                dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 1, alphaInfo);
+                alphaInfo.plane = mip[lvl + 1];
+                alphaInfo.shift = alphaPlaneShift;
+                dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 1, &alphaInfo);
             } else if (fl & 0x400) {
-                alphaInfo[0] = (u32)mip[lvl + 1];
-                alphaInfo[1] = alphaPlaneShift;
-                dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 2, alphaInfo);
+                alphaInfo.plane = mip[lvl + 1];
+                alphaInfo.shift = alphaPlaneShift;
+                dst = hal_BlitI4AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 2, &alphaInfo);
             } else if (fl & 0x2000) {
                 dst = hal_BlitI4ToAI88(dst, dstW, dstH, s, srcW, srcH, NULL, 4);
             } else {
@@ -667,13 +675,13 @@ void __fastcall glide_TexConvert(u8* dst, u16 texIdx, u8** mip, u8* palette, u8 
             } else if (fl & 0x2000) {
                 dst = hal_BlitI8ToAI88(dst, dstW, dstH, s, srcW, srcH, NULL, 4);
             } else if (fl & 0x800) {
-                alphaInfo[0] = (u32)mip[lvl + 1];
-                alphaInfo[1] = alphaPlaneShift;
-                dst = hal_BlitI8AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 1, alphaInfo);
+                alphaInfo.plane = mip[lvl + 1];
+                alphaInfo.shift = alphaPlaneShift;
+                dst = hal_BlitI8AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 1, &alphaInfo);
             } else if (fl & 0x400) {
-                alphaInfo[0] = (u32)mip[lvl + 1];
-                alphaInfo[1] = alphaPlaneShift;
-                dst = hal_BlitI8AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 2, alphaInfo);
+                alphaInfo.plane = mip[lvl + 1];
+                alphaInfo.shift = alphaPlaneShift;
+                dst = hal_BlitI8AlphaPlaneToAI88(dst, dstW, dstH, s, srcW, srcH, 2, &alphaInfo);
             } else {
                 dst = hal_BlitI8ToAI88(dst, dstW, dstH, s, srcW, srcH, key, 0);
             }
@@ -735,7 +743,7 @@ u16 __fastcall glide_TexCreate(u16 replaceIdx, u8** mip, u8* palette, u16 width,
     } while (idx < 0x800);
     if (idx == 0x800)
         return 0xffff;
-    GlideTexture* tex = gsys_malloc(0x7c, 0);
+    GlideTexture* tex = gsys_malloc(sizeof(GlideTexture), 0);
     g_glideTextures[idx] = tex;
     if (tex == NULL)
         return 0xffff;
@@ -834,7 +842,7 @@ void __fastcall glide_TexLock(u16 texIdx, HalTexLock* lock)
 {
     GlideTexture* tex = g_glideTextures[texIdx];
     lock->bufferSize = tex->texMemSize;
-    lock->texIdx = (u32)tex->texels;
+    lock->texIdx = (u32)(uintptr_t)tex->texels;
     memcpy(lock->colourKey, &tex->colourKey, 4);   // unaligned dword store at +6 in the original
     u16 flags = tex->flags;
     lock->texFlags = flags;
@@ -854,7 +862,10 @@ void __fastcall glide_TexUnlock(HalTexLock* lock, u8* src)
     u16 kind = flags & 0xf;
     if (kind == 0 || kind == 1)
         texBytes -= glide_LockPaletteBytes(flags);
-    hal_MemCopy((u8*)lock->texIdx, src, texBytes);
+    // lock->texIdx is the texel pointer, which fits only in 32 bits
+    u8* texels = sizeof(void*) == 4 ? (u8*)(uintptr_t)lock->texIdx
+                                    : g_glideTextures[g_halMaterials[lock->matIdx].texture]->texels;
+    hal_MemCopy(texels, src, texBytes);
     flags = lock->texFlags;
     kind = flags & 0xf;
     if (kind == 0 || kind == 1) {

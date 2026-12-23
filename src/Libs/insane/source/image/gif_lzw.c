@@ -9,7 +9,8 @@
 
 typedef s32(__cdecl *LzwReadFn)(void *f, void *buf, s32 len);
 
-#define g_lzwFile       RE_GLOBAL(0x006CAB64, void **)   // FILE.io table, slot 2 = Read
+RE_VAR(0x006CAB64, void**, g_lzwFile);  // FILE.io table, slot 2 = Read
+RE_VAR_DEF(0x006CAB64, 0x4, void**, g_lzwFile);
 #define g_lzwPrevCode   RE_GLOBAL(0x006C5C20, s16)
 #define g_lzwInitBits   RE_GLOBAL(0x006C5C24, s16)
 #define g_lzwByte       RE_GLOBAL(0x006C5C28, u8)        // byte the next code starts in
@@ -20,7 +21,8 @@ typedef s32(__cdecl *LzwReadFn)(void *f, void *buf, s32 len);
 #define g_lzwClear      RE_GLOBAL(0x006CAB74, s32)
 #define g_lzwStack      RE_ARRAY(0x006CAB78, u8)
 #define g_lzwEnd        RE_GLOBAL(0x006CBF08, s32)
-#define g_lzwSp         RE_GLOBAL(0x006CBF0C, u8 *)
+RE_VAR(0x006CBF0C, u8 *, g_lzwSp);
+RE_VAR_DEF(0x006CBF0C, 0x4, u8 *, g_lzwSp);
 #define g_lzwBits       RE_GLOBAL(0x006CBF10, s16)
 #define g_lzwFirstByte  RE_GLOBAL(0x006CBF14, u16)
 #define g_lzwCleared    RE_GLOBAL(0x006CBF18, s32)
@@ -29,8 +31,8 @@ typedef s32(__cdecl *LzwReadFn)(void *f, void *buf, s32 len);
 #define g_lzwMaxCode    RE_GLOBAL(0x006CE63C, s16)
 #define g_lzwTableSize  RE_GLOBAL(0x00638FF8, s16)       // 0x1000
 #define g_lzwMasks      RE_ARRAY(0x00639010, u8)         // 0, 1, 3, 7 ... 0xff
-#define g_lzwPrefix     RE_GLOBAL(0x0063901C, s16 *)
-#define g_lzwSuffix     RE_GLOBAL(0x00639020, u8 *)
+RE_VAR(0x0063901C, s16 *, g_lzwPrefix);
+RE_VAR(0x00639020, u8 *, g_lzwSuffix);
 
 s16 __cdecl GifLzw_NextCode(void *file);
 s16 __cdecl GifLzw_NextByte(void *file);
@@ -167,3 +169,9 @@ s16 __cdecl GifLzw_NextByte(void *file)
     return g_lzwBlock[g_lzwBlockPos++];
 }
 RE_HOOK(0x0053EEFF, GifLzw_NextByte);
+
+RE_VAR_DATA(0x0063901C, 0x4, s16 *, g_lzwPrefix,
+(s16*)RE_ADDR(0x006CBF20));
+
+RE_VAR_DATA(0x00639020, 0x4, u8 *, g_lzwSuffix,
+(u8*)RE_ADDR(0x006C5D38));

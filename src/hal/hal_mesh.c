@@ -16,7 +16,7 @@ RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
 RE_FUNC(0x0056A2C0, void, __cdecl, hal_ResetFrameDL, (void));
 RE_FUNC(0x0056BFA0, void, __fastcall, hal_ObjectBeginDL, (HalObject* obj));
-RE_FUNC(0x0056BE90, u8*, __cdecl, hal_NextSortStamp, (void));
+RE_FUNC(0x0056BE90, HalSortNode*, __cdecl, hal_NextSortStamp, (void));
 RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
 RE_FUNC(0x0056BEF0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
 RE_FUNC(0x0056BF40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
@@ -28,20 +28,24 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
 
 #define g_halMaterials     RE_ARRAY(0x0079ae80, HalMaterial)
 #define g_halDriverType    RE_GLOBAL(0x00790830, u8)
-#define g_halDLEnd         RE_GLOBAL(0x007ace80, u8*)
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 #define g_halSortStamp     RE_GLOBAL(0x00797e60, u8)
 #define g_halSortTabA      RE_ARRAY(0x00747188, u8)     // [0x1002] stamp per opaque bucket
 #define g_halSortTabB      RE_ARRAY(0x00742d60, u8)     // [0x400] stamp per translucent bucket
-#define g_halSortHeadA     RE_ARRAY(0x00743180, void*)  // [0x1002] list heads
-#define g_halSortHeadB     RE_ARRAY(0x00741d60, void*)  // [0x400] list heads
+RE_VAR(0x00743180, HalSortNode*[4098], g_halSortHeadA);  // [0x1002] list heads
+RE_VAR_DEF(0x00743180, 0x4008, HalSortNode*[4098], g_halSortHeadA);
+RE_VAR(0x00741D60, HalSortNode*[1024], g_halSortHeadB);  // [0x400] list heads
+RE_VAR_DEF(0x00741D60, 0x1000, HalSortNode*[1024], g_halSortHeadB);
 #define g_halNoColourKeySplit RE_GLOBAL(0x0079081a, u8)
-#define g_halSolidList     RE_ARRAY(0x0073dd20, HalSolidEntry)
+RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
 #define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
-#define g_halTransList     RE_ARRAY(0x00797e80, HalTransEntry)
+RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);
+RE_VAR_DEF(0x00797E80, 0x3000, HalTransEntry[512], g_halTransList);
 #define g_halTransCount    RE_GLOBAL(0x00796654, u32)
-#define g_halTransBuckets  RE_ARRAY(0x00796660, HalTransEntry*)
+RE_VAR(0x00796660, HalTransEntry*[0x600], g_halTransBuckets);
+RE_VAR_DEF(0x00796660, 0x1800, HalTransEntry*[0x600], g_halTransBuckets);
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
-#define g_halMatrixPoolCur RE_GLOBAL(0x0073d7c4, HalMatrix*)
+RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
 
 
 // Reserve n bytes for a command: continue in a fresh block when the current one is full.
@@ -59,13 +63,6 @@ static inline u8* Reserve(u8* dl, u32 n)
 static inline void Put16(u8* d, u32 off, u16 v) { memcpy(d + off, &v, 2); }
 static inline void Put32(u8* d, u32 off, u32 v) { memcpy(d + off, &v, 4); }
 static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
-
-// One sort-list node (8 bytes, allocated sequentially from the scratch table).
-typedef struct SortNode SortNode;
-struct SortNode {
-    SortNode* next;
-    u32* poly;
-};
 
 
 // 0056b460: 1 if the texture has a colour key (the only flag the mesh compiler cares about).
@@ -98,7 +95,7 @@ RE_HOOK(0x0056B460, hal_TexGetFlags);
 // `prevFlags` is the previous polygon's flags (callers pass ~flags for the first one, forcing
 // the cull op); a DLOP_CULL is emitted when bit 0x80 differs. Returns this polygon's flags.
 // dl is advanced past the emitted commands. (obj and view are unused.)
-u32 __fastcall hal_EmitPolygon(u8** dlp, u32* poly, u32 obj, u32 prevFlags, u32 view)
+u32 __fastcall hal_EmitPolygon(u8** dlp, u32* poly, HalObject* obj, u32 prevFlags, HalView* view)
 {
     (void)obj;
     (void)view;
@@ -210,7 +207,7 @@ static u8* EmitObjectHeader(u8* dl, HalObject* obj, HalView* view)
     dl[0] = DLOP_LIGHTING;
     dl[1] = ~(obj->flags >> 20) & 1;
     dl += 4;
-    dl = Reserve(dl, 0x14);
+    dl = Reserve(dl, sizeof(HalDLVertices));
     HalDLVertices* v = (HalDLVertices*)dl;
     dl[0] = DLOP_VERTICES;
     dl[1] = obj->flags & 1;
@@ -219,7 +216,7 @@ static u8* EmitObjectHeader(u8* dl, HalObject* obj, HalView* view)
     v->normals = obj->normals;
     v->count = obj->numVerts;
     v->normalCount = obj->numNormals;
-    return dl + 0x14;
+    return dl + sizeof(HalDLVertices);
 }
 
 // Trailer: pop lights, lighting off, end of list.
@@ -247,7 +244,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
     hal_ObjectBeginDL(obj);
     bool hasOpaque = false;
     bool hasTrans = false;
-    SortNode* node = (SortNode*)hal_NextSortStamp();
+    HalSortNode* node = hal_NextSortStamp();
     const u8 stamp = g_halSortStamp;
 
     // pass 1: bucket every polygon
@@ -274,10 +271,10 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
                     idx = TransBucket(modelView, obj, p);
                     if (IsDecal(flags))
                         idx |= 0x200;
-                    SortNode* n = node++;
+                    HalSortNode* n = node++;
                     n->poly = p;
                     if (g_halSortTabB[idx] == stamp) {
-                        n->next = (SortNode*)g_halSortHeadB[idx];
+                        n->next = g_halSortHeadB[idx];
                     } else {
                         n->next = NULL;
                         g_halSortTabB[idx] = stamp;
@@ -286,10 +283,10 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
                 } else {
                     if (IsDecal(flags))
                         idx |= 1;
-                    SortNode* n = node++;
+                    HalSortNode* n = node++;
                     n->poly = p;
                     if (g_halSortTabA[idx] == stamp) {
-                        n->next = (SortNode*)g_halSortHeadA[idx];
+                        n->next = g_halSortHeadA[idx];
                     } else {
                         n->next = NULL;
                         g_halSortTabA[idx] = stamp;
@@ -322,7 +319,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
         for (u32 idx = 0; idx < 0x1002; idx++) {
             if (g_halSortTabA[idx] != stamp)
                 continue;
-            SortNode* n = (SortNode*)g_halSortHeadA[idx];
+            HalSortNode* n = g_halSortHeadA[idx];
             dl = Reserve(dl, 4);
             dl[0] = DLOP_SORT_PASS;
             dl[1] = idx & 1;
@@ -334,7 +331,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
             }
             u32 state = ~n->poly[0];
             do {
-                state = hal_EmitPolygon(&dl, n->poly, (u32)obj, state, (u32)view);
+                state = hal_EmitPolygon(&dl, n->poly, obj, state, view);
                 n = n->next;
             } while (n);
         }
@@ -374,7 +371,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
         for (int idx = 0x3ff; idx >= 0; idx--) {
             if (g_halSortTabB[idx] != stamp)
                 continue;
-            SortNode* n = (SortNode*)g_halSortHeadB[idx];
+            HalSortNode* n = g_halSortHeadB[idx];
             u32 state = ~n->poly[0];
             do {
                 u32 mat = n->poly[2] >> 16;
@@ -386,7 +383,7 @@ u32 __fastcall hal_BuildMeshDL(HalMatrix* modelView, HalMatrix* viewToModel, Hal
                     dl = hal_EmitTransMaterial(dl, (u16)mat, obj->flags, ~n->poly[0] & 4);
                     prevMat = mat;
                 }
-                state = hal_EmitPolygon(&dl, n->poly, (u32)obj, state, (u32)view);
+                state = hal_EmitPolygon(&dl, n->poly, obj, state, view);
                 n = n->next;
             } while (n);
         }

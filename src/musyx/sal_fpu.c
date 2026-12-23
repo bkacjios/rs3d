@@ -70,7 +70,7 @@ struct SalFpuTapDelay { uint32_t frames, pad; };
 #define g_salFpuMagicRound   RE_GLOBAL(0x00641354, float)           // 1.5 * 2^23
 #define g_salFpuDeclickDecay RE_GLOBAL(0x00641358, float)           // 0.98
 #define g_salFpuRvTaps       RE_GLOBAL(0x006E19C0, uint32_t)        // reverb: number of taps
-#define g_salFpuRvBuf        RE_GLOBAL(0x006E19C4, float*)          // delay ring (L, R pairs)
+RE_VAR(0x006E19C4, float *, g_salFpuReverbBuf);  // delay ring (L, R pairs)
 #define g_salFpuRvPos        RE_GLOBAL(0x006E19C8, uint32_t)
 #define g_salFpuRvMask       RE_GLOBAL(0x006E19CC, uint32_t)
 #define g_salFpuRvInL        RE_GLOBAL(0x006E19D0, float)           // taps back into the ring
@@ -87,8 +87,10 @@ struct SalFpuTapDelay { uint32_t frames, pad; };
 #define g_hwOutputRate       RE_GLOBAL(0x006E1B74, int32_t)         // shared with engine 1
 #define g_salFpuFormat       RE_GLOBAL(0x006E1B78, uint32_t)        // 8 / 9 = 8-bit mono / stereo, else 16-bit; bit 1 swaps L and R
 #define g_salFpuTickMs       RE_GLOBAL(0x006E1B7C, float)           // ms per Mix call
-#define g_salFpuAuxBus       RE_GLOBAL(0x006E1B80, float*)
-#define g_salFpuDryBus       RE_GLOBAL(0x006E1B84, float*)
+RE_VAR(0x006E1B80, float *, g_salFpuAuxBus);
+RE_VAR_DEF(0x006E1B80, 0x4, float *, g_salFpuAuxBus);
+RE_VAR(0x006E1B84, float *, g_salFpuDryBus);
+RE_VAR_DEF(0x006E1B84, 0x4, float *, g_salFpuDryBus);
 #define g_salFpuPrevL        RE_GLOBAL(0x006E1B88, float)           // the bus's last frame before MixVoiceAdd
 #define g_salFpuPrevR        RE_GLOBAL(0x006E1B8C, float)
 #define g_salFpuFlags        RE_GLOBAL(0x006E1B90, uint8_t)         // bit 0: interpolation allowed
@@ -592,7 +594,7 @@ static void salFpu_Out8StereoSum(const float* a, const float* b, uint8_t* out, u
 // the flag that turns it on.
 static void salFpu_Reverb(float* bus, uint32_t frames)
 {
-    float* ring = g_salFpuRvBuf;
+    float* ring = g_salFpuReverbBuf;
     uint32_t mask = g_salFpuRvMask, pos = g_salFpuRvPos;
     do {
         double tapL = 0, tapR = 0;

@@ -7,23 +7,25 @@ RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (void *node, void *where, s32
 
 #define g_fettClassCount RE_GLOBAL(0x00659988, s32)
 #define g_fettObjectCount RE_GLOBAL(0x00659984, s32)
-#define CLASS_ENTRY(i) (&RE_ARRAY(0x006596F0, s32)[(i) * 3])   // vtbl, name, menu text
 
 typedef struct ShareHost {   // g_LecShare (0x708614), the slots used here
     void *slot0_1[2];
-    void *(*Acquire)(const char *type, void *entry);   // +0x08
+    void *(* Acquire)(const char *type, void *entry);   // +0x08
     void *slot3_5[3];
-    void *(*Enumerate)(const char *type, s32 index);   // +0x18
-    s32 (*Count)(const char *type);                    // +0x1c
+    void *(* Enumerate)(const char *type, s32 index);   // +0x18
+    s32 (* Count)(const char *type);                    // +0x1c
 } ShareHost;
+RE_VAR(0x00708614, ShareHost *, g_LecShare);
+RE_VAR(0x00659930, const char *[20], g_fettClassNames);   // names of the classes, for the "Choose an object type" dialog
+RE_VAR_DEF(0x00659930, 0x50, const char *[20], g_fettClassNames);
 
 // 004ec7e6: acquires every published SCROBJECT class into the class table at 0x6596f0
-// (vtbl, name, menu text; hotkey char at 0x6597e8, name copy at 0x659930).
+// (vtbl, name, menu text; hotkey char at 0x6597e8, name copy in g_fettClassNames).
 s32 __cdecl FettObject_EnumerateClasses(void)
 {
-    ShareHost *host = RE_GLOBAL(0x00708614, ShareHost *);
+    ShareHost *host = g_LecShare;
     g_fettObjectCount = 0;
-    LecList_Init((void *)RE_ADDR(0x007085F0));
+    LecList_Init((void *)&g_fettObjList);
     g_fettClassCount = 0;
     s32 count = host->Count("SCROBJECT");
     for (s32 i = 0; i < count; i++) {
@@ -32,17 +34,17 @@ s32 __cdecl FettObject_EnumerateClasses(void)
             Insane_ErrorPrintf("%s line %d: GetEntry Error.", "D:\\Scoundrel\\Code\\Fett\\source\\Object.c", 0xc7);
             return -1;
         }
-        s32 *c = CLASS_ENTRY(g_fettClassCount);
-        c[0] = (s32)host->Acquire("SCROBJECT", entry);
-        if (c[0] == 0) {
+        FettClass *c = &g_fettClasses[g_fettClassCount];
+        c->vtbl = (FettScrObjVtbl *)host->Acquire("SCROBJECT", entry);
+        if (c->vtbl == NULL) {
             Insane_ErrorPrintf("%s line %d: GetEntry Error.", "D:\\Scoundrel\\Code\\Fett\\source\\Object.c", 0xcf);
             return -2;
         }
-        FettScrObjVtbl *vt = (FettScrObjVtbl *)c[0];
-        c[1] = (s32)vt->Describe(0);
-        c[2] = (s32)vt->Describe(3);
+        FettScrObjVtbl *vt = c->vtbl;
+        c->name = (const char *)vt->Describe(0);
+        c->menuText = (const char *)vt->Describe(3);
         RE_ARRAY(0x006597E8, s32)[g_fettClassCount] = *vt->Describe(5);
-        RE_ARRAY(0x00659930, s32)[g_fettClassCount] = c[1];
+        g_fettClassNames[g_fettClassCount] = c->name;
         g_fettClassCount++;
     }
     return 0;
@@ -58,11 +60,11 @@ FettObject *__cdecl FettObject_Create(const char *name, s32 classIndex)
         Insane_ErrorPrintf("%s line %d: Invalid Object Type.", "D:\\Scoundrel\\Code\\Fett\\source\\Object.c", 0x11f);
         return 0;
     }
-    FettScrObjVtbl *vt = (FettScrObjVtbl *)*CLASS_ENTRY(classIndex);
+    FettScrObjVtbl *vt = g_fettClasses[classIndex].vtbl;
     if (vt->Create(&obj) != 0)
         return 0;
     obj->vtbl = vt;
-    LecList_Insert(&obj->node, (void *)RE_ADDR(0x007085F0), 0);
+    LecList_Insert(&obj->node, (void *)&g_fettObjList, 0);
     Crt_Strcpy(obj->name, name);
     obj->classIndex = classIndex;
     obj->rect.x = 0;
@@ -77,9 +79,9 @@ FettObject *__cdecl FettObject_Create(const char *name, s32 classIndex)
     obj->anchors[2][1] = 100;
     obj->anchors[3][0] = 0;
     obj->anchors[3][1] = 100;
-    obj->unk_06c = -1;
+    obj->borderColor = -1;
     obj->color = 0xffffffff;
-    obj->unk_074 = 0;
+    obj->backColor = 0;
     g_fettObjectCount++;
     return obj;
 }
@@ -155,8 +157,9 @@ RE_HOOK(0x004F00A7, FettObject_HitHandle);
 // ---- obj_ObjectSetVal / obj_ObjectGetVal ----------------------------------------------------------
 // Property access of the script natives. Message 0x101.. are the generic properties; anything else goes to the class
 // (vtbl SetValue +0x44 / GetValue +0x48) and its result is returned. The generic properties return 0.
-#define OBJ_LAID_OUT_FLAG(o) (*(s32 *)((u8 *)(o) + 0x1dc))   // nonzero once laid out; cleared to force a relayout
-#define g_objLastSetNull RE_GLOBAL(0x00659998, FettObject *)  // set by the all -1 call of SetVal (a reset marker)
+RE_VAR(0x00659998, FettObject *, g_objLastSetNull);  // set by the all -1 call of SetVal (a reset marker)
+RE_VAR_DEF(0x00659998, 0x4, FettObject *, g_objLastSetNull);
+RE_VAR(0x00659990, FettObject *, g_hilite);
 #define g_objInputBusy RE_GLOBAL(0x0065999C, s32)
 #define OBJ_MSGBUF ((char *)RE_ADDR(0x00659680))                        // text buffer printed in the null pointer message
 
@@ -165,7 +168,7 @@ void __cdecl FettObject_Select(FettObject *a, FettObject *b, s32 force, s32 inva
 RE_FUNC(0x004ECA7C, void, __cdecl, FettObject_SetHilite_v, (FettObject * obj));
 
 // 004ecd46: sets a generic property. 0x101 rect (a,b,c,d = x,y,w,h); 0x102 a = shown, b = flag bit 0;
-// 0x103 +0x6c; 0x104 colour; 0x105 +0x74; 0x106 +0x64; 0x107 +0x68; 0x108 a = flag 0x2000 clear; 0x109 anchor a
+// 0x103 borderColor; 0x104 colour; 0x105 backColor; 0x106 borderWidth; 0x107 borderGap; 0x108 a = flag 0x2000 clear; 0x109 anchor a
 // (0..3) = (b, c); 0x10a a = flag 4 (a > 1 also deselects), b = flag 0x1000. All arguments -1 only records the object
 // (0x659998). A null object prints the error and returns 0.
 s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 d)
@@ -180,7 +183,7 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
     }
     switch (msg) {
     case 0x101:
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->laidOut = 0;
         obj->rect.x = a;
         obj->rect.y = b;
         obj->rect.w = c;
@@ -197,14 +200,14 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
         else
             obj->flags &= ~1u;
         if (old != obj->flags)
-            OBJ_LAID_OUT_FLAG(obj) = 0;
+            obj->laidOut = 0;
 #ifdef RE_FIXES
         // Hidden, it is not drawn, and nothing marked what is under it to be drawn again: a dialog closed (the quit
         // question's "No") stayed on the screen, going a piece at a time where the mouse over the buttons redrew them.
-        // With its border, which is drawn around the rectangle (+0x64 and +0x68 wide, as in FettText_Draw): the video
+        // With its border, which is drawn around the rectangle (borderWidth and borderGap wide, as in FettText_Draw): the video
         // page's boxes left their empty frames when a renderer without them was picked.
         if (!(old & 0x100) && (obj->flags & 0x100)) {
-            const s32 grow = obj->unk_064 + obj->unk_068;
+            const s32 grow = obj->borderWidth + obj->borderGap;
             InsaneRect r = {obj->rect.x - grow, obj->rect.y - grow, obj->rect.w + grow * 2, obj->rect.h + grow * 2};
             FettDirty_Add(&r);
         }
@@ -213,31 +216,31 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
         break;
     }
     case 0x103:
-        obj->unk_06c = a;
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->borderColor = a;
+        obj->laidOut = 0;
         break;
     case 0x104:
         obj->color = a;
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->laidOut = 0;
         break;
     case 0x105:
-        obj->unk_074 = a;
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->backColor = a;
+        obj->laidOut = 0;
         break;
     case 0x106:
-        obj->unk_064 = a;
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->borderWidth = a;
+        obj->laidOut = 0;
         break;
     case 0x107:
-        obj->unk_068 = a;
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->borderGap = a;
+        obj->laidOut = 0;
         break;
     case 0x108:
         if (a != 0)
             obj->flags |= 0x2000;
         else
             obj->flags &= ~0x2000u;
-        OBJ_LAID_OUT_FLAG(obj) = 0;
+        obj->laidOut = 0;
         break;
     case 0x109:
         if (a >= 0 && a < 4) {
@@ -258,7 +261,7 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
         else
             obj->flags &= ~0x1000u;
         if (old != obj->flags) {
-            OBJ_LAID_OUT_FLAG(obj) = 0;
+            obj->laidOut = 0;
             if (a != 0)
                 FettObject_SetHilite_v(obj);
         }
@@ -271,14 +274,15 @@ s32 __cdecl obj_ObjectSetVal(FettObject *obj, s32 msg, s32 a, s32 b, s32 c, s32 
 }
 RE_HOOK(0x004ECD46, obj_ObjectSetVal);
 
-// 004ed0a1: reads a generic property into the pointers a, b, c (each may be null); the counterpart of the above.
-// 0x101 rect; 0x102 *a = shown, *b = flag 1; 0x103 +0x6c; 0x104 colour; 0x105 +0x74; 0x106 +0x64; 0x107 +0x68;
+// 004ed0a1: reads a generic property into the addresses a, b, c (script values; each may be null); the counterpart of the above.
+// 0x101 rect; 0x102 *a = shown, *b = flag 1; 0x103 borderColor; 0x104 colour; 0x105 backColor; 0x106 borderWidth; 0x107 borderGap;
 // 0x108 *a = flag 0x2000 clear; 0x109 anchor a (index, not a pointer) into *b, *c; 0x10a *a = flags & 4, *b = flags &
 // 0x1000; 0x10b copies the name to a. Other messages go to the class, whose result is returned; the generic ones return 0.
-s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u32 *d)
+s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, s32 va, s32 vb, s32 vc, s32 vd)
 {
+    u32 *a = Clami_PointerOfValue(va), *b = Clami_PointerOfValue(vb), *c = Clami_PointerOfValue(vc), *d = Clami_PointerOfValue(vd);
     if (obj == 0) {
-        Insane_ErrorPrintf(STR(RE_ADDR(0x0060E538)), STR(RE_ADDR(0x0060E510)), 0x208, OBJ_MSGBUF, msg, a, b, c, d);
+        Insane_ErrorPrintf(STR(RE_ADDR(0x0060E538)), STR(RE_ADDR(0x0060E510)), 0x208, OBJ_MSGBUF, msg, va, vb, vc, vd);
         return 0;
     }
     switch (msg) {
@@ -300,7 +304,7 @@ s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u
         break;
     case 0x103:
         if (a != 0)
-            *a = obj->unk_06c;
+            *a = obj->borderColor;
         break;
     case 0x104:
         if (a != 0)
@@ -308,26 +312,26 @@ s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u
         break;
     case 0x105:
         if (a != 0)
-            *a = obj->unk_074;
+            *a = obj->backColor;
         break;
     case 0x106:
         if (a != 0)
-            *a = obj->unk_064;
+            *a = obj->borderWidth;
         break;
     case 0x107:
         if (a != 0)
-            *a = obj->unk_068;
+            *a = obj->borderGap;
         break;
     case 0x108:
         if (a != 0)
             *a = (obj->flags & 0x2000) == 0;
         break;
     case 0x109:
-        if ((s32)a >= 0 && (s32)a < 4) {
+        if (va >= 0 && va < 4) {
             if (b != 0)
-                *b = obj->anchors[(s32)a][0];
+                *b = obj->anchors[va][0];
             if (c != 0)
-                *c = obj->anchors[(s32)a][1];
+                *c = obj->anchors[va][1];
         }
         break;
     case 0x10a:
@@ -341,7 +345,7 @@ s32 __cdecl obj_ObjectGetVal(FettObject *obj, s32 msg, u32 *a, u32 *b, u32 *c, u
             Crt_Strcpy((char *)a, obj->name);
         break;
     default:
-        return obj->vtbl->GetValue(obj, msg, (s32)a, (s32)b, (s32)c, (s32)d);
+        return obj->vtbl->GetValue(obj, msg, va, vb, vc, vd);
     }
     return 0;
 }
@@ -407,13 +411,13 @@ RE_HOOK(0x004F03C8, FettObject_Relayout);
 
 // ---- FettObject_ReadObjList ------------------------------------------------------------------------
 #define g_fettReadingObjects RE_GLOBAL(0x00659994, s32)   // 1 while a view's object list is being read
-#define g_fettScriptSvc RE_GLOBAL(0x0070865C, void **)    // SCRIPT service: slot 5 (+0x14) compiles the object's script
+RE_VAR(0x0070865C, void* *, g_fettScript);  // SCRIPT service: slot 5 (+0x14) compiles the object's script
 
 // 004ed304: reads the object list of a view file (text lines, FILE service Gets). The first line gives the object
 // count (second token); each object is eleven lines: its name (second token), "<class name> <class index>", the
-// rectangle, the eight anchor numbers, "%d %ld %d %d %d" into +0x94 / +0x98 / +0x8c / +0x88 / +0x90, "%d %d %lx", "%lx %lx",
+// rectangle, the eight anchor numbers, "%d %ld %d %d %d" into cursor / flags / mode / sound / unrolloverSound, "%d %d %lx", "%lx %lx",
 // the four animation numbers, then three record references (class data start, link view, link target). Then the
-// script compiled from `parseCtx` is stored at +0x9c, the class ReadScript slot reads the rest, and `isSubView` marks the
+// script compiled from `parseCtx` is stored in `code`, the class ReadScript slot reads the rest, and `isSubView` marks the
 // object with flag 0x10000. The class is found by the menu text: first the entry `class index` of the table, else the
 // first entry with that text (which also replaces the index). Quirks kept: the class found stays set across objects
 // (an unknown class after a known one reuses it), the index of the first test is not range checked, and the
@@ -425,7 +429,7 @@ FettObject *__cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSub
     char refName[0x58];
     char className[0x58];
     s32 count, classIndex = 0;
-    s32 classVtbl = 0;
+    FettScrObjVtbl *classVtbl = 0;
     FettObject *obj = 0;
     g_fettReadingObjects = 1;
     g_fettFile->Gets(file, line, 0x4f);
@@ -435,13 +439,13 @@ FettObject *__cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSub
         FettDb_ReadRecordRef(refName, FettSkipTokens(line, 1));
         g_fettFile->Gets(file, line, 0x4f);
         Crt_Sscanf(line, "%s %d", className, &classIndex);
-        if (strcmp(className, (const char *)CLASS_ENTRY(classIndex)[2]) == 0) {
-            classVtbl = CLASS_ENTRY(classIndex)[0];
+        if (strcmp(className, g_fettClasses[classIndex].menuText) == 0) {
+            classVtbl = g_fettClasses[classIndex].vtbl;
         } else {
             for (s32 k = 0; k < g_fettClassCount; k++) {
-                if (strcmp(className, (const char *)CLASS_ENTRY(k)[2]) == 0) {
+                if (strcmp(className, g_fettClasses[k].menuText) == 0) {
                     classIndex = k;
-                    classVtbl = CLASS_ENTRY(classIndex)[0];
+                    classVtbl = g_fettClasses[classIndex].vtbl;
                     break;
                 }
             }
@@ -461,21 +465,21 @@ FettObject *__cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSub
         Crt_Sscanf(line, "%d %d %d %d %d %d %d %d", &obj->anchors[0][0], &obj->anchors[0][1], &obj->anchors[1][0],
                    &obj->anchors[1][1], &obj->anchors[2][0], &obj->anchors[2][1], &obj->anchors[3][0], &obj->anchors[3][1]);
         g_fettFile->Gets(file, line, 0x4f);
-        Crt_Sscanf(line, "%d %ld %d %d %d", &obj->unk_094, &obj->flags, &obj->unk_08c, &obj->unk_088, &obj->unk_090);
+        Crt_Sscanf(line, "%d %ld %d %d %d", &obj->cursor, &obj->flags, &obj->mode, &obj->sound, &obj->unrolloverSound);
         g_fettFile->Gets(file, line, 0x4f);
-        Crt_Sscanf(line, "%d %d %lx", &obj->unk_064, &obj->unk_068, &obj->unk_06c);
+        Crt_Sscanf(line, "%d %d %lx", &obj->borderWidth, &obj->borderGap, &obj->borderColor);
         g_fettFile->Gets(file, line, 0x4f);
-        Crt_Sscanf(line, "%lx %lx", &obj->color, &obj->unk_074);
+        Crt_Sscanf(line, "%lx %lx", &obj->color, &obj->backColor);
         g_fettFile->Gets(file, line, 0x4f);
         Crt_Sscanf(line, "%ld %ld %ld %ld", &obj->animStart, &obj->animLength, &obj->animEaseIn, &obj->animEaseOut);
         g_fettFile->Gets(file, line, 0x4f);
-        FettDb_ReadRecordRef(FCHARS(obj, 0x1b0), line);
+        FettDb_ReadRecordRef(obj->groupName, line);
         g_fettFile->Gets(file, line, 0x4f);
         FettDb_ReadRecordRef(obj->linkView, FettSkipTokens(line, 0));
         g_fettFile->Gets(file, line, 0x4f);
         FettDb_ReadRecordRef(obj->linkTarget, FettSkipTokens(line, 0));
-        FIELD(obj, 0xa0) = (s32)parseCtx;
-        obj->code = ((void *(__cdecl *)(void *, void *))g_fettScriptSvc[5])(file, parseCtx);
+        obj->parseCtx = parseCtx;
+        obj->code = (void *)(uintptr_t)(u32)((s32(__cdecl *)(void *, void *))g_fettScript[5])(file, parseCtx);
         obj->vtbl->ReadScript(file, obj);
         if (isSubView != 0)
             obj->flags |= 0x10000;
@@ -486,7 +490,7 @@ FettObject *__cdecl FettObject_ReadObjList(void *file, void *parseCtx, s32 isSub
 RE_HOOK(0x004ED304, FettObject_ReadObjList);
 
 // ---- FettObject_WriteObjList ------------------------------------------------------------------------
-#define g_fettObjLast RE_GLOBAL(0x007085F8, LecNode *)   // object list: last node (list head 0x7085f0)
+#define g_fettObjLast g_fettObjList.last   // object list: last node (list head 0x7085f0)
 
 // 004ed828: writes the object list of a view file, the counterpart of FettObject_ReadObjList: "<indent>OBJLIST <n>"
 // and, for every object, the eleven lines the reader expects (see there) with each line indented by `indent` tabs
@@ -501,31 +505,31 @@ void __cdecl FettObject_WriteObjList(void *file, s32 indent, s32 all)
     tabs[0] = 0;
     for (s32 i = 0; i < indent; i++)
         Crt_Strcat(tabs, "\t");
-    for (LecNode *n = g_fettObjLast; n != (LecNode *)RE_ADDR(0x007085F0); n = n->pred) {
+    for (LecNode *n = g_fettObjLast; n != (LecNode *)&g_fettObjList; n = n->pred) {
         FettObject *o = (FettObject *)n;
         if ((all != 0 || (o->flags & 4) != 0) && (o->flags & 0x10080) == 0)
             count++;
     }
     g_fettFile->Printf(file, "%sOBJLIST %d\n", tabs, count);
-    for (LecNode *n = g_fettObjLast; n != (LecNode *)RE_ADDR(0x007085F0); n = n->pred) {
+    for (LecNode *n = g_fettObjLast; n != (LecNode *)&g_fettObjList; n = n->pred) {
         FettObject *o = (FettObject *)n;
         if (all == 0 && (o->flags & 4) == 0)
             continue;
         if ((o->flags & 0x10080) != 0)
             continue;
         g_fettFile->Printf(file, "%s\tOBJECT %s\n", tabs, o->name);
-        g_fettFile->Printf(file, "%s\t\t%s  %d\n", tabs, (char *)CLASS_ENTRY(o->classIndex)[2], o->classIndex);
+        g_fettFile->Printf(file, "%s\t\t%s  %d\n", tabs, g_fettClasses[o->classIndex].menuText, o->classIndex);
         g_fettFile->Printf(file, "%s\t\t%d %d %d %d\n", tabs, o->rect.x, o->rect.y, o->rect.w, o->rect.h);
         g_fettFile->Printf(file, "%s\t\t%d %d %d %d %d %d %d %d\n", tabs, o->anchors[0][0], o->anchors[0][1], o->anchors[1][0],
                            o->anchors[1][1], o->anchors[2][0], o->anchors[2][1], o->anchors[3][0], o->anchors[3][1]);
-        g_fettFile->Printf(file, "%s\t\t%d %ld %d %d %d\n", tabs, o->unk_094, o->flags, o->unk_08c, o->unk_088, o->unk_090);
-        g_fettFile->Printf(file, "%s\t\t%d %d %lx\n", tabs, o->unk_064, o->unk_068, o->unk_06c);
-        g_fettFile->Printf(file, "%s\t\t%lx %lx\n", tabs, o->color, o->unk_074);
+        g_fettFile->Printf(file, "%s\t\t%d %ld %d %d %d\n", tabs, o->cursor, o->flags, o->mode, o->sound, o->unrolloverSound);
+        g_fettFile->Printf(file, "%s\t\t%d %d %lx\n", tabs, o->borderWidth, o->borderGap, o->borderColor);
+        g_fettFile->Printf(file, "%s\t\t%lx %lx\n", tabs, o->color, o->backColor);
         g_fettFile->Printf(file, "%s\t\t%ld %ld %ld %ld\n", tabs, o->animStart, o->animLength, o->animEaseIn, o->animEaseOut);
-        g_fettFile->Printf(file, "%s\t\t%s\n", tabs, FCHARS(o, 0x1b0));
+        g_fettFile->Printf(file, "%s\t\t%s\n", tabs, o->groupName);
         g_fettFile->Printf(file, "%s\t\t%s\n", tabs, o->linkView);
         g_fettFile->Printf(file, "%s\t\t%s\n", tabs, o->linkTarget);
-        ((void(__cdecl *)(void *, void *, s32))g_fettScriptSvc[6])(file, o->code, indent + 2);
+        ((void(__cdecl *)(void *, void *, s32))g_fettScript[6])(file, o->code, indent + 2);
         o->vtbl->WriteScript(file, o, indent + 2);
     }
 }
@@ -619,8 +623,8 @@ void __cdecl FettObject_ResizeDrag(FettObject *obj, s32 handle, s32 dx, s32 dy, 
             if (A[7] + dy < A[3]) dy = A[3] - A[7];
             if (A[6] + dx > A[4]) dx = A[4] - A[6];
         }
-        FIELD(obj, 0x1C + handle * 8) = P[0] + dx;
-        FIELD(obj, 0x20 + handle * 8) = P[1] + dy;
+        obj->anchors[handle - 5][0] = P[0] + dx;
+        obj->anchors[handle - 5][1] = P[1] + dy;
         break;
     }
     case 9:
@@ -644,11 +648,11 @@ RE_FUNC(0x004EF6DB, FettObject *, __cdecl, FettObject_NthBySelection, (s32 index
 // otherwise it lists the selected ones and deselects the chosen one. The chosen object is relaid out with (ticks, invalidate).
 void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 select)
 {
-    typedef s32(__cdecl * ChooseFn)(s32, const char *, s32, s32, s32 *, void *);
+    typedef s32(__cdecl * ChooseFn)(void *, const char *, s32, s32, s32 *, void *);
     s32 count = 0;
     s32 value;
     RE_GLOBAL(0x00659908, s32) = (select == 0);
-    for (FettObject *o = RE_GLOBAL(0x007085F4, FettObject *); o != ((FettObject *)RE_ADDR(0x007085F8)); o = (FettObject *)o->node.succ)
+    for (FettObject *o = ((FettObject *)g_fettObjList.first); o != ((FettObject *)&g_fettObjList.last); o = (FettObject *)o->node.succ)
         if ((RE_GLOBAL(0x00659908, s32) == 0) == !(o->flags & 4))
             count++;
     if (count == 0)
@@ -660,11 +664,11 @@ void __cdecl FettObject_SelectObjectDialog_f74b(s32 ticks, s32 invalidate, s32 s
         return;
     if (select != 0) {
         o->flags |= 4;
-        RE_GLOBAL(0x00659990, FettObject *) = o;
+        g_hilite = o;
     } else {
         o->flags &= ~4u;
-        if (RE_GLOBAL(0x00659990, FettObject *) == o)
-            RE_GLOBAL(0x00659990, FettObject *) = 0;
+        if (g_hilite == o)
+            g_hilite = 0;
     }
     FettObject_Relayout(o, ticks, invalidate, invalidate);
 }

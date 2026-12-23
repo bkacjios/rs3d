@@ -4,6 +4,7 @@
 // that the craft files add around Craft_HandleMsg.
 #pragma once
 #include "craft/craft_ctrl.h"
+#include "main/viewport.h"
 #include "main/sim.h"
 #include "craft/glow.h"   // EngineSound_Handler, Glow_Handler (craft_fx.c)
 
@@ -17,7 +18,7 @@ RE_FUNC(0x00471C01, void, __cdecl, Model_ReleaseSphereSlot, (ModelInst* inst));
 void __cdecl Craft_PlaceAtStart(CraftVars* cv, f32* respawnPos);   // 0x0040e765, cockpit.c
 void __cdecl Craft_FreeAttached(CraftVars* cv);   // cockpit.c
 void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit);   // 0x00413ad6, cockpit.c
-void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame);   // xwing.c
+void __cdecl Craft_DrawHud(u32 player, DrawMsgArgs* drawArgs, ObjFrame* frame);   // xwing.c
 u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded);   // xwing.c
 u8 __cdecl Secondary_SetupFromProfile(u8 slot);   // returns the weapon type
 void __cdecl Secondary_ResetAll(void);
@@ -26,9 +27,6 @@ void __cdecl Secondary_Free(void);   // xwing.c
 RE_FUNC(0x004DE0E0, u8, __cdecl, Cifr_LoadEffectSet, (u32 set));           // force feedback
 RE_FUNC(0x0048785B, void*, __cdecl, Shadow_Create, (f32 halfWidth, f32 halfLength, u32 type));
 RE_FUNC(0x00487B58, void, __cdecl, Shadow_Draw, (void* renderList, void* view, ObjFrame* frame, void* shadow));
-
-// MSG_DRAW argument block (DrawMsgArgs): [0] view, [2] render list for shadows.
-typedef void* CraftDrawArgs[3];
 
 // MSG_DESTROY free orders found in the craft files.
 enum CraftFreeOrder {
@@ -74,8 +72,7 @@ static inline void* Craft_HandleCreate(GameObj* obj, f32* params, const CraftDes
     obj->frame = &cv->body;
     u16 status = 0;
     if (params[0] >= 0.0f) {
-        // PlayerState+2: the player's craft object id (Player_GetObjId)
-        *((u16*)(((u8*)(Player_Craft((s32)params[0]))) - 2)) = obj->id;
+        g_Players[(s32)params[0]].objId = obj->id;
         cv->player = (s32)params[0];
         status = CRAFTST_PLAYER;
     }
@@ -123,15 +120,15 @@ static inline void Craft_HandleDestroy(CraftVars* cv, CraftFreeOrder order)
 }
 
 // MSG_DRAW: craft model (not from the cockpit view), shadow, HUD.
-static inline void Craft_HandleDraw(CraftVars* cv, void** args)
+static inline void Craft_HandleDraw(CraftVars* cv, DrawMsgArgs* args)
 {
     Model_ReleaseSphereSlot(cv->inst);
     if (cv->statusFlags & CRAFTST_HIDDEN)
         return;
-    if (Viewport_Camera(cv->player)[2] != 3) {
-        Model_Draw(args[0], cv->inst, &cv->body.frame, 1.0f);
+    if (Viewport_Camera(cv->player)->mode != 3) {
+        Model_Draw(args->view, cv->inst, &cv->body.frame, 1.0f);
         if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
-            Shadow_Draw(args[2], args[0], &cv->body.frame, cv->shadow);
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
     }
     Craft_DrawHud(0, args, &cv->body.frame);
 }
@@ -159,7 +156,7 @@ static inline void Craft_HandleReset(void* vars, CraftVars* cv, const CraftDesc*
 static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const CraftDesc* d)
 {
     void* vars = obj->mem;
-    if (msg != MSG_DESTROY && (g_LoopFlags & 4))
+    if (msg != MSG_DESTROY && (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return 1;
     switch (msg) {
     case MSG_CREATE: {
@@ -175,7 +172,7 @@ static inline s32 Craft_HandleMsg(GameObj* obj, s16 msg, void* data, const Craft
         d->update(vars, *((f32*)(data)));
         break;
     case MSG_DRAW:
-        Craft_HandleDraw(Player_Craft(*((s32*)(vars))), ((void**)(data)));
+        Craft_HandleDraw(Player_Craft(*((s32*)(vars))), data);
         break;
     case MSG_HIT:
         Craft_HandleHit(Player_Craft(*((s32*)(vars))), ((ObjHitMsg*)(data)));

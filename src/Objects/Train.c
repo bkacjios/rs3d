@@ -1,6 +1,8 @@
 // Object type Train (original src/Objects/Train.c). Decompiled from ROGUE SQUADRON.EXE v1.0.
 // See docs/objects.md for the handler/vars layout shared by all object types.
-#include "Objects/objects.h"
+#include "Objects/Train.h"
+#include "main/viewport.h"
+#include "Objects/Flyers.h"   // TieVars
 #include "main/frame_step.h"
 
 // 0x004B2916: one-shot positional sound 0x23
@@ -40,77 +42,77 @@ RE_HOOK(0x004B43B7, Train_SignedAnglePitch);
 
 // ---- hand decompiled, checked against the disassembly ----------------------------------------------------------
 
-// 0x004B0BB9: one-shot sound 1 at the train (vars starts with the frame); only when the byte at +0x86 is set.
-// Afterwards the voice of the emitter at vars+0x40 (the loop emitter), if it has one, is set to volume 0x7f.
-__attribute__((noinline)) void __cdecl Train_PlaySfx_0(void* vars)
+// 0x004B0BB9: one-shot sound 1 at a TIE (called from the TIE code); only while its engine loop runs
+// (engineOn). Afterwards the voice of that loop (engine), if it has one, is set to volume 0x7f.
+__attribute__((noinline)) void __cdecl Train_PlaySfx_0(TieVars* vars)
 {
-    if (VarAt(u8, vars, 0x86) != 0) {
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 24.0f, 0.8f, 1, 0x7f, 0x50);
-        sndFXVolume(sndCheckEmitter(((u8*)(vars)) + 0x40), 0x7f);
+    if (vars->engineOn != 0) {
+        Obj_PlaySfx3D(&vars->body.frame.pos, 24.0f, 0.8f, 1, 0x7f, 0x50);
+        sndFXVolume(sndCheckEmitter(&vars->engine), 0x7f);
     }
 }
 RE_HOOK(0x004B0BB9, Train_PlaySfx_0);
 
-// 0x004B49D4: three hit flash timers (+0x10[i], ramp +0x1c[i]) in the block pointed to by ai+0x1a8
-__attribute__((noinline)) void __cdecl Train_UpdateTimers(void* vars, f32 dt)
+// 0x004B49D4: the three hit flash timers (flash) and recoils of the guns, kept in TrainAi
+__attribute__((noinline)) void __cdecl Train_UpdateTimers(TrainVars* vars, f32 dt)
 {
-    u8* t = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    TrainAi* t = vars->ai->vars;
     for (int i = 0; i < 3; i++)
-        Obj_StepFlashTimer(&((f32*)(t + 0x10))[i], &((f32*)(t + 0x1c))[i], dt);
+        Obj_StepFlashTimer(&t->flash[i], &t->recoil[i], dt);
 }
 RE_HOOK(0x004B49D4, Train_UpdateTimers);
 
-// 0x004B29CA: engine loop kept in the block at ai+0x1a8 (+0xb1 = running, +0xb2 = volume 0x78, emitter at +0x6c);
-// started for variants 0 and 3 of vars +0xb2
-__attribute__((noinline)) void __cdecl Train_StartLoopSfx_45(void* vars)
+// 0x004B29CA: starts the engine loop (engineSound of TrainAi) at the volume 0x78, for the two engine types only
+__attribute__((noinline)) void __cdecl Train_StartLoopSfx_45(TrainVars* vars)
 {
-    u8* p = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    switch (VarAt(u8, vars, 0xb2)) {
+    TrainAi* p = vars->ai->vars;
+    switch (vars->type) {
     case 0:
     case 3:
-        p[0xb1] = 1;
-        p[0xb2] = 0x78;
-        Obj_StartLoopSfxAt(p + 0x6c, vars, 10.0f, 0.6f, 0xf, 0x45, 0x78, 0);
+        p->engineSoundOn = 1;
+        p->engineVolume = 0x78;
+        Obj_StartLoopSfxAt(&p->engineSound, vars, 10.0f, 0.6f, 0xf, 0x45, 0x78, 0);
         break;
     }
 }
 RE_HOOK(0x004B29CA, Train_StartLoopSfx_45);
 
-// 0x004B441A: second loop in the same block (+0xb0 = running, emitter at +0x28)
-__attribute__((noinline)) void __cdecl Train_StartLoopSfx_27(void* vars)
+// 0x004B441A: starts the loop of the turning gun mounts (turnSound of TrainAi), unless it runs
+__attribute__((noinline)) void __cdecl Train_StartLoopSfx_27(TrainVars* vars)
 {
-    u8* p = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    if (p[0xb0] == 0) {
-        p[0xb0] = 1;
-        Obj_StartLoopSfxAt(p + 0x28, vars, 8.0f, 0.1f, 7, 0x27, 0x6e, 0x28);
+    TrainAi* p = vars->ai->vars;
+    if (p->turnSoundOn == 0) {
+        p->turnSoundOn = 1;
+        Obj_StartLoopSfxAt(&p->turnSound, vars, 8.0f, 0.1f, 7, 0x27, 0x6e, 0x28);
     }
 }
 RE_HOOK(0x004B441A, Train_StartLoopSfx_27);
 
-// 0x004B298E / 0x004B2A79: stop the two loops kept in the block at ai+0x1a8 (flag +0xb0 / emitter +0x28, flag +0xb1 /
-// emitter +0x6c)
-__attribute__((noinline)) void __cdecl Train_StopLoopSfx_A(void* vars)
+// 0x004B298E / 0x004B2A79: stop the two loops of TrainAi (turnSound, engineSound)
+__attribute__((noinline)) void __cdecl Train_StopLoopSfx_A(TrainVars* vars)
 {
-    Obj_StopLoopSfx(VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8), 0xb0, 0x28);
+    TrainAi* p = vars->ai->vars;
+    Obj_StopLoopSfxOf(&p->turnSoundOn, &p->turnSound);
 }
 RE_HOOK(0x004B298E, Train_StopLoopSfx_A);
-__attribute__((noinline)) void __cdecl Train_StopLoopSfx_B(void* vars)
+__attribute__((noinline)) void __cdecl Train_StopLoopSfx_B(TrainVars* vars)
 {
-    Obj_StopLoopSfx(VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8), 0xb1, 0x6c);
+    TrainAi* p = vars->ai->vars;
+    Obj_StopLoopSfxOf(&p->engineSoundOn, &p->engineSound);
 }
 RE_HOOK(0x004B2A79, Train_StopLoopSfx_B);
 
-// 0x004B5915: wheel roll bob. The phase/rate pair lives in the block at ai+0x1a8 ([0] phase -1..1, [1] rate); the
-// train's height gets sin(pi * phase) * actor amplitude (+0xa0) * 0.25 added.
-__attribute__((noinline)) void __cdecl Train_UpdateWheelRoll(void* vars, f32 dt)
+// 0x004B5915: wheel roll bob. rollPhase of TrainAi runs -1..1 at rollRate; the train's height gets
+// sin(pi * phase) * the actor's rollHeight * 0.25 added.
+__attribute__((noinline)) void __cdecl Train_UpdateWheelRoll(TrainVars* vars, f32 dt)
 {
-    f32* p = VarAt(f32*, VarAt(u8*, vars, 0x38), 0x1a8);
-    p[0] = dt * p[1] + p[0];
-    if (p[0] > 1.0f)
-        p[0] = p[0] - 2.0f;
-    double y = VarAt(f32, vars, 4);
-    f32 amp = *((f32*)(VarAt(u8*, vars, 0x34) + 0xa0));
-    VarAt(f32, vars, 4) = ((f32)(crt_sin(((double)(p[0])) * 3.1415927410125732) * amp * 0.25 + y));
+    TrainAi* p = vars->ai->vars;
+    p->rollPhase = dt * p->rollRate + p->rollPhase;
+    if (p->rollPhase > 1.0f)
+        p->rollPhase = p->rollPhase - 2.0f;
+    double y = vars->body.frame.pos.y;
+    f32 amp = vars->actor->rollHeight;
+    vars->body.frame.pos.y = ((f32)(crt_sin(((double)(p->rollPhase)) * 3.1415927410125732) * amp * 0.25 + y));
 }
 RE_HOOK(0x004B5915, Train_UpdateWheelRoll);
 
@@ -132,24 +134,24 @@ static const char kTrainFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\Tr
 
 // 0x004B59A0: hit message. The player shooting the train (types 0..2: any non-fire hit type; 3/4: any hit) plays a
 // comment at most every 10 seconds (separate clocks for the two groups).
-__attribute__((noinline)) void __cdecl Train_OnHit(void* vars, ObjHitMsg* msg)
+__attribute__((noinline)) void __cdecl Train_OnHit(TrainVars* vars, ObjHitMsg* msg)
 {
     if (msg->sourceId == -1)
         return;
     s32 id = -1;
     f32* clock = NULL;
-    switch (VarAt(u8, vars, 0xb2)) {
+    switch (vars->type) {
     case 0:
     case 1:
     case 2:
-        if (msg->type != 0xc && Player_GetObjId(0) == msg->unk_02) {
+        if (msg->type != 0xc && Player_GetObjId(0) == msg->shooterId) {
             id = 0x15d;
             clock = &g_TrainSpeechTimeA;
         }
         break;
     case 3:
     case 4:
-        if (Player_GetObjId(0) == msg->unk_02) {
+        if (Player_GetObjId(0) == msg->shooterId) {
             id = (crt_rand() & 1) != 0 ? 0xaa : 0xc4;
             clock = &g_TrainSpeechTimeB;
         }
@@ -163,41 +165,41 @@ __attribute__((noinline)) void __cdecl Train_OnHit(void* vars, ObjHitMsg* msg)
 }
 RE_HOOK(0x004B59A0, Train_OnHit);
 
-// 0x004B4E00: cars (+0xca ids, +0xea alive flags, count +0xfa) of a type 0/3 train blow up one after another from the
-// last one backwards once the train is flagged (+0xfd): a car whose AI health is gone is told (message 9, kind 10).
-__attribute__((noinline)) void __cdecl Train_ChainExplosion(void* vars)
+// 0x004B4E00: the cars of a train blow up one after another from the last one backwards once the engine (of either type) has
+// found them (linked): a car whose AI health is gone is told (message 9, NOTE_WRECK).
+__attribute__((noinline)) void __cdecl Train_ChainExplosion(TrainVars* vars)
 {
-    u8 type = VarAt(u8, vars, 0xb2);
-    if ((type == 0 || type == 3) && VarAt(u8, vars, 0xfd) == 1) {
-        for (s32 i = VarAt(s16, vars, 0xfa) - 1; i >= 0; i--) {
-            if (VarAt(u8, vars, 0xea + i) == 1) {
-                AiRec* ai = ((AiRec*)(Obj_Get(VarAt(u16, vars, 0xca + i * 2))->unk_10));
+    u8 type = vars->type;
+    if ((type == TRAIN_ENGINE || type == TRAIN_REBEL_ENGINE) && vars->linked == 1) {
+        for (s32 i = vars->numCars - 1; i >= 0; i--) {
+            if (vars->carAlive[i] == 1) {
+                AiRec* ai = Obj_Get(vars->cars[i])->ai;
                 if (Ai_GetHealth(ai) > 0)
                     return;
-                u8 msg[0x20];
-                msg[0x18] = 10;
-                VarAt(u8, vars, 0xea + i) = 0;
-                msg_SendToList(VarAt(u16, vars, 0xca + i * 2), 9, msg);
+                ActorNote note;
+                note.kind = NOTE_WRECK;
+                vars->carAlive[i] = 0;
+                msg_SendToList(vars->cars[i], 9, &note);
             }
         }
     }
 }
 RE_HOOK(0x004B4E00, Train_ChainExplosion);
 
-// 0x004B56A5: wreck model by train type (3/4: "r_tr_dst", others "tr_destro"), matrix from the frame at scale +0x88
-__attribute__((noinline)) void __cdecl Train_SwapModel(void* vars)
+// 0x004B56A5: wreck model by train type (rebel types: "r_tr_dst", others "tr_destro"), matrix from the frame at the train's scale
+__attribute__((noinline)) void __cdecl Train_SwapModel(TrainVars* vars)
 {
-    Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
-    u8 type = VarAt(u8, vars, 0xb2);
-    VarAt(ModelInst*, vars, 0x30) = Model_CreateInst((type == 3 || type == 4) ? "r_tr_dst" : "tr_destro");
-    if (VarAt(ModelInst*, vars, 0x30) == NULL)
+    Model_FreeInst(vars->inst);
+    u8 type = vars->type;
+    vars->inst = Model_CreateInst((type == TRAIN_REBEL_ENGINE || type == TRAIN_REBEL_CARGO) ? "r_tr_dst" : "tr_destro");
+    if (vars->inst == NULL)
         Assert_Fail("train->inst", kTrainFile, 0x605);
-    Obj_Get(VarAt(u16, VarAt(u8*, vars, 0x38), 0x198))->inst = VarAt(ModelInst*, vars, 0x30);
-    Frame_ToMatrix(((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28)), ((ObjFrame*)(vars)), VarAt(f32, vars, 0x88));
+    Obj_Get(vars->ai->objId)->inst = vars->inst;
+    Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
 }
 RE_HOOK(0x004B56A5, Train_SwapModel);
 
-// Per train type (vars +0xb2) gun parameters, 0x30 bytes at 0x5FF9B0: three spread vectors and the shot speeds of guns 0..2
+// Per train type: gun parameters, 0x30 bytes at 0x5FF9B0: three spread vectors and the shot speeds of guns 0..2
 // (gun 2 is the heavy one).
 typedef struct TrainGunTable TrainGunTable;
 struct TrainGunTable {
@@ -215,143 +217,142 @@ RE_FUNC(0x00402672, void, __cdecl, AiGun_Setup, (void* gun, f32 period, f32 paus
                                                    f32 e, f32 f, f32 coneDeg));
 #define kTrainCannonSpeed 50.0f
 
-// 0x004B2421: AI reset. `user` is the train's block at ai+0x1a8 (move speed +0xc, tracking speed +8, flash timers
-// +0x10[3] = 1.0, ramps +0x1c[3] = 0, heavy gun record at +0xb4). Types 0 (locomotive: guns A and B plus the heavy gun C)
-// and 1 (carriage: callbacks 0 and 1 plus heavy gun E) arm their guns; types 0 and 3 start the speech clock again.
-__attribute__((noinline)) void __cdecl Train_OnAiReset(GameObj* obj, u8* user)
+// 0x004B2421: AI reset. `user` is the train's TrainAi. TRAIN_ENGINE (guns A and B plus the heavy gun C) and TRAIN_DEFENSE
+// (callbacks 0 and 1 plus heavy gun E) arm their guns; the two engine types start the speech clock again.
+__attribute__((noinline)) void __cdecl Train_OnAiReset(GameObj* obj, TrainAi* user)
 {
-    void* vars = obj->mem;
-    u8* a = VarAt(u8*, vars, 0x34);
-    VarAt(u16, vars, 0xb4) = 0;
+    TrainVars* vars = obj->mem;
+    TrainActor* a = vars->actor;
+    vars->state = 0;
     for (s32 i = 0; i < 3; i++) {
-        VarAt(u32, vars, 0x8c + i * 4) = 0;
-        VarAt(u32, vars, 0x98 + i * 4) = 0;
-        *(u32*)(user + 0x10 + i * 4) = 0x3f800000;
-        *(u32*)(user + 0x1c + i * 4) = 0;
+        vars->yaw[i] = 0.0f;
+        vars->pitch[i] = 0.0f;
+        user->flash[i] = 1.0f;
+        user->recoil[i] = 0.0f;
     }
-    VarAt(u16, vars, 0xb6) = 0;
-    user[0xb3] = 0;
-    *(u32*)(user + 0xc) = *(u32*)(VarAt(u8*, vars, 0x34) + 0x90);
-    if (*(f32*)(user + 0xc) <= 0.0f)
+    vars->heavyBarrel = 0;
+    user->heavyStarted = 0;
+    user->moveSpeed = vars->actor->moveSpeed;
+    if (user->moveSpeed <= 0.0f)
         Assert_Fail("user->MoveSpeed > 0.0f", kTrainFile, 0x12c);
-    VarAt(u8, vars, 0xc6) = 0;
-    VarAt(u8, vars, 0xb1) = 0;
-    Ai_InitHealth(VarAt(void*, vars, 0x38), ((s32*)(VarAt(u8*, vars, 0x34) + 0x6c)), VarAt(u8*, vars, 0x34));
-    Ai_SetMode(VarAt(AiRec*, vars, 0x38), *(s16*)(VarAt(u8*, vars, 0x34) + 0xa4));
-    u8 type = VarAt(u8, vars, 0xb2);
-    if (type == 0) {
-        *(u32*)(user + 8) = *(u32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xd8);
-        if (*(f32*)(user + 8) <= 0.0f)
+    vars->wreckWanted = 0;
+    vars->gunsLost = 0;
+    Ai_InitHealth(vars->ai, &vars->actor->health, vars->actor);
+    Ai_SetMode(vars->ai, (s16)vars->actor->side);
+    u8 type = vars->type;
+    if (type == TRAIN_ENGINE) {
+        user->trackSpeed = ByDifficulty(vars->actor->trackSpeed);
+        if (user->trackSpeed <= 0.0f)
             Assert_Fail("user->TrackingSpeed > 0.0f", kTrainFile, 0x139);
-        a = VarAt(u8*, vars, 0x34);
-        Ai_InitWander(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xd0), *(f32*)(a + g_Difficulty * 4 + 0xd4),
-                      *(f32*)(a + g_Difficulty * 4 + 0xdc), *(f32*)(a + g_Difficulty * 4 + 0xe0));
-        a = VarAt(u8*, vars, 0x34);
-        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
-                    ((void*)(Train_AimGun_A)), 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], 15.0f, 0);
-        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
-                    ((void*)(Train_AimGun_B)), 1, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], 15.0f, 0);
-        AiGun_Setup(user + 0xb4, *(f32*)(a + 0x108), *(f32*)(a + 0x10c), *(f32*)(a + 0x110), *(f32*)(a + 0x114),
-                    ((void*)(Train_AimGun_C)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0.0f);
-        VarAt(u8, vars, 0xfc) = 3;
-        VarAt(u8, vars, 0xfd) = 0;
+        a = vars->actor;
+        Ai_InitWander(vars->ai, ByDifficulty(a->cone), ByDifficulty(a->range),
+                      ByDifficulty(a->playerCone), ByDifficulty(a->playerRange));
+        a = vars->actor;
+        Ai_SetupGun(vars->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance,
+                    ((void*)(Train_AimGun_A)), 0, g_TrainGuns[vars->type].speed[0], 15.0f, 0);
+        Ai_SetupGun(vars->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance,
+                    ((void*)(Train_AimGun_B)), 1, g_TrainGuns[vars->type].speed[1], 15.0f, 0);
+        AiGun_Setup(&user->heavyGun, a->heavyPeriod, a->heavyPause, a->heavyShots, a->heavyVariance,
+                    ((void*)(Train_AimGun_C)), g_TrainGuns[vars->type].speed[2], kTrainCannonSpeed, 0.0f);
+        vars->linkDelay = 3;
+        vars->linked = 0;
         g_TrainSpeechTimeA = 0.0f;
-    } else if (type == 1) {
-        *(u32*)(user + 8) = *(u32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xd8);
-        if (*(f32*)(user + 8) <= 0.0f)
+    } else if (type == TRAIN_DEFENSE) {
+        user->trackSpeed = ByDifficulty(vars->actor->trackSpeed);
+        if (user->trackSpeed <= 0.0f)
             Assert_Fail("user->TrackingSpeed > 0.0f", kTrainFile, 0x149);
-        a = VarAt(u8*, vars, 0x34);
-        Ai_InitWander(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xd0), *(f32*)(a + g_Difficulty * 4 + 0xd4),
-                      *(f32*)(a + g_Difficulty * 4 + 0xdc), *(f32*)(a + g_Difficulty * 4 + 0xe0));
-        a = VarAt(u8*, vars, 0x34);
-        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
-                    ((void*)(Train_AimGunCallback0)), 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], 15.0f, 0);
-        Ai_SetupGun(VarAt(void*, vars, 0x38), *(s32*)(a + 0xe4), *(s32*)(a + 0xe8), *(s32*)(a + 0xec), *(s32*)(a + 0xf0),
-                    ((void*)(Train_AimGunCallback1)), 1, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], 15.0f, 0);
-        AiGun_Setup(user + 0xb4, *(f32*)(a + 0x108), *(f32*)(a + 0x10c), *(f32*)(a + 0x110), *(f32*)(a + 0x114),
-                    ((void*)(Train_AimGun_E)), g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], kTrainCannonSpeed, 0.0f);
-    } else if (type == 3) {
-        VarAt(u8, vars, 0xfc) = 3;
-        VarAt(u8, vars, 0xfd) = 0;
+        a = vars->actor;
+        Ai_InitWander(vars->ai, ByDifficulty(a->cone), ByDifficulty(a->range),
+                      ByDifficulty(a->playerCone), ByDifficulty(a->playerRange));
+        a = vars->actor;
+        Ai_SetupGun(vars->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance,
+                    ((void*)(Train_AimGunCallback0)), 0, g_TrainGuns[vars->type].speed[0], 15.0f, 0);
+        Ai_SetupGun(vars->ai, a->gunPeriod, a->gunPause, a->gunShots, a->gunVariance,
+                    ((void*)(Train_AimGunCallback1)), 1, g_TrainGuns[vars->type].speed[1], 15.0f, 0);
+        AiGun_Setup(&user->heavyGun, a->heavyPeriod, a->heavyPause, a->heavyShots, a->heavyVariance,
+                    ((void*)(Train_AimGun_E)), g_TrainGuns[vars->type].speed[2], kTrainCannonSpeed, 0.0f);
+    } else if (type == TRAIN_REBEL_ENGINE) {
+        vars->linkDelay = 3;
+        vars->linked = 0;
         g_TrainSpeechTimeB = 0.0f;
     }
 }
 RE_HOOK(0x004B2421, Train_OnAiReset);
 
-// 0x004B2AB5: gun 0 callback (type 0): locator "a" (burst index = sub locator). The first shot of a burst (sub != 3)
-// restarts the gun timer; sub 0 also resets the flash timer +0x10 of the user block. Fires weapon 2 at the locator.
+// 0x004B2AB5: gun 0 callback (TRAIN_ENGINE): locator "a" (burst index = sub locator). The first shots of a burst (sub != 3)
+// restart the gun timer; sub 0 also restarts the flash timer. Fires weapon 2 at the locator.
 __attribute__((noinline)) s32 __cdecl Train_AimGun_A(GameObj* obj, s32 sub)
 {
-    void* vars = obj->mem;
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    TrainVars* vars = obj->mem;
+    TrainAi* user = vars->ai->vars;
     ObjFrame gun;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("a")), sub, &gun, NULL, 0);
+    Model_GetLocator(vars->inst, "a", sub, &gun, NULL, 0);
     if (sub != 3) {
-        Ai_SetGunTarget(VarAt(void*, vars, 0x38), 0.033333335f, 0);
+        Ai_SetGunTarget(vars->ai, 0.033333335f, 0);
         if (sub == 0)
-            *(u32*)(user + 0x10) = 0;
+            user->flash[0] = 0.0f;
     }
-    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    f32 turn = ByDifficulty(vars->actor->aimTurn);
     if (turn != 0.0f)
-        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], turn);
+        Ai_TurnToLeader(vars->ai, &gun, g_TrainGuns[vars->type].speed[0], turn);
     f32 delay;
-    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 0, &delay) == 1) {
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[0], 0,
-                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[0], delay);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.31f, 0x1d, 0x6e, 0x28);
+    if (AiMove_GunAimSpeed(vars->ai, &gun, 0, &delay) == 1) {
+        Ai_FireWeapon(vars->ai, 2, &gun, g_TrainGuns[vars->type].spread[0], 0,
+                      g_TrainGuns[vars->type].speed[0], delay);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 15.0f, 0.31f, 0x1d, 0x6e, 0x28);
     }
     return 0;
 }
 RE_HOOK(0x004B2AB5, Train_AimGun_A);
 
-// 0x004B2C02: gun 1 callback (type 0): locator "b"; at sub 0 restarts the gun-1 timer and the flash timer +0x14.
+// 0x004B2C02: gun 1 callback (TRAIN_ENGINE): locator "b"; at sub 0 restarts the gun-1 timer and its flash timer.
 __attribute__((noinline)) s32 __cdecl Train_AimGun_B(GameObj* obj, s32 sub)
 {
-    void* vars = obj->mem;
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    TrainVars* vars = obj->mem;
+    TrainAi* user = vars->ai->vars;
     ObjFrame gun;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("b")), sub, &gun, NULL, 0);
+    Model_GetLocator(vars->inst, "b", sub, &gun, NULL, 0);
     if (sub == 0) {
-        Ai_SetGunTarget(VarAt(void*, vars, 0x38), 0.033333335f, 1);
-        *(u32*)(user + 0x14) = 0;
+        Ai_SetGunTarget(vars->ai, 0.033333335f, 1);
+        user->flash[1] = 0.0f;
     }
-    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    f32 turn = ByDifficulty(vars->actor->aimTurn);
     if (turn != 0.0f)
-        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], turn);
+        Ai_TurnToLeader(vars->ai, &gun, g_TrainGuns[vars->type].speed[1], turn);
     f32 delay;
-    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, 1, &delay) == 1) {
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[1], 0,
-                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[1], delay);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0xd, 0x6e, 0x28);
+    if (AiMove_GunAimSpeed(vars->ai, &gun, 1, &delay) == 1) {
+        Ai_FireWeapon(vars->ai, 2, &gun, g_TrainGuns[vars->type].spread[1], 0,
+                      g_TrainGuns[vars->type].speed[1], delay);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 15.0f, 0.3f, 0xd, 0x6e, 0x28);
     }
     return 0;
 }
 RE_HOOK(0x004B2C02, Train_AimGun_B);
 
-// 0x004B2D49: heavy gun of the locomotive: locator "c" cycles through five positions (+0xb6), the shot (weapon 0xb) is
+// 0x004B2D49: heavy gun of the locomotive: locator "c" cycles through five positions (heavyBarrel), the shot (weapon 0xb) is
 // told by message 10 who to hit (the shell init: leader = AI target).
 __attribute__((noinline)) s32 __cdecl Train_AimGun_C(GameObj* obj)
 {
-    void* vars = obj->mem;
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    TrainVars* vars = obj->mem;
+    TrainAi* user = vars->ai->vars;
     ObjFrame gun;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("c")), VarAt(s16, vars, 0xb6), &gun, NULL, 0);
-    VarAt(u16, vars, 0xb6) = (u16)((VarAt(s16, vars, 0xb6) + 1) % 5);
+    Model_GetLocator(vars->inst, "c", vars->heavyBarrel, &gun, NULL, 0);
+    vars->heavyBarrel = (u16)((vars->heavyBarrel + 1) % 5);
     f32 delay;
-    if (AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, (s32)(user + 0xb4), &delay) == 1) {
+    if (AiMove_GunAimSpeed(vars->ai, &gun, (intptr_t)&user->heavyGun, &delay) == 1) {
         ShellInit init;
         init.type = 0;
-        init.leader = Ai_GetTargetId(VarAt(void*, vars, 0x38));
+        init.leader = Ai_GetTargetId(vars->ai);
         init.life = 0.033333335f;
         init.p8 = 5.0f;
         init.pC = 6.0f;
         init.minusOne = 10.0f;   // (the field is -1.0 for the other users of this block)
         init.mode = 1;
-        u16 shot = Ai_FireWeapon(VarAt(void*, vars, 0x38), 0xb, &gun, NULL, 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2],
+        u16 shot = Ai_FireWeapon(vars->ai, 0xb, &gun, NULL, 0, g_TrainGuns[vars->type].speed[2],
                                  delay);
         if (shot != 0xffff)
             msg_SendToList(shot, 10, &init);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0x30, 0x6e, 0x28);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 15.0f, 0.3f, 0x30, 0x6e, 0x28);
     }
     return 0;
 }
@@ -362,65 +363,65 @@ RE_HOOK(0x004B2D49, Train_AimGun_C);
 __attribute__((noinline)) s32 __cdecl Train_AimGun_D(GameObj* obj, s32 burst, s32 which)
 {
     (void)burst;
-    void* vars = obj->mem;
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
+    TrainVars* vars = obj->mem;
+    TrainAi* user = vars->ai->vars;
     ObjFrame gunA, gunB;
     HalMatrix m;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)(which == 0 ? "a" : "b")), 0, &gunA, &m, 0);
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)(which == 0 ? "a" : "b")), 1, &gunB, &m, 1);
-    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    Model_GetLocator(vars->inst, ((char*)(which == 0 ? "a" : "b")), 0, &gunA, &m, 0);
+    Model_GetLocator(vars->inst, ((char*)(which == 0 ? "a" : "b")), 1, &gunB, &m, 1);
+    f32 turn = ByDifficulty(vars->actor->aimTurn);
     if (turn != 0.0f) {
-        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gunA, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], turn);
-        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gunB, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], turn);
+        Ai_TurnToLeader(vars->ai, &gunA, g_TrainGuns[vars->type].speed[which], turn);
+        Ai_TurnToLeader(vars->ai, &gunB, g_TrainGuns[vars->type].speed[which], turn);
     }
     f32 delayA, delayB;
     bool ok;
     if (which == 0) {
-        ok = AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunA, 0, &delayA) == 1 &&
-             AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunB, 0, &delayB) == 1;
+        ok = AiMove_GunAimSpeed(vars->ai, &gunA, 0, &delayA) == 1 &&
+             AiMove_GunAimSpeed(vars->ai, &gunB, 0, &delayB) == 1;
     } else {
-        HalVec3 saved = *((HalVec3*)(((u8*)(vars)) + 0xc));
-        VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
-        VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
-        VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
-        ok = AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunA, 1, &delayA) == 1 &&
-             AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gunB, 1, &delayB) == 1;
-        *((HalVec3*)(((u8*)(vars)) + 0xc)) = saved;
+        HalVec3 saved = vars->body.frame.fwd;
+        vars->body.frame.fwd.x = vars->body.frame.fwd.x * -1.0f;
+        vars->body.frame.fwd.y = vars->body.frame.fwd.y * -1.0f;
+        vars->body.frame.fwd.z = vars->body.frame.fwd.z * -1.0f;
+        ok = AiMove_GunAimSpeed(vars->ai, &gunA, 1, &delayA) == 1 &&
+             AiMove_GunAimSpeed(vars->ai, &gunB, 1, &delayB) == 1;
+        vars->body.frame.fwd = saved;
     }
     if (ok) {
-        *(u32*)(user + 0x10 + which * 4) = 0;
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gunA, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[which], 0,
-                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], delayA);
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 2, &gunB, g_TrainGuns[VarAt(u8, vars, 0xb2)].spread[which], 0,
-                      g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[which], delayB);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0xd, 0x6e, 0x28);
+        user->flash[which] = 0.0f;
+        Ai_FireWeapon(vars->ai, 2, &gunA, g_TrainGuns[vars->type].spread[which], 0,
+                      g_TrainGuns[vars->type].speed[which], delayA);
+        Ai_FireWeapon(vars->ai, 2, &gunB, g_TrainGuns[vars->type].spread[which], 0,
+                      g_TrainGuns[vars->type].speed[which], delayB);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 15.0f, 0.3f, 0xd, 0x6e, 0x28);
     }
     return 0;
 }
 RE_HOOK(0x004B2EAD, Train_AimGun_D);
 
-// 0x004B3251: heavy gun of type 1 cars: locator "c" (sub = +0xb6, toggling 0/1 each call). The AI is asked with the
-// forward vector flipped; weapon 0xb fires when the check passes. The firing sound is played in both cases... only on a hit.
+// 0x004B3251: heavy gun of TRAIN_DEFENSE cars: locator "c" (heavyBarrel, toggling 0/1 each call). The AI is asked with the
+// forward vector flipped; weapon 0xb fires, with its sound, when the check passes.
 __attribute__((noinline)) s32 __cdecl Train_AimGun_E(GameObj* obj)
 {
-    void* vars = obj->mem;
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    HalVec3 saved = *((HalVec3*)(((u8*)(vars)) + 0xc));
-    VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
-    VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
-    VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
+    TrainVars* vars = obj->mem;
+    TrainAi* user = vars->ai->vars;
+    HalVec3 saved = vars->body.frame.fwd;
+    vars->body.frame.fwd.x = vars->body.frame.fwd.x * -1.0f;
+    vars->body.frame.fwd.y = vars->body.frame.fwd.y * -1.0f;
+    vars->body.frame.fwd.z = vars->body.frame.fwd.z * -1.0f;
     ObjFrame gun;
-    Model_GetLocator(VarAt(ModelInst*, vars, 0x30), ((char*)("c")), VarAt(s16, vars, 0xb6), &gun, NULL, 0);
-    f32 turn = *(f32*)(VarAt(u8*, vars, 0x34) + g_Difficulty * 4 + 0xf4);
+    Model_GetLocator(vars->inst, "c", vars->heavyBarrel, &gun, NULL, 0);
+    f32 turn = ByDifficulty(vars->actor->aimTurn);
     if (turn != 0.0f)
-        Ai_TurnToLeader(VarAt(void*, vars, 0x38), &gun, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], turn);
+        Ai_TurnToLeader(vars->ai, &gun, g_TrainGuns[vars->type].speed[2], turn);
     f32 delay;
-    u8 aimed = AiMove_GunAimSpeed(VarAt(void*, vars, 0x38), &gun, (s32)(user + 0xb4), &delay);
-    *((HalVec3*)(((u8*)(vars)) + 0xc)) = saved;
-    VarAt(u16, vars, 0xb6) = VarAt(u16, vars, 0xb6) ^ 1;
+    u8 aimed = AiMove_GunAimSpeed(vars->ai, &gun, (intptr_t)&user->heavyGun, &delay);
+    vars->body.frame.fwd = saved;
+    vars->heavyBarrel = (u16)vars->heavyBarrel ^ 1;
     if (aimed == 1) {
-        Ai_FireWeapon(VarAt(void*, vars, 0x38), 0xb, &gun, NULL, 0, g_TrainGuns[VarAt(u8, vars, 0xb2)].speed[2], delay);
-        Obj_PlaySfx3D(((HalVec3*)(vars)), 15.0f, 0.3f, 0x30, 0x6e, 0x28);
+        Ai_FireWeapon(vars->ai, 0xb, &gun, NULL, 0, g_TrainGuns[vars->type].speed[2], delay);
+        Obj_PlaySfx3D(&vars->body.frame.pos, 15.0f, 0.3f, 0x30, 0x6e, 0x28);
     }
     return 0;
 }
@@ -430,45 +431,45 @@ void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags);   // src/main/tex_anim.c
 void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps);
 RE_FUNC(0x004027BC, void, __cdecl, AiGun_Update, (void* ai, void* gun, f32 dt, s32 unused));
 
-// 0x004B33F5: formation following (types 0 and 1 and anything above 4; types 2..4 do nothing). For every gun (two for type 0,
-// else three) the train's frame is tilted by the gun's pitch +0x98[i] / yaw +0x8c[i] and the AI asked whether the target is
-// in range (gun 0: player range, gun 1: the cone from the actor; type 1 asks backwards); if so the gun timer runs. Then,
-// for type 0 only and only once the actor's trigger flag (+0x128) / counter (+0x12c, +0x130) allow it, the train switches
-// to its attack behaviour once (wander cone 180, texture animation +0xc8 runs at 5000 fps and is stopped again three
-// calls later) and the heavy gun timer (user block +0xb4) runs.
-__attribute__((noinline)) void __cdecl Train_UpdateFollow(void* vars, f32 dt)
+// 0x004B33F5: formation following (types 0 and 1 and anything above 4; types 2..4 do nothing). For every gun (two for
+// TRAIN_ENGINE, else three) the train's frame is tilted by the gun's pitch / yaw and the AI asked whether the target is in range
+// (gun 0: player range, the others: the actor's rearFireCone / rearFireRange; TRAIN_DEFENSE asks backwards); if so the gun timer
+// runs. Then, for TRAIN_ENGINE only and only once the actor's heavyFlag / heavyCounter (at heavyCount) allow it, the train
+// switches to its attack behaviour once (wander cone 180, the texture animation hatchAnim runs at 5000 fps and is stopped again
+// three calls later) and the timer of the heavy gun runs.
+__attribute__((noinline)) void __cdecl Train_UpdateFollow(TrainVars* vars, f32 dt)
 {
-    u8 type = VarAt(u8, vars, 0xb2);
+    u8 type = vars->type;
     if (type >= 2 && type <= 4)
         return;
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    for (s32 i = 0; i < (type != 0) + 2; i++) {
-        if (Ai_HasTarget(VarAt(void*, vars, 0x38)) != 1)
+    TrainAi* user = vars->ai->vars;
+    for (s32 i = 0; i < (type != TRAIN_ENGINE) + 2; i++) {
+        if (Ai_HasTarget(vars->ai) != 1)
             continue;
         u8 saved[0x30];
         u8 inRange = 0;
         memcpy(saved, vars, sizeof saved);
-        Obj_TiltFrameForFollow(vars, saved, VarAt(f32, vars, 0x98 + i * 4), VarAt(f32, vars, 0x8c + i * 4));
-        u8* a = VarAt(u8*, vars, 0x34);
-        switch (VarAt(u8, vars, 0xb2)) {
+        Obj_TiltFrameForFollow(vars, saved, vars->pitch[i], vars->yaw[i]);
+        TrainActor* a = vars->actor;
+        switch (vars->type) {
         case 0:
             if (i == 0)
-                inRange = Ai_TargetInPlayerRange(VarAt(void*, vars, 0x38));
+                inRange = Ai_TargetInPlayerRange(vars->ai);
             else if (i == 1)
-                inRange = Ai_TargetInCone(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0x104),
-                                          *(f32*)(a + g_Difficulty * 4 + 0x100));
+                inRange = Ai_TargetInCone(vars->ai, ByDifficulty(a->rearFireCone),
+                                          ByDifficulty(a->rearFireRange));
             break;
         case 1:
             if (i == 0) {
-                inRange = Ai_TargetInPlayerRange(VarAt(void*, vars, 0x38));
+                inRange = Ai_TargetInPlayerRange(vars->ai);
             } else {
-                HalVec3 fwd = *((HalVec3*)(((u8*)(vars)) + 0xc));
-                VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
-                VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
-                VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
-                inRange = Ai_TargetInCone(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0x104),
-                                          *(f32*)(a + g_Difficulty * 4 + 0x100));
-                *((HalVec3*)(((u8*)(vars)) + 0xc)) = fwd;
+                HalVec3 fwd = vars->body.frame.fwd;
+                vars->body.frame.fwd.x = vars->body.frame.fwd.x * -1.0f;
+                vars->body.frame.fwd.y = vars->body.frame.fwd.y * -1.0f;
+                vars->body.frame.fwd.z = vars->body.frame.fwd.z * -1.0f;
+                inRange = Ai_TargetInCone(vars->ai, ByDifficulty(a->rearFireCone),
+                                          ByDifficulty(a->rearFireRange));
+                vars->body.frame.fwd = fwd;
             }
             break;
         default:
@@ -476,44 +477,44 @@ __attribute__((noinline)) void __cdecl Train_UpdateFollow(void* vars, f32 dt)
         }
         if (inRange == 1) {
             switch (i) {
-            case 0: Ai_UpdateGun(VarAt(void*, vars, 0x38), dt, 0, 0); break;
-            case 1: Ai_UpdateGun(VarAt(void*, vars, 0x38), dt, 0, 1); break;
-            case 2: AiGun_Update(VarAt(void*, vars, 0x38), user + 0xb4, dt, 0); break;
+            case 0: Ai_UpdateGun(vars->ai, dt, 0, 0); break;
+            case 1: Ai_UpdateGun(vars->ai, dt, 0, 1); break;
+            case 2: AiGun_Update(vars->ai, &user->heavyGun, dt, 0); break;
             }
         }
         memcpy(vars, saved, sizeof saved);
     }
-    if (VarAt(u8, vars, 0xb2) != 0)
+    if (vars->type != TRAIN_ENGINE)
         return;
-    u8* a = VarAt(u8*, vars, 0x34);
-    if (*(s32*)(a + 0x128) != 0 && g_GameFlags[*(s32*)(a + 0x128)] == 0)
+    TrainActor* a = vars->actor;
+    if (a->heavyFlag != 0 && g_GameFlags[a->heavyFlag] == 0)
         return;
-    if (*(s32*)(a + 0x12c) != 0 && g_GameCounters[*(s32*)(a + 0x12c)] < *(s32*)(a + 0x130))
+    if (a->heavyCounter != 0 && g_GameCounters[a->heavyCounter] < a->heavyCount)
         return;
-    if (user[0xb3] == 0) {
-        user[0xb3] = 1;
-        Ai_InitWander(VarAt(void*, vars, 0x38), 180.0f, *(f32*)(a + g_Difficulty * 4 + 0xd4),
-                      *(f32*)(a + g_Difficulty * 4 + 0xdc), *(f32*)(a + g_Difficulty * 4 + 0xe0));
-        TexAnim_Play(VarAt(u16, vars, 0xc8), 5000.0f, 0);
-        VarAt(u8, vars, 0xc7) = 0;
+    if (user->heavyStarted == 0) {
+        user->heavyStarted = 1;
+        Ai_InitWander(vars->ai, 180.0f, ByDifficulty(a->range),
+                      ByDifficulty(a->playerCone), ByDifficulty(a->playerRange));
+        TexAnim_Play(vars->hatchAnim, 5000.0f, 0);
+        vars->hatchTicks = 0;
     }
-    switch (VarAt(u8, vars, 0xc7)) {
+    switch (vars->hatchTicks) {
     case 3:
-        TexAnim_SetSpeed(VarAt(u16, vars, 0xc8), 0.0f);
-        VarAt(u8, vars, 0xc7) = VarAt(u8, vars, 0xc7) + 1;
+        TexAnim_SetSpeed(vars->hatchAnim, 0.0f);
+        vars->hatchTicks = vars->hatchTicks + 1;
         break;
     case 4:
         break;
     default:
-        VarAt(u8, vars, 0xc7) = VarAt(u8, vars, 0xc7) + 1;
+        vars->hatchTicks = vars->hatchTicks + 1;
         break;
     }
-    AiGun_Update(VarAt(void*, vars, 0x38), user + 0xb4, dt, 0);
+    AiGun_Update(vars->ai, &user->heavyGun, dt, 0);
 }
 RE_HOOK(0x004B33F5, Train_UpdateFollow);
 
-// Per train type (vars +0xb2) aiming table of the gun mounts (0x90 bytes at 0x5FFAC4): aim offset relative to the target
-// (scaled by vars +0x88), added angle, and yaw / pitch limits, three entries each (one per gun).
+// Per train type: aiming table of the gun mounts (0x90 bytes at 0x5FFAC4): aim offset relative to the target
+// (times the train's scale), added angle, and yaw / pitch limits, three entries each (one per gun).
 typedef struct TrainAimTable TrainAimTable;
 struct TrainAimTable {
     f32 aim[3][3];      // +0x00
@@ -522,20 +523,20 @@ struct TrainAimTable {
     f32 yawMin[3];      // +0x3c
     f32 pitchMax[3];    // +0x48
     f32 pitchMin[3];    // +0x54
-    f32 recoil[3];      // +0x60 how far the barrels slide back, per unit of recoil (user +0x1c)
+    f32 recoil[3];      // +0x60 how far the barrels slide back, per unit of TrainAi.recoil
     f32 unused[9];      // +0x6c
 };
 _Static_assert(sizeof(TrainAimTable) == 0x90, "TrainAimTable");
 #define g_TrainAim RE_ARRAY(0x005FFAC4, TrainAimTable)
 
-// The gun mount has no target: its yaw (+0x8c[i]) and pitch (+0x98[i]) turn back to straight ahead.
-static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
+// The gun mount has no target: its yaw and pitch turn back to straight ahead.
+static void Train_RelaxMount(TrainVars* vars, s32 i, f32 dt, const TrainAi* user)
 {
     HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FF910)));   // (0, 0, 1)
     HalMatrix m;
     HalVec3 cur, axis, target;
-    hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4));
-    hal_MtxRotateY(&m, VarAt(f32, vars, 0x8c + i * 4));
+    hal_MtxSetRotX(&m, vars->pitch[i]);
+    hal_MtxRotateY(&m, vars->yaw[i]);
     hal_MtxTransformPoint(&m, kForward, &cur);
     f32 angle = Math_Acos(hal_VecDot(kForward, &cur)) * 57.29578f;
     if (!(angle > 0.001f)) {
@@ -544,8 +545,8 @@ static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
     }
     if (angle > 10.0f)
         Train_StartLoopSfx_27(vars);
-    if (dt * 30.0f * *(f32*)(user + 8) < angle)
-        angle = dt * 30.0f * *(f32*)(user + 8);
+    if (dt * 30.0f * user->trackSpeed < angle)
+        angle = dt * 30.0f * user->trackSpeed;
     hal_VecCross(&axis, &cur, kForward);
     hal_VecNormalize(&axis);
     HalQuat q;
@@ -558,32 +559,32 @@ static void Train_RelaxMount(void* vars, s32 i, f32 dt, const u8* user)
     hal_MtxSetRotY(&m, -angle);
     hal_MtxTransformPoint(&m, &target, &axis);
     axis.x = 0.0f;
-    VarAt(f32, vars, 0x8c + i * 4) = angle;
-    VarAt(f32, vars, 0x98 + i * 4) = Train_SignedAnglePitch(kForward, &axis);
+    vars->yaw[i] = angle;
+    vars->pitch[i] = Train_SignedAnglePitch(kForward, &axis);
 }
 
-// 0x004B4473: type 0 (locomotive): the two gun mounts (yaw +0x8c[i], pitch +0x98[i]) track the target; the yaw is not
+// 0x004B4473: TRAIN_ENGINE: the two gun mounts track the target; the yaw is not
 // used (stays 0), only the pitch follows, limited by the table. The mount sound starts when it turns more than 10 degrees.
-__attribute__((noinline)) void __cdecl Train_UpdateMove_B(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Train_UpdateMove_B(TrainVars* vars, f32 dt)
 {
     HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FF910)));
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    for (s32 i = 0; i < (VarAt(u8, vars, 0xb2) != 0) + 2; i++) {
+    TrainAi* user = vars->ai->vars;
+    for (s32 i = 0; i < (vars->type != TRAIN_ENGINE) + 2; i++) {
         HalMatrix m, inv;
-        Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+        Frame_ToMatrix(&m, &vars->body.frame, 1.0f);
         hal_MtxInverse(&inv, &m);
-        if (Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1) {
-            const TrainAimTable* t = &g_TrainAim[VarAt(u8, vars, 0xb2)];
+        if (Ai_HasTarget(vars->ai) == 1 && Ai_TargetInRange(vars->ai) == 1) {
+            const TrainAimTable* t = &g_TrainAim[vars->type];
             u8 targetBuf[0x30];
-            f32* tf = Ai_GetTargetFrame(VarAt(void*, vars, 0x38), ((f32*)(targetBuf)));
+            f32* tf = Ai_GetTargetFrame(vars->ai, ((f32*)(targetBuf)));
             HalVec3 local, dir, cur, axis;
             hal_MtxTransformPoint(&inv, ((HalVec3*)(tf)), &local);
             local.x = 0.0f;
-            local.y = t->aim[i][1] * VarAt(f32, vars, 0x88) + local.y;
-            local.z = t->aim[i][2] * VarAt(f32, vars, 0x88) + local.z;
+            local.y = t->aim[i][1] * vars->scale + local.y;
+            local.z = t->aim[i][2] * vars->scale + local.z;
             hal_VecNormalizeTo(&dir, &local);
-            hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4));
-            hal_MtxRotateY(&m, VarAt(f32, vars, 0x8c + i * 4));
+            hal_MtxSetRotX(&m, vars->pitch[i]);
+            hal_MtxRotateY(&m, vars->yaw[i]);
             hal_MtxTransformPoint(&m, kForward, &cur);
             f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
             if (!(angle > 0.001f)) {
@@ -593,16 +594,16 @@ __attribute__((noinline)) void __cdecl Train_UpdateMove_B(void* vars, f32 dt)
             u8 moving = 0;
             if (angle > 10.0f)
                 moving = 1;
-            if (dt * 30.0f * *(f32*)(user + 8) < angle)
-                angle = dt * 30.0f * *(f32*)(user + 8);
+            if (dt * 30.0f * user->trackSpeed < angle)
+                angle = dt * 30.0f * user->trackSpeed;
             hal_VecCross(&axis, &cur, &dir);
             hal_VecNormalize(&axis);
             HalQuat q;
             hal_QuatFromUnitAxisAngle(&q, &axis, angle);
             hal_QuatRotateVector(&q, &cur, &dir);
-            VarAt(u32, vars, 0x8c + i * 4) = 0;
-            VarAt(f32, vars, 0x98 + i * 4) = Train_SignedAnglePitch(kForward, &dir);
-            f32* pitch = &VarAt(f32, vars, 0x98 + i * 4);
+            vars->yaw[i] = 0.0f;
+            vars->pitch[i] = Train_SignedAnglePitch(kForward, &dir);
+            f32* pitch = &vars->pitch[i];
             if (*pitch > t->pitchMax[i]) {
                 *pitch = t->pitchMax[i];
                 moving = 0;
@@ -623,36 +624,36 @@ RE_HOOK(0x004B4473, Train_UpdateMove_B);
 // asked with the forward vector flipped and the actor's cone); like the locomotive but with yaw, an added angle per mount
 // and yaw / pitch limits (a mount with a nonzero added angle can turn all the way round). Types 2..4 do nothing and
 // type 0 forwards to UpdateMove_B.
-__attribute__((noinline)) void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
+__attribute__((noinline)) void __cdecl Train_UpdateMove_A(TrainVars* vars, f32 dt)
 {
     HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FF910)));
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    u8 type0 = VarAt(u8, vars, 0xb2);
+    TrainAi* user = vars->ai->vars;
+    u8 type0 = vars->type;
     if (type0 >= 2 && type0 <= 4)
         return;
-    if (VarAt(u8, vars, 0xb2) == 0) {
+    if (vars->type == TRAIN_ENGINE) {
         Train_UpdateMove_B(vars, dt);
         return;
     }
     for (s32 i = 0; i < 3; i++) {
         HalMatrix m, inv;
-        Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+        Frame_ToMatrix(&m, &vars->body.frame, 1.0f);
         hal_MtxInverse(&inv, &m);
         u8 hasTarget;
-        if (VarAt(u8, vars, 0xb2) != 1)
+        if (vars->type != TRAIN_DEFENSE)
             return;
         if (i == 0) {
-            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 && Ai_TargetInRange(VarAt(void*, vars, 0x38)) == 1;
+            hasTarget = Ai_HasTarget(vars->ai) == 1 && Ai_TargetInRange(vars->ai) == 1;
         } else if (i > 0 && i <= 2) {
-            HalVec3 fwd = *((HalVec3*)(((u8*)(vars)) + 0xc));
-            VarAt(f32, vars, 0xc) = VarAt(f32, vars, 0xc) * -1.0f;
-            VarAt(f32, vars, 0x10) = VarAt(f32, vars, 0x10) * -1.0f;
-            VarAt(f32, vars, 0x14) = VarAt(f32, vars, 0x14) * -1.0f;
-            u8* a = VarAt(u8*, vars, 0x34);
-            hasTarget = Ai_HasTarget(VarAt(void*, vars, 0x38)) == 1 &&
-                        Ai_TargetInCone(VarAt(void*, vars, 0x38), *(f32*)(a + g_Difficulty * 4 + 0xfc),
-                                        *(f32*)(a + g_Difficulty * 4 + 0xf8)) == 1;
-            *((HalVec3*)(((u8*)(vars)) + 0xc)) = fwd;
+            HalVec3 fwd = vars->body.frame.fwd;
+            vars->body.frame.fwd.x = vars->body.frame.fwd.x * -1.0f;
+            vars->body.frame.fwd.y = vars->body.frame.fwd.y * -1.0f;
+            vars->body.frame.fwd.z = vars->body.frame.fwd.z * -1.0f;
+            TrainActor* a = vars->actor;
+            hasTarget = Ai_HasTarget(vars->ai) == 1 &&
+                        Ai_TargetInCone(vars->ai, ByDifficulty(a->rearCone),
+                                        ByDifficulty(a->rearRange)) == 1;
+            vars->body.frame.fwd = fwd;
         } else {
             continue;
         }
@@ -660,17 +661,17 @@ __attribute__((noinline)) void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
             Train_RelaxMount(vars, i, dt, user);
             continue;
         }
-        const TrainAimTable* t = &g_TrainAim[VarAt(u8, vars, 0xb2)];
+        const TrainAimTable* t = &g_TrainAim[vars->type];
         u8 targetBuf[0x30];
-        f32* tf = Ai_GetTargetFrame(VarAt(void*, vars, 0x38), ((f32*)(targetBuf)));
+        f32* tf = Ai_GetTargetFrame(vars->ai, ((f32*)(targetBuf)));
         HalVec3 local, dir, cur, axis, target;
         hal_MtxTransformPoint(&inv, ((HalVec3*)(tf)), &local);
-        local.x = t->aim[i][0] * VarAt(f32, vars, 0x88) + local.x;
-        local.y = t->aim[i][1] * VarAt(f32, vars, 0x88) + local.y;
-        local.z = t->aim[i][2] * VarAt(f32, vars, 0x88) + local.z;
+        local.x = t->aim[i][0] * vars->scale + local.x;
+        local.y = t->aim[i][1] * vars->scale + local.y;
+        local.z = t->aim[i][2] * vars->scale + local.z;
         hal_VecNormalizeTo(&dir, &local);
-        hal_MtxSetRotX(&m, VarAt(f32, vars, 0x98 + i * 4) + t->tilt[i]);
-        hal_MtxRotateY(&m, VarAt(f32, vars, 0x8c + i * 4));
+        hal_MtxSetRotX(&m, vars->pitch[i] + t->tilt[i]);
+        hal_MtxRotateY(&m, vars->yaw[i]);
         hal_MtxTransformPoint(&m, kForward, &cur);
         f32 angle = Math_Acos(hal_VecDot(&cur, &dir)) * 57.29578f;
         if (!(angle > 0.001f)) {
@@ -680,8 +681,8 @@ __attribute__((noinline)) void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
         u8 moving = 0;
         if (angle > 10.0f)
             moving = 1;
-        if (dt * 30.0f * *(f32*)(user + 8) < angle)
-            angle = dt * 30.0f * *(f32*)(user + 8);
+        if (dt * 30.0f * user->trackSpeed < angle)
+            angle = dt * 30.0f * user->trackSpeed;
         hal_VecCross(&axis, &cur, &dir);
         hal_VecNormalize(&axis);
         HalQuat q;
@@ -694,8 +695,8 @@ __attribute__((noinline)) void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
         hal_MtxSetRotY(&m, -angle + t->tilt[i]);
         hal_MtxTransformPoint(&m, &target, &axis);
         axis.x = 0.0f;
-        f32* yaw = &VarAt(f32, vars, 0x8c + i * 4);
-        f32* pitch = &VarAt(f32, vars, 0x98 + i * 4);
+        f32* yaw = &vars->yaw[i];
+        f32* pitch = &vars->pitch[i];
         *yaw = angle + t->tilt[i];
         *pitch = Train_SignedAnglePitch(kForward, &axis) + t->tilt[i];
         if (t->tilt[i] == 0.0f) {
@@ -739,156 +740,156 @@ __attribute__((noinline)) void __cdecl Train_UpdateMove_A(void* vars, f32 dt)
 }
 RE_HOOK(0x004B385E, Train_UpdateMove_A);
 
-// 0x004B4ACE: finds the cars of the train once, after the countdown (+0xfc) ran out: follows the chain of coach links
+// The links of a car are the last part of its actor record, which has another size for each type.
+static const ActorLinks* Train_GetLinks(const void* actor, u32 size) { return (const ActorLinks*)((const u8*)actor + size); }
+
+// 0x004B4ACE: finds the cars of the train once, after the countdown linkDelay ran out: follows the chain of coach links
 // of the train's actor record (a car may link on to the next one, the link format depends on the car kind), up to 16
-// cars. Fills the actor ids (+0xca), the alive flags (+0xea) and the car count (+0xfa).
-__attribute__((noinline)) void __cdecl Train_FindLinkedCars(void* vars)
+// cars. Fills cars (the object ids), carAlive and numCars.
+__attribute__((noinline)) void __cdecl Train_FindLinkedCars(TrainVars* vars)
 {
-    if (VarAt(u8, vars, 0xfd) != 0)
+    if (vars->linked != 0)
         return;
-    VarAt(s8, vars, 0xfc) = VarAt(s8, vars, 0xfc) - 1;
-    if (VarAt(s8, vars, 0xfc) > 0)
+    vars->linkDelay = vars->linkDelay - 1;
+    if (vars->linkDelay > 0)
         return;
-    VarAt(u8, vars, 0xfd) = 1;
-    u8* p = VarAt(u8*, vars, 0x34);
-    u8* lnk;
+    vars->linked = 1;
+    const ActorLinks* links;
     s32 count = 1;
-    if (VarAt(u8, vars, 0xb2) == 0) {
-        if (VarAt(s32, p, 0x134) > 1)
+    if (vars->type == TRAIN_ENGINE) {
+        links = Train_GetLinks(vars->actor, 0x134);
+        if (links->count > 1)
             Assert_Fail("train->l3dParam->num_lnk_CoachLinks <= 1", kTrainFile, 0x503);
-        if (VarAt(s32, p, 0x134) == 0) {
-            VarAt(u16, vars, 0xfa) = 0;
-            return;
-        }
-        lnk = p + 0x134 + VarAt(s32, p, 0x138);
     } else {
-        if (VarAt(s32, p, 0xd4) > 1)
+        links = Train_GetLinks(vars->actor, 0xd4);
+        if (links->count > 1)
             Assert_Fail("p->num_lnk_CoachLinks <= 1", kTrainFile, 0x50e);
-        if (VarAt(s32, p, 0xd4) == 0) {
-            VarAt(u16, vars, 0xfa) = 0;
-            return;
-        }
-        lnk = p + 0xd4 + VarAt(s32, p, 0xd8);
     }
+    if (links->count == 0) {
+        vars->numCars = 0;
+        return;
+    }
+    const ActorLink* lnk = ActorLinks_First(links);
     s32 i = 0;
-    for (; i < 16 && count != 0; i++) {
-        if (VarAt(u16, lnk, 0) != 0)
+    for (; i < TRAIN_MAX_CARS && count != 0; i++) {
+        if (lnk->category != 0)
             Assert_Fail("lnk->Cat == L3D_CAT_TYPE_GEOMETRY", kTrainFile, 0x518);
-        u8* rec = ((u8**)(VarAt(u8*, g_LevelActors, 4)))[VarAt(u16, lnk, 2)];
-        VarAt(u16, vars, 0xca + i * 2) = VarAt(u16, rec, 6);
-        if (VarAt(u16, vars, 0xca + i * 2) == 0xffff)
+        const LevelActor* rec = g_LevelActors->actors[lnk->actor];
+        vars->cars[i] = rec->objId;
+        if (vars->cars[i] == 0xffff)
             Assert_Fail("train->LinkID[i] != NODE_NIL", kTrainFile, 0x51b);
-        VarAt(u8, vars, 0xea + i) = 1;
-        s32 ofs;
-        switch (VarAt(u16, rec, 0)) {
-        case 0x2f: ofs = 0x134; break;
-        case 0x30: ofs = 0x11c; break;
-        case 0x31: ofs = 0xc8; break;
-        case 0x34: ofs = 0xd4; break;
-        case 0x35: ofs = 0xc8; break;
+        vars->carAlive[i] = 1;
+        u32 size;
+        switch (rec->type) {
+        case 0x2f: size = 0x134; break;
+        case 0x30: size = 0x11c; break;
+        case 0x31: size = 0xc8; break;
+        case 0x34: size = 0xd4; break;
+        case 0x35: size = 0xc8; break;
         default:
             Assert_Fail("0", kTrainFile, 0x543);
             continue;
         }
-        count = VarAt(s32, rec, ofs);
-        lnk = rec + ofs + VarAt(s32, rec, ofs + 4);
+        links = Train_GetLinks(rec, size);
+        count = links->count;
+        lnk = ActorLinks_First(links);
     }
-    VarAt(u16, vars, 0xfa) = ((u16)(i));
+    vars->numCars = ((u16)(i));
 }
 RE_HOOK(0x004B4ACE, Train_FindLinkedCars);
 
-// 0x004B4EE8: while alive, builds the matrices of the gun nodes: each of the three mounts turns about Y (+0x8c[i]) on
-// the base node (+0x3c), tilts about X (+0x98[i]) on the barrel node (+0x48) and the muzzle node (+0x54) slides back
-// with the recoil (user +0x1c[i]). Mount 0's barrel slides too when the muzzle node is missing. Then the car matrix.
-__attribute__((noinline)) void __cdecl Train_UpdateDrawFrames(void* vars)
+// 0x004B4EE8: while alive, builds the matrices of the gun nodes: each of the three mounts turns about Y (yaw) on
+// the base node, tilts about X (pitch) on the barrel node and the muzzle node slides back with the recoil of TrainAi.
+// The barrel slides instead when a mount has no muzzle node. Then the car matrix.
+__attribute__((noinline)) void __cdecl Train_UpdateDrawFrames(TrainVars* vars)
 {
-    u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-    if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
+    TrainAi* user = vars->ai->vars;
+    if (Ai_GetHealth(vars->ai) > 0) {
         for (s32 i = 0; i < 3; i++) {
-            const TrainAimTable* t = &g_TrainAim[VarAt(u8, vars, 0xb2)];
-            if (VarAt(u8*, vars, 0x3c + i * 4) != NULL) {
-                HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x3c + i * 4) + 0x1c));
-                u8* info = VarAt(u8*, vars, 0x60 + i * 4);
+            const TrainAimTable* t = &g_TrainAim[vars->type];
+            if (vars->base[i] != NULL) {
+                HalMatrix* m = &vars->base[i]->local;
+                u8* info = vars->baseInfo[i];
                 Obj_NodeMatrixBegin(m, info);
-                hal_MtxRotateY(m, VarAt(f32, vars, 0x8c + i * 4));
+                hal_MtxRotateY(m, vars->yaw[i]);
                 Obj_NodeMatrixEnd(m, info);
             }
-            if (VarAt(u8*, vars, 0x48 + i * 4) != NULL) {
-                HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x48 + i * 4) + 0x1c));
-                u8* info = VarAt(u8*, vars, 0x6c + i * 4);
+            if (vars->barrel[i] != NULL) {
+                HalMatrix* m = &vars->barrel[i]->local;
+                u8* info = vars->barrelInfo[i];
                 Obj_NodeMatrixBegin(m, info);
-                if (VarAt(u32, vars, 0x54 + i * 4) == 0)
-                    hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, user, 0x1c + i * 4) * t->recoil[i]);
-                hal_MtxRotateX(m, VarAt(f32, vars, 0x98 + i * 4));
+                if (vars->muzzle[i] == NULL)
+                    hal_MtxAddTranslation(m, 0.0f, 0.0f, -user->recoil[i] * t->recoil[i]);
+                hal_MtxRotateX(m, vars->pitch[i]);
                 Obj_NodeMatrixEnd(m, info);
             }
-            if (VarAt(u8*, vars, 0x54 + i * 4) != NULL) {
-                HalMatrix* m = ((HalMatrix*)(VarAt(u8*, vars, 0x54 + i * 4) + 0x1c));
-                u8* info = VarAt(u8*, vars, 0x78 + i * 4);
+            if (vars->muzzle[i] != NULL) {
+                HalMatrix* m = &vars->muzzle[i]->local;
+                u8* info = vars->muzzleInfo[i];
                 Obj_NodeMatrixBegin(m, info);
-                hal_MtxAddTranslation(m, 0.0f, 0.0f, -VarAt(f32, user, 0x1c + i * 4) * t->recoil[i]);
+                hal_MtxAddTranslation(m, 0.0f, 0.0f, -user->recoil[i] * t->recoil[i]);
                 Obj_NodeMatrixEnd(m, info);
             }
         }
     }
-    Frame_ToMatrix(((HalMatrix*)(VarAt(u8*, vars, 0x30) + 0x28)), ((ObjFrame*)(vars)), VarAt(f32, vars, 0x88));
+    Frame_ToMatrix(&vars->inst->nodes[0].local, &vars->body.frame, vars->scale);
 }
 RE_HOOK(0x004B4EE8, Train_UpdateDrawFrames);
 
-// 0x004B5453: a wrecked car falls: the frame is eased up to straight (at most 5 degrees a step) while it spins about
-// an axis (+0xc4) by +0xbc (which grows 10 per second), gravity accumulates in +0xb8 (0.6 per second) and the
-// velocity (+0x24) moves the position. Returns 1 when the car is at or below the ground height (and snaps to it).
-__attribute__((noinline)) u8 __cdecl Train_UpdateSlope(void* vars, f32 dt)
+// 0x004B5453: a wrecked car falls: its nose turns to straight down (at most 5 degrees a step) while it spins about
+// spinAxis by `spin` (which grows 10 per second), gravity accumulates in fallSpeed (0.6 per second) and the
+// velocity moves the position. Returns 1 when the car is at or below the ground height (and snaps to it).
+__attribute__((noinline)) u8 __cdecl Train_UpdateSlope(TrainVars* vars, f32 dt)
 {
     HalVec3 up = {0.0f, 1.0f, 0.0f};
-    f32 angle = Math_Acos(hal_VecDot(((HalVec3*)(((u8*)(vars)) + 0xc)), &up)) * 57.29578f;
+    f32 angle = Math_Acos(hal_VecDot(&vars->body.frame.fwd, &up)) * 57.29578f;
     if (crt_fabs(angle) > 1.0) {
         HalVec3 axis, r;
-        hal_VecCross(&axis, ((HalVec3*)(((u8*)(vars)) + 0xc)), &up);
+        hal_VecCross(&axis, &vars->body.frame.fwd, &up);
         if (hal_VecLength(&axis) > 1e-05f) {
             HalQuat q, spin, both;
             if (angle < 0.0f)
                 hal_QuatFromUnitAxisAngle(&q, &axis, angle < -5.0f ? -5.0f : angle);
             else if (angle > 0.0f)
                 hal_QuatFromUnitAxisAngle(&q, &axis, angle > 5.0f ? 5.0f : angle);
-            hal_QuatFromAxisIndex(&spin, VarAt(u8, vars, 0xc4), VarAt(f32, vars, 0xbc));
-            VarAt(f32, vars, 0xbc) = 10.0f * dt + VarAt(f32, vars, 0xbc);
+            hal_QuatFromAxisIndex(&spin, vars->spinAxis, vars->spin);
+            vars->spin = 10.0f * dt + vars->spin;
             hal_QuatMul(&spin, &q, &both);
-            hal_QuatRotateVector(&both, ((HalVec3*)(((u8*)(vars)) + 0xc)), &r);
-            *((HalVec3*)(((u8*)(vars)) + 0xc)) = r;
-            hal_QuatRotateVector(&both, ((HalVec3*)(((u8*)(vars)) + 0x18)), &r);
-            *((HalVec3*)(((u8*)(vars)) + 0x18)) = r;
-            Frame_Orthonormalize(((ObjFrame*)(vars)));
+            hal_QuatRotateVector(&both, &vars->body.frame.fwd, &r);
+            vars->body.frame.fwd = r;
+            hal_QuatRotateVector(&both, &vars->body.frame.up, &r);
+            vars->body.frame.up = r;
+            Frame_Orthonormalize(&vars->body.frame);
         }
     }
-    VarAt(f32, vars, 0xb8) = 0.6f * dt + VarAt(f32, vars, 0xb8);
-    VarAt(f32, vars, 0x28) = VarAt(f32, vars, 0x28) + VarAt(f32, vars, 0xb8);
-    VarAt(f32, vars, 0x0) = VarAt(f32, vars, 0x24) * dt + VarAt(f32, vars, 0x0);
-    VarAt(f32, vars, 0x4) = VarAt(f32, vars, 0x28) * dt + VarAt(f32, vars, 0x4);
-    VarAt(f32, vars, 0x8) = VarAt(f32, vars, 0x2c) * dt + VarAt(f32, vars, 0x8);
-    f32 h = World_GetHeight(VarAt(f32, vars, 0x0), VarAt(f32, vars, 0x8), g_HeightCache, NULL);
-    if (h > VarAt(f32, vars, 0x4))
+    vars->fallSpeed = 0.6f * dt + vars->fallSpeed;
+    vars->body.vel.y = vars->body.vel.y + vars->fallSpeed;
+    vars->body.frame.pos.x = vars->body.vel.x * dt + vars->body.frame.pos.x;
+    vars->body.frame.pos.y = vars->body.vel.y * dt + vars->body.frame.pos.y;
+    vars->body.frame.pos.z = vars->body.vel.z * dt + vars->body.frame.pos.z;
+    f32 h = World_GetHeight(vars->body.frame.pos.x, vars->body.frame.pos.z, g_HeightCache, NULL);
+    if (h > vars->body.frame.pos.y)
         return 0;
-    VarAt(f32, vars, 0x4) = h;
+    vars->body.frame.pos.y = h;
     return 1;
 }
 RE_HOOK(0x004B5453, Train_UpdateSlope);
 
-// 0x004B5760: smoke from the wrecked train: three emitters of dark smoke fall from the car's object (id at ai +0x198),
+// 0x004B5760: smoke from the wrecked train: three emitters of dark smoke fall from the car's object (ai->objId),
 // one at the middle and one each 0.6 in front and behind.
-__attribute__((noinline)) void __cdecl Train_SpawnEffects(void* vars)
+__attribute__((noinline)) void __cdecl Train_SpawnEffects(TrainVars* vars)
 {
     ObjEmitterParams p;
     f32 offset[3];
     Particle_InitParams(&p, vars, 0);
     p.frames = g_ParticleSprites + 0xc;
     p.numFrames = 2;
-    p.colors = g_ParticleColors;
+    p.colors = (u32*)g_ParticleColors;
     p.numColors = 16;
     p.sizeStart = 0x80;
     p.sizeEnd = 0x400;
     p.unk58 = 1.0f;
-    p.flags |= 2;
+    p.flags |= PF_FOLLOW_ORIENT;
     p.vel[0] = 0.0f;
     p.vel[2] = 0.0f;
     p.vel[1] = -3.0f;
@@ -899,7 +900,7 @@ __attribute__((noinline)) void __cdecl Train_SpawnEffects(void* vars)
     p.meshFlags |= 0x9000000;
     p.rate = 4.0f;
     p.rateDecay = p.rate / 4.0f;
-    u16 attachTo = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
+    u16 attachTo = vars->ai->objId;
     offset[0] = 0.0f;
     offset[2] = 0.0f;
     offset[1] = -0.1f;
@@ -919,167 +920,163 @@ RE_HOOK(0x004B5760, Train_SpawnEffects);
 
 u16 __cdecl TexAnim_Load(char* materialName, char* resName);   // src/main/tex_anim.c
 
-// Per train type (vars +0xb2) node names of the three gun mounts (0x5FFAA0, stride 0x90, shared with TrainAimTable):
+// Per train type: node names of the three gun mounts (0x5FFAA0, stride 0x90, shared with TrainAimTable):
 // base (turns about Y), barrel (tilts about X) and muzzle (recoil); a NULL name means the mount does not exist.
 typedef struct TrainNodeNames TrainNodeNames;
-struct TrainNodeNames {
-    const char* base[3];
-    const char* barrel[3];
-    const char* muzzle[3];
+struct TrainNodeNames {     // names: RE_IMAGE_PTR, 0 = none
+    u32 base[3];
+    u32 barrel[3];
+    u32 muzzle[3];
     u8 rest[0x6c];
 };
-_Static_assert(sizeof(TrainNodeNames) == 0x90, "TrainNodeNames");
-#define g_TrainNodeNames RE_ARRAY(0x005FFAA0, TrainNodeNames)
+RE_LAYOUT(TrainNodeNames, 0x90);
+#define g_TrainNodeNames RE_IMAGE(0x005FFAA0, TrainNodeNames)
 
 // Per train type shadow set-up (0x1c bytes at 0x5FF920).
 typedef struct TrainShadowInfo TrainShadowInfo;
 struct TrainShadowInfo {
-    u32 shadow14;       // +0x00 -> Shadow +0x14
-    u32 shadow10;       // +0x04 -> Shadow +0x10
+    f32 fadeHeight;     // +0x00 of the Shadow
+    f32 heightShift;    // +0x04
     f32 halfLength;     // +0x08 (scaled by +0x88)
     f32 halfWidth;      // +0x0c
-    f32 shadow04;       // +0x10 -> Shadow +0x04 (scaled)
-    u32 shadow18;       // +0x14 -> Shadow +0x18
+    f32 offsFwd;        // +0x10 (scaled)
+    f32 maxAlpha;       // +0x14
     u16 type;           // +0x18
     u16 pad;
 };
 _Static_assert(sizeof(TrainShadowInfo) == 0x1c, "TrainShadowInfo");
 #define g_TrainShadow RE_ARRAY(0x005FF920, TrainShadowInfo)
 
-// 0x004B0C10: message handler of the Imperial train cars (0x2f engine, 0x30 defence car, 0x31 container, 0x34 / 0x35
-// rebel engine / cargo car). Vars: +0x34 actor, +0x38 AI (its user record, +0x1a8, holds the gun and sound state),
-// +0x3c/+0x48/+0x54 base/barrel/muzzle nodes of three mounts (infos +0x60/+0x6c/+0x78), +0x84 draw radius, +0x88 scale,
-// +0xa4 shadow, +0xa8/+0xaa/+0xac/+0xae object list nodes, +0xb0 frames out of sight, +0xb1 the guns are shot dead,
-// +0xb2 type, +0xb3 explosions left, +0xb4 state (0 new, 1 running, 2 blowing up, 3 wreck moving, 4 wreck stopped),
-// +0xc0 explosion timer, +0xc5 effects started, +0xc6 wreck wanted, +0xc8 hatch animation.
+// 0x004B0C10: message handler of the train cars (actor types 0x2f engine, 0x30 defence car, 0x31 container, 0x34 / 0x35
+// rebel engine / cargo car). The state of the guns and sounds is in TrainAi, the AI's vars.
 s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
 {
-    void* vars = obj->mem;
+    TrainVars* vars = obj->mem;
     switch ((u16)msg) {
     case MSG_CREATE: {
-        u8* a = (u8*)data;
+        TrainActor* a = data;
         const char* modelName;
-        if (obj->flags & 1)
+        if (obj->flags & OBJF_SMALL_MEM)
             Assert_Fail("sizeof(TRAIN_OBJECT_VARS) <= OBJ_UMEM_SMALL_SIZE", kTrainFile, 0x696);
-        VarAt(u8*, vars, 0x34) = a;
-        switch (*(u16*)a) {
+        vars->actor = a;
+        switch (a->hdr.type) {
         default:
             Assert_Fail("0", kTrainFile, 0x69e);
             // fall through
-        case 0x2f: VarAt(u8, vars, 0xb2) = 0; modelName = "tr_engine"; break;
-        case 0x30: VarAt(u8, vars, 0xb2) = 1; modelName = "tr_defense"; break;
-        case 0x31: VarAt(u8, vars, 0xb2) = 2; modelName = "tr_container"; break;
-        case 0x34: VarAt(u8, vars, 0xb2) = 3; modelName = "r_tr_engine"; break;
-        case 0x35: VarAt(u8, vars, 0xb2) = 4; modelName = "r_tr_cargo"; break;
+        case 0x2f: vars->type = TRAIN_ENGINE; modelName = "tr_engine"; break;
+        case 0x30: vars->type = TRAIN_DEFENSE; modelName = "tr_defense"; break;
+        case 0x31: vars->type = TRAIN_CONTAINER; modelName = "tr_container"; break;
+        case 0x34: vars->type = TRAIN_REBEL_ENGINE; modelName = "r_tr_engine"; break;
+        case 0x35: vars->type = TRAIN_REBEL_CARGO; modelName = "r_tr_cargo"; break;
         }
-        VarAt(ModelInst*, vars, 0x30) = Model_CreateInst(modelName);
-        if (VarAt(ModelInst*, vars, 0x30) == NULL)
+        vars->inst = Model_CreateInst(modelName);
+        if (vars->inst == NULL)
             Assert_Fail("train->inst != NULL", kTrainFile, 0x6b6);
-        *(u32*)((u8*)VarAt(ModelInst*, vars, 0x30) + 4) = RE_ADDR(0x005FF908);
-        if (VarAt(u8, vars, 0xb2) == 0) {
-            VarAt(u16, vars, 0xc8) = TexAnim_Load("trn_eng_topmain", "imp_stuff/trainhatch");
-            if (VarAt(u16, vars, 0xc8) == 0xffff)
+        vars->inst->lodDist = (f32*)RE_ADDR(0x005FF908);
+        if (vars->type == TRAIN_ENGINE) {
+            vars->hatchAnim = TexAnim_Load("trn_eng_topmain", "imp_stuff/trainhatch");
+            if (vars->hatchAnim == 0xffff)
                 Assert_Fail("train->HatchAnimID != TEX_ANIM_ERROR", kTrainFile, 0x6bc);
         }
-        VarAt(u32, vars, 0) = *(u32*)(a + 0x10);
-        VarAt(u32, vars, 4) = *(u32*)(a + 0x14);
-        VarAt(u32, vars, 8) = *(u32*)(a + 0x18);
-        Frame_SetRotation((ObjFrame*)vars, *(f32*)(a + 0x1c), *(f32*)(a + 0x20), *(f32*)(a + 0x24));
-        VarAt(u32, vars, 0x2c) = 0;
-        VarAt(u32, vars, 0x28) = 0;
-        VarAt(u32, vars, 0x24) = 0;
-        f32 inv = 1.0f / VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x34);
-        VarAt(f32, vars, 0x88) = inv * *(f32*)(a + 0x28);
-        HalMatrix* mtx = (HalMatrix*)((u8*)VarAt(ModelInst*, vars, 0x30) + 0x28);
-        hal_MtxSetScale(mtx, inv * *(f32*)(a + 0x28), inv * *(f32*)(a + 0x2c), inv * *(f32*)(a + 0x30));
-        hal_MtxRotateX(mtx, *(f32*)(a + 0x1c));
-        hal_MtxRotateY(mtx, *(f32*)(a + 0x20));
-        hal_MtxRotateZ(mtx, *(f32*)(a + 0x24));
-        hal_MtxAddTranslation(mtx, VarAt(f32, vars, 0), VarAt(f32, vars, 4), VarAt(f32, vars, 8));
-        VarAt(f32, vars, 0x84) = VarAt(f32, *(u8**)VarAt(ModelInst*, vars, 0x30), 0x44) * VarAt(f32, vars, 0x88);
-        obj->frame = vars;
-        obj->inst = VarAt(ModelInst*, vars, 0x30);
-        VarAt(u8, vars, 0xb0) = 0;
+        vars->body.frame.pos.x = a->hdr.pos.x;
+        vars->body.frame.pos.y = a->hdr.pos.y;
+        vars->body.frame.pos.z = a->hdr.pos.z;
+        Frame_SetRotation(&vars->body.frame, a->hdr.euler.x, a->hdr.euler.y, a->hdr.euler.z);
+        vars->body.vel.z = 0.0f;
+        vars->body.vel.y = 0.0f;
+        vars->body.vel.x = 0.0f;
+        f32 inv = 1.0f / vars->inst->def->radius;
+        vars->scale = inv * a->scale.x;
+        HalMatrix* mtx = &vars->inst->nodes[0].local;
+        hal_MtxSetScale(mtx, inv * a->scale.x, inv * a->scale.y, inv * a->scale.z);
+        hal_MtxRotateX(mtx, a->hdr.euler.x);
+        hal_MtxRotateY(mtx, a->hdr.euler.y);
+        hal_MtxRotateZ(mtx, a->hdr.euler.z);
+        hal_MtxAddTranslation(mtx, vars->body.frame.pos.x, vars->body.frame.pos.y, vars->body.frame.pos.z);
+        vars->radius = vars->inst->def->sphereScale * vars->scale;
+        obj->frame = &vars->body.frame;
+        obj->inst = vars->inst;
+        vars->farTicks = 0;
         for (s32 i = 0; i < 3; i++) {
-            const TrainNodeNames* names = &g_TrainNodeNames[VarAt(u8, vars, 0xb2)];
-            if (names->base[i] != NULL)
-                VarAt(void*, vars, 0x3c + i * 4) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), names->base[i], (void**)((u8*)vars + 0x60 + i * 4));
+            const TrainNodeNames* names = &g_TrainNodeNames[vars->type];
+            if (names->base[i] != 0)
+                vars->base[i] = Model_FindNode(vars->inst, RE_IMAGE_PTR(names->base[i]), &vars->baseInfo[i]);
             else
-                VarAt(u32, vars, 0x3c + i * 4) = 0;
-            if (names->barrel[i] != NULL)
-                VarAt(void*, vars, 0x48 + i * 4) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), names->barrel[i], (void**)((u8*)vars + 0x6c + i * 4));
+                vars->base[i] = NULL;
+            if (names->barrel[i] != 0)
+                vars->barrel[i] = Model_FindNode(vars->inst, RE_IMAGE_PTR(names->barrel[i]), &vars->barrelInfo[i]);
             else
-                VarAt(u32, vars, 0x48 + i * 4) = 0;
-            if (names->muzzle[i] != NULL)
-                VarAt(void*, vars, 0x54 + i * 4) = Model_FindNode(VarAt(ModelInst*, vars, 0x30), names->muzzle[i], (void**)((u8*)vars + 0x78 + i * 4));
+                vars->barrel[i] = NULL;
+            if (names->muzzle[i] != 0)
+                vars->muzzle[i] = Model_FindNode(vars->inst, RE_IMAGE_PTR(names->muzzle[i]), &vars->muzzleInfo[i]);
             else
-                VarAt(u32, vars, 0x54 + i * 4) = 0;
+                vars->muzzle[i] = NULL;
         }
-        VarAt(u16, vars, 0xa8) = List_Insert(g_ObjLists[14], obj);
-        s32 cls = *(s32*)(a + 0xa4);
-        VarAt(u16, vars, 0xaa) = List_Insert(g_ObjLists[0x17 - (cls != 1)], obj);
-        VarAt(u16, vars, 0xac) = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
-        if (*(s32*)(a + 0xa8) != 0)
-            VarAt(u16, vars, 0xae) = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
+        vars->objNode = List_Insert(g_ObjLists[14], obj);
+        s32 cls = a->side;
+        vars->sideNode = List_Insert(g_ObjLists[0x17 - (cls != 1)], obj);
+        vars->groupNode = List_Insert(g_ObjLists[7 + 2 * (cls != 1)], obj);
+        if (a->inRadarList != 0)
+            vars->radarNode = List_Insert(g_ObjLists[0xd - (cls != 1)], obj);
         else
-            VarAt(u16, vars, 0xae) = 0xffff;
-        AiSys_Create((AiRec**)((u8*)vars + 0x38), 0xe0, obj, (void*)Train_OnAiReset, NULL);
-        u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-        VarAt(f32, user, 0) = (f32)crt_fabs(Obj_RandSigned(320.0f));
-        VarAt(u32, user, 4) = 0x3f800000;
-        VarAt(u8, user, 0xb0) = 0;
-        VarAt(u8, user, 0xb1) = 0;
-        const char* pathName = (const char*)a + *(s32*)(a + 0x8c);
+            vars->radarNode = 0xffff;
+        AiSys_Create(&vars->ai, 0xe0, obj, (void*)Train_OnAiReset, NULL);
+        TrainAi* user = vars->ai->vars;
+        user->rollPhase = (f32)crt_fabs(Obj_RandSigned(320.0f));
+        user->rollRate = 1.0f;
+        user->turnSoundOn = 0;
+        user->engineSoundOn = 0;
+        const char* pathName = (const char*)a + a->pathName;
         if (pathName[0] != '-') {
             u8* link = Actor_Find(pathName);
             if (link == NULL)
                 Assert_Fail("Spline != NULL", kTrainFile, 0x701);
-            u8* act = VarAt(u8*, vars, 0x34);
-            AiMove_StartPathA(VarAt(AiRec*, vars, 0x38), link, VarAt(f32, user, 0xc), *(f32*)(act + 0x9c),
-                              *(u32*)(act + 0x94), *(u32*)(act + 0x98), 0);
-            AiMove_SetFlags(VarAt(AiRec*, vars, 0x38), 3, 0);
+            TrainActor* act = vars->actor;
+            AiMove_StartPathA(vars->ai, link, user->moveSpeed, act->pathStart,
+                              act->pathLiftDist, act->pathLiftRoll, 0);
+            AiMove_SetFlags(vars->ai, MOVEF_NOTE_SPEED | MOVEF_NOTE_WAITED, 0);
             Train_StartLoopSfx_45(vars);
         }
-        const TrainShadowInfo* si = &g_TrainShadow[VarAt(u8, vars, 0xb2)];
-        VarAt(void*, vars, 0xa4) = Shadow_Create(si->halfWidth * VarAt(f32, vars, 0x88), si->halfLength * VarAt(f32, vars, 0x88), si->type);
-        VarAt(u32, VarAt(u8*, vars, 0xa4), 0x14) = si->shadow14;
-        VarAt(f32, VarAt(u8*, vars, 0xa4), 4) = si->shadow04 * VarAt(f32, vars, 0x88);
-        VarAt(u32, VarAt(u8*, vars, 0xa4), 0x10) = si->shadow10;
-        VarAt(u32, VarAt(u8*, vars, 0xa4), 0x18) = si->shadow18;
+        const TrainShadowInfo* si = &g_TrainShadow[vars->type];
+        vars->shadow = Shadow_Create(si->halfWidth * vars->scale, si->halfLength * vars->scale, si->type);
+        vars->shadow->fadeHeight = si->fadeHeight;
+        vars->shadow->offsFwd = si->offsFwd * vars->scale;
+        vars->shadow->heightShift = si->heightShift;
+        vars->shadow->maxAlpha = si->maxAlpha;
         break;
     }
     case MSG_DESTROY: {
         Train_StopLoopSfx_A(vars);
         Train_StopLoopSfx_B(vars);
-        if (VarAt(void*, vars, 0xa4) != NULL)
-            gsys_free(VarAt(void*, vars, 0xa4));
-        u8* a = VarAt(u8*, vars, 0x34);
-        Ai_OnDestroyed(VarAt(AiRec*, vars, 0x38), Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) <= 0, a, 0, (s32*)(a + 0x70));
-        AiSys_Destroy((AiRec**)((u8*)vars + 0x38));
-        Model_FreeInst(VarAt(ModelInst*, vars, 0x30));
+        if (vars->shadow != NULL)
+            gsys_free(vars->shadow);
+        TrainActor* a = vars->actor;
+        Ai_OnDestroyed(vars->ai, Ai_GetHealth(vars->ai) <= 0, a, 0, &a->destroyed.counter);
+        AiSys_Destroy(&vars->ai);
+        Model_FreeInst(vars->inst);
         break;
     }
     case MSG_UPDATE: {
         f32 dt = *(f32*)data;
         Train_UpdateTimers(vars, dt * 4.0f);
-        switch (VarAt(s16, vars, 0xb4)) {
+        switch (vars->state) {
         case 0:
-            VarAt(s16, vars, 0xb4) = 1;
+            vars->state = 1;
             // fall through
         case 1:
-            L3d_CheckZone((ObjBody*)vars, dt, (u16*)(VarAt(u8*, vars, 0x34) + 0x34));
-            AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+            L3d_CheckZone(&vars->body, dt, vars->actor->zones);
+            AiMove_Update(vars->ai, dt);
             Train_UpdateWheelRoll(vars, dt);
             Train_UpdateDrawFrames(vars);
-            switch (VarAt(u8, vars, 0xb2)) {
+            switch (vars->type) {
             case 0:
                 Train_FindLinkedCars(vars);
                 Train_ChainExplosion(vars);
                 // fall through
             case 1:
-                if (VarAt(u8, vars, 0xb1) == 0) {           // the guns are still alive
-                    u8* a = VarAt(u8*, vars, 0x34);
-                    Ai_SelectTarget(VarAt(AiRec*, vars, 0x38), *(s32*)(a + 0xc8), *(s32*)(a + 0xcc), dt);
+                if (vars->gunsLost == 0) {           // the guns are still alive
+                    TrainActor* a = vars->actor;
+                    Ai_SelectTarget(vars->ai, a->targetMode1, a->targetMode2, dt);
                     Train_UpdateMove_A(vars, dt);
                     Train_UpdateFollow(vars, dt);
                 }
@@ -1092,39 +1089,39 @@ s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
             }
             break;
         case 2:                                             // blowing up: small explosions, then the big one
-            AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+            AiMove_Update(vars->ai, dt);
             Train_UpdateWheelRoll(vars, dt);
             Train_UpdateDrawFrames(vars);
-            if (VarAt(u8, vars, 0xc5) == 0) {
-                VarAt(u8, vars, 0xc5) = 1;
+            if (vars->smokeStarted == 0) {
+                vars->smokeStarted = 1;
                 Train_SpawnEffects(vars);
             } else {
-                VarAt(f32, vars, 0xc0) = VarAt(f32, vars, 0xc0) - dt;
-                if (!(VarAt(f32, vars, 0xc0) > 0.0f)) {
-                    VarAt(f32, vars, 0xc0) = (f32)(crt_rand() % 4) * 0.03333333507180214f;
-                    VarAt(s8, vars, 0xb3) = VarAt(s8, vars, 0xb3) - 1;
-                    if (VarAt(s8, vars, 0xb3) > 0) {
+                vars->explosionTimer = vars->explosionTimer - dt;
+                if (!(vars->explosionTimer > 0.0f)) {
+                    vars->explosionTimer = (f32)(crt_rand() % 4) * 0.03333333507180214f;
+                    vars->explosionsLeft = vars->explosionsLeft - 1;
+                    if (vars->explosionsLeft > 0) {
                         HalVec3 p;
-                        p.x = Obj_RandSigned(640.0f) + VarAt(f32, vars, 0);
-                        p.y = VarAt(f32, vars, 4) - 0.6000000238418579f;
-                        p.z = Obj_RandSigned(64.0f) + VarAt(f32, vars, 8);
+                        p.x = Obj_RandSigned(640.0f) + vars->body.frame.pos.x;
+                        p.y = vars->body.frame.pos.y - 0.6000000238418579f;
+                        p.z = Obj_RandSigned(64.0f) + vars->body.frame.pos.z;
                         f32 size = (f32)(crt_fabs(Obj_RandSigned(64.0f)) + 1.0);
                         Explosion_Spawn(&p, size);
-                        Train_PlaySfx_2a((HalVec3*)vars);
+                        Train_PlaySfx_2a(&vars->body.frame.pos);
                     } else {
-                        Explosion_Spawn((HalVec3*)vars, VarAt(f32, vars, 0x84) * 3.0f);
-                        Train_PlaySfx_23((HalVec3*)vars);
-                        if (VarAt(u8, vars, 0xb2) == 0 || VarAt(u8, vars, 0xb2) == 3)
-                            VarAt(u8, vars, 0xc6) = 1;
+                        Explosion_Spawn(&vars->body.frame.pos, vars->radius * 3.0f);
+                        Train_PlaySfx_23(&vars->body.frame.pos);
+                        if (vars->type == TRAIN_ENGINE || vars->type == TRAIN_REBEL_ENGINE)
+                            vars->wreckWanted = 1;
                         else
                             Train_SwapModel(vars);
-                        if (VarAt(u8, vars, 0xc6) == 0)
-                            VarAt(s16, vars, 0xb4) = 3;
+                        if (vars->wreckWanted == 0)
+                            vars->state = 3;
                         else
-                            VarAt(s16, vars, 0xb4) = 4;
-                        VarAt(u32, vars, 0xb8) = 0;
-                        VarAt(u32, vars, 0xbc) = 0;
-                        VarAt(u8, vars, 0xc4) = (crt_rand() & 1) ? 2 : 5;
+                            vars->state = 4;
+                        vars->fallSpeed = 0.0f;
+                        vars->spin = 0.0f;
+                        vars->spinAxis = (crt_rand() & 1) ? 2 : 5;
                     }
                 }
             }
@@ -1136,68 +1133,68 @@ s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
                 s32 count = crt_rand() % 5 + 5;
                 HalVec3 p, v;
                 for (s32 i = 0; i < count; i++) {
-                    Sfx_RandomConeDir(&p, &v, VarAt(f32, vars, 0x84) / 2.0f, 0x5a, 0, 0);
-                    p.x = p.x + VarAt(f32, vars, 0);
-                    p.y = p.y + VarAt(f32, vars, 4);
-                    p.z = p.z + VarAt(f32, vars, 8);
+                    Sfx_RandomConeDir(&p, &v, vars->radius / 2.0f, 0x5a, 0, 0);
+                    p.x = p.x + vars->body.frame.pos.x;
+                    p.y = p.y + vars->body.frame.pos.y;
+                    p.z = p.z + vars->body.frame.pos.z;
                     Sfx_RandomRange(&v.x, 3.0f, 4.0f);
                     f32 scale = ((f32)(crt_fabs(Obj_RandSigned(213.3333282470703f)) + 0.30000001192092896));
                     f32 life = ((f32)(crt_fabs(Obj_RandSigned(25.600000381469727f)) + 2.0));
                     f32 spin = ((f32)(crt_fabs(Obj_RandSigned(32.0f) * 5.0f) + 20.0));
                     Sfx_SpawnDebris(&p, &v, spin, life, scale);
                 }
-                Sfx_SpawnSmokeEmitter((HalVec3*)vars, (s16)0xffff, 2.0f, 1.5f, 1.2000000476837158f, 0.800000011920929f);
-                u8 frame[0x30];
+                Sfx_SpawnSmokeEmitter(&vars->body.frame.pos, (s16)0xffff, 2.0f, 1.5f, 1.2000000476837158f, 0.800000011920929f);
+                ObjBody frame;
                 f32 extents[3], center[3];
-                hal_MemCopy(frame, vars, 0x30);
+                hal_MemCopy(&frame, vars, 0x30);
                 Sfx_GetObjectExtents(obj->id, extents, center);
-                ((f32*)frame)[0] = ((f32*)frame)[0] + center[0];
-                ((f32*)frame)[1] = ((f32*)frame)[1] + center[1];
-                ((f32*)frame)[2] = ((f32*)frame)[2] + center[2];
-                Sfx_SpawnShockwave(2, frame, NULL, VarAt(f32, vars, 0x84) * 0.699999988079071f, VarAt(f32, vars, 0x84) * 1.100000023841858f, 0.5f);
-                Explosion_Spawn((HalVec3*)vars, VarAt(f32, vars, 0x84) * 3.5f);
-                Train_PlaySfx_23((HalVec3*)vars);
+                frame.frame.pos.x = frame.frame.pos.x + center[0];
+                frame.frame.pos.y = frame.frame.pos.y + center[1];
+                frame.frame.pos.z = frame.frame.pos.z + center[2];
+                Sfx_SpawnShockwave(2, &frame, NULL, vars->radius * 0.699999988079071f, vars->radius * 1.100000023841858f, 0.5f);
+                Explosion_Spawn(&vars->body.frame.pos, vars->radius * 3.5f);
+                Train_PlaySfx_23(&vars->body.frame.pos);
                 Obj_Delete(obj->id);
                 return 1;
             }
             break;
         }
         case 3:                                             // wreck moving on: stops when the wreck is wanted
-            AiMove_Update(VarAt(AiRec*, vars, 0x38), dt);
+            AiMove_Update(vars->ai, dt);
             Train_UpdateWheelRoll(vars, dt);
             Train_UpdateDrawFrames(vars);
-            if (VarAt(u8, vars, 0xc6) != 0)
-                VarAt(s16, vars, 0xb4) = 4;
+            if (vars->wreckWanted != 0)
+                vars->state = 4;
             break;
         default: break;
         }
-        if (*(s32*)(VarAt(u8*, vars, 0x34) + 0x88) == 0 || L3d_IsNearViewer((HalVec3*)vars) != 0) {
-            VarAt(u8, vars, 0xb0) = 0;
+        if (vars->actor->removeWhenFar == 0 || L3d_IsNearViewer(&vars->body.frame.pos) != 0) {
+            vars->farTicks = 0;
         } else {
-            VarAt(u8, vars, 0xb0) = VarAt(u8, vars, 0xb0) + g_FrameTicks;
-            if (VarAt(s8, vars, 0xb0) > 0x14) {             // out of sight for 20 frames
+            vars->farTicks = (u8)vars->farTicks + g_FrameTicks;
+            if (vars->farTicks > 0x14) {             // out of sight for 20 frames
                 Obj_Delete(obj->id);
                 return 1;
             }
         }
-        Ai_DeleteIfOwned(VarAt(AiRec*, vars, 0x38));
+        Ai_DeleteIfOwned(vars->ai);
         break;
     }
     case MSG_DRAW: {
-        void** args = (void**)data;
-        u8* user = VarAt(u8*, VarAt(u8*, vars, 0x38), 0x1a8);
-        if (VarAt(u8, user, 0xb0) != 0)
-            snd3d_SetEmitter(user + 0x28, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), 0x6e);
-        if (VarAt(u8, user, 0xb1) != 0)
-            snd3d_SetEmitter(user + 0x6c, (HalVec3*)vars, (HalVec3*)((u8*)vars + 0x24), VarAt(u8, user, 0xb2));
-        Model_Draw(args[0], VarAt(ModelInst*, vars, 0x30), (ObjFrame*)vars, VarAt(f32, vars, 0x84));
-        if (VarAt(void*, vars, 0xa4) != NULL)
-            Shadow_Draw(args[2], args[0], (ObjFrame*)vars, VarAt(void*, vars, 0xa4));
+        DrawMsgArgs* args = data;
+        TrainAi* user = vars->ai->vars;
+        if (user->turnSoundOn != 0)
+            snd3d_SetEmitter(&user->turnSound, &vars->body.frame.pos, &vars->body.vel, 0x6e);
+        if (user->engineSoundOn != 0)
+            snd3d_SetEmitter(&user->engineSound, &vars->body.frame.pos, &vars->body.vel, user->engineVolume);
+        Model_Draw(args->view, vars->inst, &vars->body.frame, vars->radius);
+        if (vars->shadow != NULL)
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &vars->body.frame, vars->shadow);
         break;
     }
     case MSG_HIT: {
         ObjHitMsg* hit = (ObjHitMsg*)data;
-        AiRec* ai = VarAt(AiRec*, vars, 0x38);
+        AiRec* ai = vars->ai;
         Train_OnHit(vars, hit);
         if (hit->type == 0xc) {                             // fire: the guns take damage on their own counter
             if (hit->pos != NULL) {
@@ -1205,53 +1202,51 @@ s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
                 Sfx_BacktrackPos(hit->pos, NULL, (f32*)&at, 0.05000000074505806f);
                 Fireball_Spawn(&at, 0.4000000059604645f);
             }
-            Train_PlaySfx_35((HalVec3*)vars);
+            Train_PlaySfx_35(&vars->body.frame.pos);
             if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
                 Speech_Stub(0x1f4);
-            s32* counters = (s32*)(VarAt(u8*, vars, 0x34) + 0xc4);
-            if (VarAt(u8, vars, 0xb1) == 0) {
-                counters[g_Difficulty] = counters[g_Difficulty] - hit->damage;
-                if (counters[g_Difficulty] <= 0) {
-                    VarAt(u8, vars, 0xb1) = 1;
-                    u8* a = VarAt(u8*, vars, 0x34);
-                    Actor_ApplyFlags(*(s32*)(a + 0xb4), *(s32*)(a + 0xb8), *(s32*)(a + 0xac), *(s32*)(a + 0xb0),
-                                     *(s32*)(a + 0xbc), *(s32*)(a + 0xc0));
+            s32* health = &ByDifficulty(vars->actor->gunHealth);
+            if (vars->gunsLost == 0) {
+                *health = *health - hit->damage;
+                if (*health <= 0) {
+                    vars->gunsLost = 1;
+                    TrainActor* a = vars->actor;
+                    Actor_ApplyEvent(&a->gunsLost);
                     for (s32 i = 0; i < 6; i++)
                         Sfx_SpawnBurningWreck(NULL, obj->id, 0.4000000059604645f, 1);
                 }
             }
-        } else if (hit->type == 0xb && hit->unk_02 == obj->id) {
+        } else if (hit->type == 0xb && hit->shooterId == obj->id) {
             // an explosion of this very car: ignored
         } else if (Ai_GetHealth(ai) > 0) {
-            u8* a = VarAt(u8*, vars, 0x34);
-            Sfx_SpawnImpactByType((u8*)data);
-            Train_PlaySfx_2a((HalVec3*)vars);
+            TrainActor* a = vars->actor;
+            Sfx_SpawnImpactByType(data);
+            Train_PlaySfx_2a(&vars->body.frame.pos);
             // the engine (type 0) and the reverse engine (type 3) are invulnerable until a mission flag / counter is met
-            if (VarAt(u8, vars, 0xb2) == 0) {
-                if (*(s32*)(a + 0x11c) != 0 && g_GameFlags[*(s32*)(a + 0x11c)] == 0)
+            if (vars->type == TRAIN_ENGINE) {
+                if (a->hitFlag != 0 && g_GameFlags[a->hitFlag] == 0)
                     goto hitDone;
-                if (*(s32*)(a + 0x120) != 0 && g_GameCounters[*(s32*)(a + 0x120)] < *(s32*)(a + 0x124))
+                if (a->hitCounter != 0 && g_GameCounters[a->hitCounter] < a->hitCount)
                     goto hitDone;
             }
-            if (VarAt(u8, vars, 0xb2) == 3) {
-                if (*(s32*)(a + 0xc8) != 0 && g_GameFlags[*(s32*)(a + 0xc8)] == 0)
+            if (vars->type == TRAIN_REBEL_ENGINE) {
+                if (a->rebel.hitFlag != 0 && g_GameFlags[a->rebel.hitFlag] == 0)
                     goto hitDone;
-                if (*(s32*)(a + 0xcc) != 0 && g_GameCounters[*(s32*)(a + 0xcc)] < *(s32*)(a + 0xd0))
+                if (a->rebel.hitCounter != 0 && g_GameCounters[a->rebel.hitCounter] < a->rebel.hitCount)
                     goto hitDone;
             }
             Train_Nop();
             if (Ai_GetMode(ai) == 1 && g_AudioDataStatic == 0)
                 Speech_Stub(0x1f4);
             if (Ai_SubHealth(ai, hit->damage) <= 0) {
-                VarAt(s16, vars, 0xb4) = 2;
-                VarAt(s8, vars, 0xb3) = (crt_rand() % 8) + 10;
-                VarAt(u8, vars, 0xc5) = 0;
-                VarAt(u32, vars, 0xc0) = 0;
-                Node_Remove(VarAt(u16, vars, 0xa8), obj);
-                if (VarAt(u16, vars, 0xae) != 0xffff)
-                    Node_Remove(VarAt(u16, vars, 0xae), obj);
-                Actor_ApplyFlags(*(s32*)(a + 0x78), *(s32*)(a + 0x7c), *(s32*)(a + 0x70), *(s32*)(a + 0x74),
-                                 *(s32*)(a + 0x80), *(s32*)(a + 0x84));
+                vars->state = 2;
+                vars->explosionsLeft = (crt_rand() % 8) + 10;
+                vars->smokeStarted = 0;
+                vars->explosionTimer = 0.0f;
+                Node_Remove(vars->objNode, obj);
+                if (vars->radarNode != 0xffff)
+                    Node_Remove(vars->radarNode, obj);
+                Actor_ApplyEvent(&a->destroyed);
                 Ai_CountMode1(obj);
                 Ai_ClearTarget(ai);
                 Obj_SetFlag10(obj);
@@ -1264,37 +1259,37 @@ s32 __cdecl Train_Handler(GameObj* obj, s16 msg, void* data)
             Obj_Delete((u16)hit->sourceId);
         break;
     }
-    case 9: {
-        u8* d = (u8*)data;
-        switch ((s8)d[0x18]) {
-        case 1:                                             // new path parameters
-            AiMove_SetPathParams(VarAt(AiRec*, vars, 0x38), *(u32*)d, d[9], d[0xa], d[8], *(u32*)(d + 4));
+    case 9: {   // a note
+        ActorNote* note = data;
+        switch ((s8)note->kind) {
+        case NOTE_PATH_WAIT:                                             // new path parameters
+            AiMove_SetPathParams(vars->ai, note->wait.waitTime, note->wait.flag, note->wait.flagValue, note->wait.counter, note->wait.count);
             break;
-        case 5:                                             // new speed: also told to the cars of the train
-            if ((VarAt(u8, vars, 0xb2) == 0 || VarAt(u8, vars, 0xb2) == 3) && VarAt(u8, vars, 0xfd) != 0) {
-                for (s32 i = 0; i < VarAt(s16, vars, 0xfa); i++) {
-                    if (VarAt(u8, vars, 0xea + i) == 1)
-                        msg_SendToList(VarAt(u16, vars, 0xca + i * 2), 9, d);
+        case NOTE_SPEED:                                             // new speed: also told to the cars of the train
+            if ((vars->type == TRAIN_ENGINE || vars->type == TRAIN_REBEL_ENGINE) && vars->linked != 0) {
+                for (s32 i = 0; i < vars->numCars; i++) {
+                    if (vars->carAlive[i] == 1)
+                        msg_SendToList(vars->cars[i], 9, note);
                 }
             }
-            AiMove_SetSpeed(VarAt(AiRec*, vars, 0x38), *(f32*)(d + 4), *(f32*)(d + 8), *(f32*)(d + 0xc), d[0x10]);
+            AiMove_SetSpeed(vars->ai, note->speed.speed, note->speed.minSpeed, note->speed.blendTime, note->speed.relative);
             break;
-        case 10:
-            VarAt(u8, vars, 0xc6) = 1;
+        case NOTE_WRECK:
+            vars->wreckWanted = 1;
             break;
-        case 8:                                             // side change
-            if (Ai_GetHealth(VarAt(AiRec*, vars, 0x38)) > 0) {
-                u32 side = *(u32*)d;
-                Node_Remove(VarAt(u16, vars, 0xaa), obj);
-                VarAt(u16, vars, 0xaa) = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
-                Node_Remove(VarAt(u16, vars, 0xac), obj);
-                VarAt(u16, vars, 0xac) = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
-                if (VarAt(u16, vars, 0xae) != 0xffff) {
-                    Node_Remove(VarAt(u16, vars, 0xae), obj);
-                    if (*(s32*)(VarAt(u8*, vars, 0x34) + 0xa8) != 0)
-                        VarAt(u16, vars, 0xae) = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
+        case NOTE_SIDE:                                             // side change
+            if (Ai_GetHealth(vars->ai) > 0) {
+                u32 side = note->side;
+                Node_Remove(vars->sideNode, obj);
+                vars->sideNode = List_Insert(g_ObjLists[0x17 - (side != 1)], obj);
+                Node_Remove(vars->groupNode, obj);
+                vars->groupNode = List_Insert(g_ObjLists[7 + 2 * (side != 1)], obj);
+                if (vars->radarNode != 0xffff) {
+                    Node_Remove(vars->radarNode, obj);
+                    if (vars->actor->inRadarList != 0)
+                        vars->radarNode = List_Insert(g_ObjLists[0xd - (side != 1)], obj);
                 }
-                Ai_SetMode(VarAt(AiRec*, vars, 0x38), (s16)side);
+                Ai_SetMode(vars->ai, (s16)side);
             }
             break;
         default: break;

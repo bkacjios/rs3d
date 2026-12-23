@@ -1,9 +1,11 @@
 // Snowspeeder tow cable (src/craft/towcable.c). Decompiled from ROGUE SQUADRON.EXE v1.0. TowCable_Update (rope simulation), TowCable_SegmentMatrix,
 // TowCable_Draw and TowCable_CheckWrap are still original.
 #include "craft/towcable.h"
+#include "main/viewport.h"
 #include "craft/craft_obj.h"
 #include "weapons/weapons.h"
 #include "main/camera.h"
+RE_VAR_DEF(0x007080F8, 0x4, TowSegment *, g_TowSegs);
 
 static const char k_towFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\towcable.c";
 
@@ -18,7 +20,7 @@ void __cdecl TowCable_Create(void)
     if (def == NULL)
         Assert_Fail("op!=NULL", k_towFile, 0x87);
     for (u32 i = 0; i < TOW_SEGMENTS; i++)
-        Model_CreateSingleInst(def, g_TowSegs[i].inst);
+        Model_CreateSingleInst(def, &g_TowSegs[i].inst.inst);
     g_TowCable.serial = 0;
 }
 RE_HOOK(0x0041D560, TowCable_Create);
@@ -91,7 +93,7 @@ void __cdecl TowCable_Release(void)
     TowCable* tc = &g_TowCable;
     tc->state = TOWST_RELEASED;
     TowCable_UpdateEnd(tc);
-    tc->unk_4c = 0.0f;
+    tc->endFallSpeed = 0.0f;
 }
 RE_HOOK(0x0041E2C3, TowCable_Release);
 
@@ -101,7 +103,7 @@ void __cdecl TowCable_Wrap(void)
     TowCable* tc = &g_TowCable;
     tc->state = TOWST_WRAPPED;
     TowCable_UpdateEnd(tc);
-    tc->unk_4c = 0.0f;
+    tc->endFallSpeed = 0.0f;
 }
 RE_HOOK(0x0041E2EE, TowCable_Wrap);
 
@@ -126,7 +128,7 @@ RE_HOOK(0x0041E33C, TowCable_IsIdle);
 void __cdecl TowCable_Free(void)
 {
     for (u32 i = 0; i < TOW_SEGMENTS; i++)
-        Model_FreeInst((ModelInst*)g_TowSegs[i].inst);
+        Model_FreeInst(&g_TowSegs[i].inst.inst);
     gsys_free(g_TowSegs);
 }
 RE_HOOK(0x0041E5F0, TowCable_Free);
@@ -162,7 +164,7 @@ RE_HOOK(0x0041DF87, TowCable_SegmentMatrix);
 
 // 0x0041e12e: draw the placed segments, newest first. The strand is widened with the distance
 // from viewport 0's camera (width factor (dist - 1.2) * 6.2, clamped to 1..15) so it stays
-// visible far away. drawArgs[0] is the view handed to Model_Draw.
+// visible far away. drawArgs is the DrawMsgArgs.
 void __cdecl TowCable_Draw(void* drawArgs)
 {
     TowCable* tc = &g_TowCable;
@@ -187,8 +189,8 @@ void __cdecl TowCable_Draw(void* drawArgs)
                            seg->mtx.m[8] * 0.165f + seg->pos.z };
         HalMatrix scale;
         hal_MtxSetScale(&scale, w, w, 1.0f);
-        hal_MtxMul(&seg->mtx, &scale, (HalMatrix*)(seg->inst + 0x28));
-        Model_Draw(*(void**)drawArgs, (ModelInst*)seg->inst, (ObjFrame*)&center, 0.33f);
+        hal_MtxMul(&seg->mtx, &scale, ModelInst_Matrix(&seg->inst.inst));
+        Model_Draw(((DrawMsgArgs*)drawArgs)->view, &seg->inst.inst, (ObjFrame*)&center, 0.33f);
     }
 }
 RE_HOOK(0x0041E12E, TowCable_Draw);
@@ -296,7 +298,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
             d.z = d.z / len;
             TowCable_SegmentMatrix(tc, &segs[0], &d, len, &hook->pos);
             segs[0].pos = hook->pos;
-            segs[0].unk_0c = 0.0f;
+            segs[0].fallSpeed = 0.0f;
             segs[0].settled = 0;
             segs[0].active = 1;
             tc->count = 1;
@@ -324,7 +326,7 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
                     tc->count++;
                 TowSegment* n = &segs[tc->head];
                 n->pos = hook->pos;
-                n->unk_0c = 0.0f;
+                n->fallSpeed = 0.0f;
                 n->settled = 0;
                 n->active = 0;
             }
@@ -369,16 +371,16 @@ void __cdecl TowCable_Update(ObjFrame* hook, HalVec3* legs, f32 dt)
             TowSegment* seg = &segs[Tow_Index(tc->head, i)];
             if (!seg->active)
                 continue;
-            seg->pos.y = seg->unk_0c * dt + seg->pos.y;
-            seg->unk_0c = 0.22f * dt + seg->unk_0c;
+            seg->pos.y = seg->fallSpeed * dt + seg->pos.y;
+            seg->fallSpeed = 0.22f * dt + seg->fallSpeed;
             f32 h = World_GetHeight(seg->pos.x, seg->pos.z, g_HeightCache, NULL);
             if (!(h >= seg->pos.y)) {   // x87: NaN lands too
                 seg->pos.y = h;
                 seg->settled = 1;
             }
         }
-        tc->end.y = tc->unk_4c * dt + tc->end.y;
-        tc->unk_4c = 0.22f * dt + tc->unk_4c;
+        tc->end.y = tc->endFallSpeed * dt + tc->end.y;
+        tc->endFallSpeed = 0.22f * dt + tc->endFallSpeed;
         {
             f32 h = World_GetHeight(tc->end.x, tc->end.z, g_HeightCache, NULL);
             if (!(h >= tc->end.y))

@@ -21,7 +21,7 @@ static int HasGame(void)
     return access(p, R_OK) == 0;
 }
 
-int main(int argc, char** argv)
+static int Run(int argc, char** argv)
 {
     const char* dir = getenv("RE_GAME_DIR");
     if (dir && chdir(dir) != 0) {
@@ -66,3 +66,5 @@ int main(int argc, char** argv)
     const int code = WinMain((HINSTANCE)0x400000, NULL, args, 1);
     ExitProcess((UINT)code);
 }
+
+int main(int argc, char** argv) { return Run(argc, argv); }

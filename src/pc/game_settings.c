@@ -7,6 +7,7 @@
 #include "main/game.h"
 #include <string.h>
 #include "pc/option_pages.h"
+#include "Libs/insane/source/clami/value.h"
 #ifdef RE_S30
 void s30_AskField(char* text, int max, int passcode);   // s30/s30_input.c
 int  s30_FieldResult(void);
@@ -20,9 +21,9 @@ int  s30_FieldResult(void);
 
 // Tables of the options screens, indexed by device (0 joystick, 1 mouse, 2.. keyboard etc.):
 // u16 lists of the actions / axes / options that the device offers (0 = none).
-#define g_OptBindingLists RE_ARRAY(0x00603490, u16*)         // [5]
-#define g_OptAxisLists    RE_ARRAY(0x006034A8, u16*)         // [5] (2 used)
-#define g_OptDeviceLists  RE_ARRAY(0x006034C0, u16*)         // [5] (2 used)
+RE_VAR(0x00603490, u16*[6], g_OptBindingLists);  // [5]
+RE_VAR(0x006034A8, u16*[6], g_OptAxisLists);  // [5] (2 used)
+RE_VAR(0x006034C0, u16*[6], g_OptDeviceLists);  // [5] (2 used)
 #define g_OptGeneral      RE_ARRAY(0x00603508, u32)          // category 5 defaults, [5]
 #define g_OptVideo        RE_ARRAY(0x006034F0, u32)          // category 3 defaults
 #define g_OptAudio        RE_ARRAY(0x006034D8, u32)          // category 4 defaults
@@ -35,7 +36,7 @@ RE_FUNC(0x004DB037, void, __cdecl, Roster_SaveCurrentPlayer, (void));
 RE_FUNC(0x004DA20B, void, __cdecl, Settings_Apply, (void));
 RE_FUNC(0x0059E470, int, __cdecl, CRT_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x004EF02A, void*, __cdecl, obj_ObjectFind, (const char* name));
-RE_FUNC(0x004ECD46, s32, __cdecl, obj_ObjectSetVal, (void* obj, s32 msg, const char* text, s32 b, s32 c, s32 d));
+RE_FUNC(0x004ECD46, s32, __cdecl, obj_ObjectSetVal, (void* obj, s32 msg, s32 a, s32 b, s32 c, s32 d));
 RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x004DD400, void, __cdecl, Str_TitleCase, (char* s));
 
@@ -45,8 +46,12 @@ RE_FUNC(0x004DD400, void, __cdecl, Str_TitleCase, (char* s));
 #define g_CurrentPlayer  RE_GLOBAL(0x0070396C, s8)
 #define g_Roster         RE_ARRAY(0x00703970, RosterEntry)
 // Fixed help lines of the front end buttons: {button name, text}, ends with a NULL name (text NULL = none).
-typedef struct ExplainEntry { const char* name; const char* text; } ExplainEntry;
-#define g_ExplainTable   RE_ARRAY(0x006056E8, ExplainEntry)
+// The explanations: pairs of pointers in the original's data, the button's name and the text. NULL ends them.
+static const char* Explain_String(s32 entry, s32 part)
+{
+    u32 word = RE_IMAGE(0x006056E8, u32)[entry * 2 + part];
+    return word ? (const char*)RE_IMAGE_PTR(word) : NULL;
+}
 
 _Static_assert(sizeof(GsysJoystickInfo) == 0x108, "joystick info stride");
 
@@ -167,7 +172,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
                 *out = g_OptGeneral[dev];
             } else if (dev == 6) {
                 g_GameInfo.progressFlags = 0;
-                g_GameInfo.unk_2c = 0;
+                g_GameInfo.progressFlags2 = 0;
             }
             break;
         }
@@ -183,7 +188,7 @@ s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
                 *out = st->generalOption[a];
             } else if (a == 6) {
                 g_GameInfo.progressFlags = st->passcodeMask[0];
-                g_GameInfo.unk_2c = st->passcodeMask[1];
+                g_GameInfo.progressFlags2 = st->passcodeMask[1];
             }
             break;
         case 6:
@@ -231,7 +236,7 @@ s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
             st->generalOption[a] = value;
         } else if (a == 6) {
             st->passcodeMask[0] = g_GameInfo.progressFlags;
-            st->passcodeMask[1] = g_GameInfo.unk_2c;
+            st->passcodeMask[1] = g_GameInfo.progressFlags2;
         }
         break;
     case 6:
@@ -265,11 +270,11 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
         if (strcmp(buttonName, g_ExplainText) == 0) {
             found = true;                       // already showing it
         } else {
-            for (idx = 0; g_ExplainTable[idx].name != NULL; idx++) {
-                if (strcmp(g_ExplainTable[idx].name, buttonName) == 0 && g_ExplainTable[idx].text != NULL) {
+            for (idx = 0; Explain_String(idx, 0) != NULL; idx++) {
+                if (strcmp(Explain_String(idx, 0), buttonName) == 0 && Explain_String(idx, 1) != NULL) {
                     void* obj = obj_ObjectFind("expline");
                     if (obj != NULL)
-                        obj_ObjectSetVal(obj, 2, g_ExplainTable[idx].text, 0, 0, 0);
+                        obj_ObjectSetVal(obj, 2, Clami_ValueOfPointer(Explain_String(idx, 1)), 0, 0, 0);
                     found = true;
                     break;
                 }
@@ -279,7 +284,7 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
             if (help != NULL) {
                 void* obj = obj_ObjectFind("expline");
                 if (obj != NULL)
-                    obj_ObjectSetVal(obj, 2, help, 0, 0, 0);
+                    obj_ObjectSetVal(obj, 2, Clami_ValueOfPointer(help), 0, 0, 0);
                 found = true;
             }
 #endif
@@ -307,7 +312,7 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
                         strcpy(text, TextRes_GetString(0));
                     }
                     Str_TitleCase(text);
-                    obj_ObjectSetVal(obj, 2, text, 0, 0, 0);
+                    obj_ObjectSetVal(obj, 2, Clami_ValueOfPointer(text), 0, 0, 0);
                 }
             }
         }
@@ -318,8 +323,24 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
     if (!found) {
         void* obj = obj_ObjectFind("expline");
         if (obj != NULL)
-            obj_ObjectSetVal(obj, 2, "", 0, 0, 0);
+            obj_ObjectSetVal(obj, 2, Clami_ValueOfPointer(""), 0, 0, 0);
     }
     return 0;
 }
 RE_HOOK(0x004DD0D2, Game_SetExplainLine);
+
+RE_VAR_DATA(0x00603490, 0x18, u16*[6], g_OptBindingLists,
+{
+    (u16*)RE_ADDR(0x006032E0), (u16*)RE_ADDR(0x00603328), (u16*)RE_ADDR(0x00603370), (u16*)RE_ADDR(0x006033B8),
+    (u16*)RE_ADDR(0x00603400),
+});
+
+RE_VAR_DATA(0x006034A8, 0x18, u16*[6], g_OptAxisLists,
+{
+    (u16*)RE_ADDR(0x00603450), (u16*)RE_ADDR(0x00603460),
+});
+
+RE_VAR_DATA(0x006034C0, 0x18, u16*[6], g_OptDeviceLists,
+{
+    (u16*)RE_ADDR(0x00603470), (u16*)RE_ADDR(0x00603480),
+});

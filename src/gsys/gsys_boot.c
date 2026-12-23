@@ -9,9 +9,11 @@
 #include <string.h>
 #include <windows.h>
 
-#define g_hInstance       RE_GLOBAL(0x00796620, HINSTANCE)
-#define g_hMainWnd        RE_GLOBAL(0x00796628, HWND)
-#define g_MainWndClass    RE_GLOBAL(0x007ACEA0, WNDCLASSA)
+RE_VAR(0x00796620, HINSTANCE, g_hInstance);
+RE_VAR_DEF(0x00796620, 0x4, HINSTANCE, g_hInstance);
+RE_VAR(0x00796628, void *, g_hMainWnd);
+RE_VAR(0x007ACEA0, WNDCLASSA, g_MainWndClass);
+RE_VAR_DEF(0x007ACEA0, 0x28, WNDCLASSA, g_MainWndClass);
 #define g_LogFileName     RE_ARRAY(0x006DFA8C, char)
 #define g_LogFileEnabled  RE_GLOBAL(0x00796652, u8)
 #define g_LogWindowEnabled RE_GLOBAL(0x00796651, u8)
@@ -21,7 +23,8 @@
 #define g_ErrorToLog      RE_GLOBAL(0x006E03D0, u32)
 #define g_CalibrateTsc    RE_ARRAY(0x006DFB8C, u32)
 #define g_CpuCycleAccum   RE_GLOBAL(0x006DF518, f32)
-#define g_hCalibrateEvent RE_GLOBAL(0x006DF624, HANDLE)
+RE_VAR(0x006DF624, HANDLE, g_hCalibrateEvent);
+RE_VAR_DEF(0x006DF624, 0x4, HANDLE, g_hCalibrateEvent);
 #define g_OsType          RE_GLOBAL(0x0079664C, u8)
 #define g_OsMinorVersion  RE_GLOBAL(0x00796630, u32)
 #define g_OsBuild         RE_GLOBAL(0x00796638, u32)
@@ -36,15 +39,20 @@
 #include "bgfx_glue/modern.h"
 VideoDeviceList g_VideoDevices;   // longer than the original's
 #else
-#define g_VideoDevices    RE_GLOBAL(0x006DF628, VideoDeviceList)
+RE_VAR(0x006DF628, VideoDeviceList, g_VideoDevices);
+RE_VAR_DEF(0x006DF628, 0x460, VideoDeviceList, g_VideoDevices);
 #endif
-#define g_AppDesc         RE_GLOBAL(0x007905C8, AppDescriptor*)
+RE_VAR(0x007905C8, AppDescriptor *, g_AppDesc);
 #define g_AppActive       RE_GLOBAL(0x00796650, u8)
-#define g_hAppTimerDoneEvent RE_GLOBAL(0x006DFA88, HANDLE)
-#define g_hAppTimerSem    RE_GLOBAL(0x006DF514, HANDLE)
+RE_VAR(0x006DFA88, HANDLE, g_hAppTimerDoneEvent);
+RE_VAR_DEF(0x006DFA88, 0x4, HANDLE, g_hAppTimerDoneEvent);
+RE_VAR(0x006DF514, HANDLE, g_hAppTimerSem);
+RE_VAR_DEF(0x006DF514, 0x4, HANDLE, g_hAppTimerSem);
 #define g_AppTimerId      RE_GLOBAL(0x006DF404, u32)
-#define g_hAppQuitEvent   RE_GLOBAL(0x006DF408, HANDLE)
-#define g_hAppDoneEvent   RE_GLOBAL(0x006DF400, HANDLE)
+RE_VAR(0x006DF408, HANDLE, g_hAppQuitEvent);
+RE_VAR_DEF(0x006DF408, 0x4, HANDLE, g_hAppQuitEvent);
+RE_VAR(0x006DF400, HANDLE, g_hAppDoneEvent);
+RE_VAR_DEF(0x006DF400, 0x4, HANDLE, g_hAppDoneEvent);
 #define g_AppThreadId     RE_GLOBAL(0x006DF51C, u32)
 #define g_SoundInitialized RE_GLOBAL(0x006DF510, u8)
 #define g_halDriverType   RE_GLOBAL(0x00790830, u8)
@@ -77,16 +85,16 @@ RE_FUNC(0x005846C0, u8,    __cdecl, gsys_FreeTempMemory, ());
 RE_FUNC(0x0056EDD0, u8,    __fastcall, hal_SetMode, (u32 width, u32 height, u32 bpp, u32 borderTop, u32 borderBottom,
                                                       u32 unused1, u32 unused2, u32 driverType, u32 vsync));
 RE_FUNC(0x00593CC1, s32,   __fastcall, sndInitEx, (u32 sampleRate, u32 enabled, u32 voices, u32 channels,
-                                                    u32 unk08, u32 quality));
+                                                    u32 numStudios, u32 quality));
 
 // winmm through the EXE's import table
 typedef UINT (__stdcall *TimeBeginPeriodFn)(UINT);
-typedef UINT (__stdcall *TimeSetEventFn)(UINT, UINT, void*, DWORD, UINT);
+typedef UINT (__stdcall *TimeSetEventFn)(UINT, UINT, void*, DWORD_PTR, UINT);
 typedef UINT (__stdcall *TimeKillEventFn)(UINT);
-#define IAT_timeBeginPeriod RE_GLOBAL(0x005BF2A4, TimeBeginPeriodFn)
-#define IAT_timeEndPeriod   RE_GLOBAL(0x005BF2A0, TimeBeginPeriodFn)
-#define IAT_timeSetEvent    RE_GLOBAL(0x005BF298, TimeSetEventFn)
-#define IAT_timeKillEvent   RE_GLOBAL(0x005BF294, TimeKillEventFn)
+#define IAT_timeBeginPeriod RE_IMPORT(0x005BF2A4, TimeBeginPeriodFn, timeBeginPeriod, 4)
+#define IAT_timeEndPeriod   RE_IMPORT(0x005BF2A0, TimeBeginPeriodFn, timeEndPeriod, 4)
+#define IAT_timeSetEvent    RE_IMPORT(0x005BF298, TimeSetEventFn, timeSetEvent, 20)
+#define IAT_timeKillEvent   RE_IMPORT(0x005BF294, TimeKillEventFn, timeKillEvent, 4)
 
 // 00587880: register "HALClass" and create the full-screen popup window.
 u8 __fastcall gsys_CreateMainWindow(const char* title)
@@ -384,14 +392,14 @@ u8 __fastcall gsys_ChangeMode(AppVideoMode* video, AppHalConfig* hal, AppSoundCo
     hal_FreeAll();
     if (gsys_FreeTempMemory() == 0)
         return 0;
-    if (hal_SetMode(video->width, video->height, video->bpp, hal->unk_08, hal->unk_0a, 0, video->unk_09,
-                    g_halDriverType, hal->unk_00) == 0)
+    if (hal_SetMode(video->width, video->height, video->bpp, hal->borderTop, hal->borderBottom, 0, video->unk_09,
+                    g_halDriverType, hal->vsync) == 0)
         return 0;
     hal_DebugFontInit(g_AppThreadId);
     if (g_SoundInitialized == 0)
         return 1;
     if (sound->enabled != 0) {
-        if (sndInitEx(sound->sampleRate, sound->enabled, sound->voices, sound->channels, sound->unk_08,
+        if (sndInitEx(sound->sampleRate, sound->enabled, sound->voices, sound->channels, sound->numStudios,
                       sound->qualityFlags) != 0)
             return 0;
         memcpy(&g_AppDesc->video, video, 10);

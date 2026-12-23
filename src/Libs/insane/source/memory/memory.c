@@ -15,9 +15,12 @@
 #include "Libs/insane/source/core.h"
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_memTrackList      RE_GLOBAL(0x006CE648, LecList)
-#define g_memHost           RE_GLOBAL(0x006CE658, LecShareHost *)
-#define g_memHostParam      RE_GLOBAL(0x006CE65C, void *)
+RE_VAR(0x006CE648, LecList, g_memTrackList);
+RE_VAR_DEF(0x006CE648, 0x10, LecList, g_memTrackList);
+RE_VAR(0x006CE658, LecShareHost *, g_memHost);
+RE_VAR_DEF(0x006CE658, 0x4, LecShareHost *, g_memHost);
+RE_VAR(0x006CE65C, void *, g_memHostParam);
+RE_VAR_DEF(0x006CE65C, 0x4, void *, g_memHostParam);
 #define g_memCurUsage       RE_GLOBAL(0x006CE660, s32)
 #define g_memMaxUsage       RE_GLOBAL(0x006CE664, s32)
 #define g_memEmptyA         RE_ARRAY(0x006CE668, char)   // "" (guard ok, freed)
@@ -31,16 +34,21 @@ typedef char ErrorLine[200];
 #define g_rleCount          RE_GLOBAL(0x006CF61C, s32)
 #define g_rleState          RE_GLOBAL(0x006CF620, s32)
 #define g_rleRunByte        RE_GLOBAL(0x006CF624, u8)
-#define g_rleSrc            RE_GLOBAL(0x006CF628, const u8 *)
+RE_VAR(0x006CF628, const u8 *, g_rleSrc);
+RE_VAR_DEF(0x006CF628, 0x4, const u8 *, g_rleSrc);
 
 // Interface tables in the EXE: {Memory_Register, Memory_Unregister, 0, 0}, {malloc, free, realloc},
 // {MemDebug_Alloc, MemDebug_Free, MemDebug_Realloc}.
-#define g_memModuleTable    RE_ARRAY(0x00639038, void *)
-#define g_memInsaneTable    RE_ARRAY(0x00639048, void *)
-#define g_memDebugTable     RE_ARRAY(0x00639058, void *)
+RE_VAR(0x00639038, void *[4], g_memModuleTable);
+RE_VAR(0x00639048, void *[4], g_memInsaneTable);
+RE_VAR(0x00639058, void *[3], g_memDebugTable);
 #define kNameModule         RE_ARRAY(0x00639064, char)   // "LECMODULE=insane_memory"
 #define kNameInsane         RE_ARRAY(0x0063907C, char)   // "MEMORY=insane"
 #define kNameDebug          RE_ARRAY(0x0063908C, char)   // "MEMORY=insane_debug"
+
+// Tracked blocks: the size before the user's block, the guard (a pointer) behind it. The original's header has 4 bytes; with
+// 8-byte pointers it has 16, so that the user's block stays aligned.
+enum { kTrackHead = sizeof(void *) == 4 ? 4 : 16, kTrackExtra = kTrackHead + sizeof(void *) };
 
 enum { kErrorRingSize = 20, kErrorLen = 200 };
 
@@ -100,23 +108,23 @@ void __cdecl Memory_Unregister(void)
 RE_HOOK(0x0055022D, Memory_Unregister);
 
 // @ 0x0055032d  MemDebug_Alloc
-// Block layout: [u32 size][size bytes][u32 guard = block address].
+// Block layout: [u32 size][size bytes][guard = block address].
 void *__cdecl MemDebug_Alloc(u32 size, const char *file, s32 line)
 {
-    u32 *block = (u32 *)game_malloc(size + 8);
+    u32 *block = (u32 *)game_malloc(size + kTrackExtra);
     if (!block)
         return 0;
     MemDebug_Track(block, size, file, line, "Alloc");
     block[0] = size;
     g_memCurUsage += 4 + size;
-    return block + 1;
+    return (u8 *)block + kTrackHead;
 }
 RE_HOOK(0x0055032D, MemDebug_Alloc);
 
 // @ 0x0055038e  MemDebug_Track
 s32 __cdecl MemDebug_Track(void *block, u32 size, const char *file, s32 line, const char *what)
 {
-    *(void **)((u8 *)block + size + 4) = block; // guard
+    *(void **)((u8 *)block + size + kTrackHead) = block; // guard
     if (g_memMaxUsage < g_memCurUsage)
         g_memMaxUsage = g_memCurUsage;
     game_printf("%-16s,\tline %4d:\t%s %8ld [%08lx] (usage = %ld)\n", file, line, what, size, block, g_memCurUsage);
@@ -144,7 +152,7 @@ RE_HOOK(0x0055038E, MemDebug_Track);
 // @ 0x00550477  MemDebug_Free
 void __cdecl MemDebug_Free(void *p, const char *file, s32 line)
 {
-    u32 *block = (u32 *)p - 1;
+    u32 *block = (u32 *)((u8 *)p - kTrackHead);
     g_memCurUsage -= block[0] + 4;
     if (MemDebug_Untrack(block, block[0], file, line, "Free") == 0)
         game_free(block);
@@ -155,7 +163,7 @@ RE_HOOK(0x00550477, MemDebug_Free);
 // 0 ok, -1 freed more often than allocated (block not freed again), -2 unknown block.
 s32 __cdecl MemDebug_Untrack(void *block, u32 size, const char *file, s32 line, const char *what)
 {
-    bool guardOk = *(void **)((u8 *)block + size + 4) == block;
+    bool guardOk = *(void **)((u8 *)block + size + kTrackHead) == block;
     for (LecNode *n = g_memTrackList.first; n != TrackEnd(); n = n->succ) {
         MemTrackNode *t = (MemTrackNode *)n;
         if (t->block != block)
@@ -182,12 +190,12 @@ void *__cdecl MemDebug_Realloc(void *p, u32 size, const char *file, s32 line)
     u32 *block = (u32 *)p;
     s32 usageWithout = 0; // uninitialized in the original when p == 0 (then it crashes on block[0] anyway)
     if (p) {
-        block = (u32 *)p - 1;
+        block = (u32 *)((u8 *)p - kTrackHead);
         usageWithout = g_memCurUsage - (block[0] + 4);
     }
     if (MemDebug_Untrack(block, block[0], file, line, "Re-Free") != 0)
         return 0;
-    u32 *nb = (u32 *)game_realloc(block, size + 8);
+    u32 *nb = (u32 *)game_realloc(block, size + kTrackExtra);
     if (!nb) {
         MemDebug_Track(block, block[0], file, line, "Re-UnAlloc");
         return 0;
@@ -195,7 +203,7 @@ void *__cdecl MemDebug_Realloc(void *p, u32 size, const char *file, s32 line)
     MemDebug_Track(nb, size, file, line, "Re-Alloc");
     nb[0] = size;
     g_memCurUsage = usageWithout + 4 + size;
-    return nb + 1;
+    return (u8 *)nb + kTrackHead;
 }
 RE_HOOK(0x005505F7, MemDebug_Realloc);
 
@@ -400,3 +408,18 @@ void __cdecl Mem_SetAsm(void *dst, u8 value, u32 n)
     memset(dst, value, n);
 }
 RE_HOOK(0x00550CE0, Mem_SetAsm);
+
+RE_VAR_DATA(0x00639038, 0x10, void *[4], g_memModuleTable,
+{
+    (void*)Memory_Register, (void*)Memory_Unregister,
+});
+
+RE_VAR_DATA(0x00639048, 0x10, void *[4], g_memInsaneTable,
+{
+    (void*)game_malloc, (void*)game_free, (void*)game_realloc,
+});
+
+RE_VAR_DATA(0x00639058, 0xc, void *[3], g_memDebugTable,
+{
+    (void*)MemDebug_Alloc, (void*)MemDebug_Free, (void*)MemDebug_Realloc,
+});

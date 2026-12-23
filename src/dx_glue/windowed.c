@@ -5,9 +5,9 @@
 // (primary + back buffer) and Flip. Windowed, the game keeps the same two-surface model but the chain is
 // an OFFSCREEN complex flip chain of the game resolution and bit depth (DDSCL_NORMAL allows that; a
 // primary flip chain would need exclusive mode):
-//   g_d3d.primary    = front of the offscreen chain (what the game "shows"; the Fett shell and the cursor
+//   g_menuScaleD3D.primary    = front of the offscreen chain (what the game "shows"; the Fett shell and the cursor
 //                      sprite draw into it with Lock, src/Libs/crazyBastard/source/videoRogue/Pcvidi.c)
-//   g_d3d.backBuffer = its attached back buffer (D3D render target, z-buffer attached), unchanged code
+//   g_menuScaleD3D.backBuffer = its attached back buffer (D3D render target, z-buffer attached), unchanged code
 // d3d_Flip still calls Flip on that chain (same front/back swap semantics as full screen); afterwards,
 // and after every unlock of the front buffer, the front is Blt to the real desktop primary through a
 // clipper on the main window. 16-bit surfaces on a 32-bit desktop are converted by the Blt.
@@ -49,8 +49,8 @@
 #include "bgfx_glue/modern.h"
 #endif
 
-#define g_d3d    RE_GLOBAL(0x0073a500, D3DState)
-#define g_ddraw  RE_GLOBAL(0x0072b580, DDrawState)
+RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
+RE_VAR(0x0072B580, DDrawState, g_ddraw);
 
 enum {
     DDSCL_NORMAL_ = 0x8,
@@ -83,7 +83,7 @@ static HWND s_hwnd;
 static WNDPROC s_origProc;
 static IDirectDrawSurface4* s_primary;   // the real (desktop) primary surface
 static IDirectDrawClipper* s_clipper;
-static IDirectDrawSurface4* s_front;     // == g_d3d.primary while a mode is set; NULL otherwise
+static IDirectDrawSurface4* s_front;     // == g_menuScaleD3D.primary while a mode is set; NULL otherwise
 static u32 s_srcW, s_srcH;
 static u32 s_winW, s_winH;               // size of the window, see windowed_SetPictureSize
 static RECT s_lastDst;                   // where the picture was last shown
@@ -298,7 +298,7 @@ static HRESULT_ BltToDesktop(const RECT* dst, IDirectDrawSurface4* src, const RE
     if (!IntersectRect(&d, dst, &desktop))
         return 0;
     if (!src) {
-        u32 fx[25] = {sizeof fx};   // DDBLTFX, dwFillColor 0
+        u32 fx[sizeof(void*) == 4 ? 25 : 32] = {sizeof fx};   // DDBLTFX (it holds pointers), dwFillColor 0
         return s_primary->lpVtbl->Blt(s_primary, (RECT_*)&d, NULL, NULL, 0x400 | flags, (void*)fx);   // DDBLT_COLORFILL
     }
     LONG dw = dst->right - dst->left, dh = dst->bottom - dst->top;
@@ -666,7 +666,7 @@ u32 windowed_Setup(void* hwnd)
     LONG style = GetWindowLongA(s_hwnd, GWL_STYLE);
     SetWindowLongA(s_hwnd, GWL_STYLE, (style & WS_VISIBLE) | WIN_STYLE);
     if (!s_origProc)
-        s_origProc = (WNDPROC)SetWindowLongA(s_hwnd, GWL_WNDPROC, (LONG)(LONG_PTR)WindowedProc);
+        s_origProc = (WNDPROC)SetWindowLongPtrA(s_hwnd, GWLP_WNDPROC, (LONG_PTR)WindowedProc);
 #ifdef RE_ENHANCEMENTS
 #ifdef RE_MODERN_RENDERER
     modern_SavedWindow(&s_ownW, &s_ownH, &s_startMaximized);

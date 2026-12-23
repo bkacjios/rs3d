@@ -3,9 +3,9 @@
 #include <string.h>
 #include "re/hook.h"
 #include "hal/hal.h"
+#include "main/camera.h"
+#include "main/game.h"
 
-RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
-RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x00469060, void*, __cdecl, Data_LoadResourceEx, (const char* name, u16 memFlags));
 RE_FUNC(0x00596DB2, u8, __fastcall, sndPushGroup, (void* proj, u16 groupId, void* samp, void* sdir, void* pool));
 RE_FUNC(0x005933DA, void, __fastcall, sndVolume, (u8 vol, u16 timeMs, u8 group));
@@ -20,18 +20,24 @@ RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char
 RE_FUNC(0x00469116, void*, __cdecl, Data_Load, (const char* name));
 
 typedef struct AnimHandleSlot { void* data; char name[0x20]; } AnimHandleSlot;   // 0x24 bytes
-#define g_animHandles   RE_ARRAY(0x0064AB18, AnimHandleSlot)                  // [16]
-#define g_texAnimSlots  RE_ARRAY(0x0064C1B0, u8)                                // [8] x 10 bytes, first word = in use
-#define g_songSlots     RE_ARRAY(0x0064ADF0, u32)                              // [16] x 8 bytes, first dword = song id (-1 none)
+RE_VAR(0x0064AB18, AnimHandleSlot[16], g_animHandles);  // [16]
+RE_VAR_DEF(0x0064AB18, 0x240, AnimHandleSlot[16], g_animHandles);
+#define g_texAnimSlots  RE_ARRAY(0x0064C1B4, u8)                                // [8] x 10 bytes, first word = in use
+typedef struct AudioSongSlot { s32 songId; void* data; } AudioSongSlot;       // main/audio.c
+RE_VAR(0x0064ADF0, AudioSongSlot[16], g_songSlots);                              // song id -1: none
 #define g_audioListener RE_GLOBAL(0x0064AD58, u8)
-#define g_sndSamp       RE_GLOBAL(0x0064AE70, void*)
-#define g_sndProj       RE_GLOBAL(0x00707A8C, void*)
-#define g_sndPool       RE_GLOBAL(0x00707A90, void*)
-#define g_sndSdir       RE_GLOBAL(0x00707ABC, void*)
-#define g_viewCamera    RE_GLOBAL(0x00705004, u8*)
+RE_VAR(0x0064AE70, void *, g_sndSamp);
+RE_VAR_DEF(0x0064AE70, 0x4, void *, g_sndSamp);
+RE_VAR(0x00707A8C, void *, g_sndProj);
+RE_VAR_DEF(0x00707A8C, 0x4, void *, g_sndProj);
+RE_VAR(0x00707A90, void *, g_sndPool);
+RE_VAR_DEF(0x00707A90, 0x4, void *, g_sndPool);
+RE_VAR(0x00707ABC, void *, g_sndSdir);
+RE_VAR_DEF(0x00707ABC, 0x4, void *, g_sndSdir);
 #define g_listenerPos   RE_ARRAY(0x00707A80, f32)
 #define g_listenerDir   RE_ARRAY(0x00707AA0, f32)
 #define g_listenerUp    RE_ARRAY(0x00707AB0, f32)
+
 
 // 004876f2
 void SfxObj_InitEffects(void)
@@ -105,14 +111,14 @@ RE_HOOK(0x0045D183, AnimSystem_Load);
 void GameLoop_ResetPlayerState(void)
 {
     for (int i = 0; i < 1; i++) {
-        hal_MtxIdentity((HalMatrix*)(RE_ADDR(0x00704F94) + i * 0x2a0));
-        *(u8*)(RE_ADDR(0x00704D40) + i * 0x2a0) = 0;
-        *(u32*)(RE_ADDR(0x00704FD8) + i * 0x2a0) = 0;
-        *(u32*)(RE_ADDR(0x00704FDC) + i * 0x2a0) = 0;
+        hal_MtxIdentity(&g_Players[i].craftVars.orient);
+        g_Players[i].active = 0;
+        g_Players[i].craftVars.timer = 0;
+        g_Players[i].craftVars.timer2 = 0;
     }
-    *(u8*)RE_ADDR(0x00704D40) = 1;
+    g_Players[0].active = 1;
     *(u8*)RE_ADDR(0x007051F5) = 0;   // g_PauseActive
-    *(u8*)RE_ADDR(0x007051F4) = 0;
+    *(u8*)RE_ADDR(0x007051F4) = 0;   // only ever set to 0
     *(u8*)RE_ADDR(0x007051F6) = 0;   // g_PauseRequested
     *(u8*)RE_ADDR(0x00704FED) = 0;   // g_PlayerDying
     *(u8*)RE_ADDR(0x00704FF6) = 0;   // g_OpkgType + 2
@@ -126,7 +132,7 @@ RE_HOOK(0x00469B70, GameLoop_ResetPlayerState);
 void Audio_LoadSoundBanks(void)
 {
     for (int i = 0; i < 16; i++)
-        g_songSlots[i * 2] = 0xffffffff;
+        g_songSlots[i].songId = -1;
     g_sndProj = Data_LoadResourceEx("sound/proj_SND", 0);
     g_sndPool = Data_LoadResourceEx("sound/pool_SND", 0);
     g_sndSdir = Data_LoadResourceEx("sound/sdir_SND", 0);
@@ -143,16 +149,16 @@ RE_HOOK(0x0045D2B0, Audio_LoadSoundBanks);
 // listener (the up vector is the negated second camera column).
 void Audio_UpdateListener(void)
 {
-    u8* cam = g_viewCamera;
-    *(u32*)&g_listenerPos[0] = *(u32*)(cam + 0x4c);
-    *(u32*)&g_listenerPos[1] = *(u32*)(cam + 0x50);
-    *(u32*)&g_listenerPos[2] = *(u32*)(cam + 0x54);
-    *(u32*)&g_listenerDir[0] = *(u32*)(cam + 0x30);
-    *(u32*)&g_listenerDir[1] = *(u32*)(cam + 0x3c);
-    *(u32*)&g_listenerDir[2] = *(u32*)(cam + 0x48);
-    g_listenerUp[0] = -*(f32*)(cam + 0x2c);
-    g_listenerUp[1] = -*(f32*)(cam + 0x38);
-    g_listenerUp[2] = -*(f32*)(cam + 0x44);
+    const HalMatrix* view = &g_Viewports[0].camera->view;
+    g_listenerPos[0] = view->t.x;
+    g_listenerPos[1] = view->t.y;
+    g_listenerPos[2] = view->t.z;
+    g_listenerDir[0] = view->m[2];
+    g_listenerDir[1] = view->m[5];
+    g_listenerDir[2] = view->m[8];
+    g_listenerUp[0] = -view->m[1];
+    g_listenerUp[1] = -view->m[4];
+    g_listenerUp[2] = -view->m[7];
     sndAddListener(&g_audioListener, g_listenerPos, g_listenerDir, g_listenerDir, g_listenerUp, 2.0f, 2.0f, 50.0f, 0, 0x7f);
 }
 RE_HOOK(0x0045D380, Audio_UpdateListener);

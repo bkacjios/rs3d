@@ -1,5 +1,6 @@
 // V-wing handler (funcmap vwing.c, 0x0041f990..).
 #include "craft/craft_fire.h"
+#include "main/viewport.h"
 #include "craft/craft_anim.h"
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
@@ -60,7 +61,7 @@ void __cdecl Vwing_Control(VwingVars* vars, f32 dt)
             g_VwingBurnerEnded = 0.0f;
         }
         {   // the craft's side axis against world up: the result is unused in the original too
-            const f32* m = (const f32*)((const u8*)Player_Craft(cv->player) + 0x250);
+            const f32* m = Player_Craft(cv->player)->orient.m;
             HalVec3 side = {m[0], m[3], m[6]};
             HalVec3 up = {0.0f, -1.0f, 0.0f};
             (void)hal_VecDot(&side, &up);
@@ -149,39 +150,39 @@ void __cdecl Vwing_Update(VwingVars* vars, f32 dt);
 void __cdecl Vwing_Init(VwingVars* vars, s32 player, u16 status);
 
 // 0x00420d83: player V-wing object (vars 0x30 bytes). The common craft handler, except that
-// with g_GameInfoFlags3 bit 2 the V-wing gets a bigger shadow and is drawn scaled by 1.4.
+// with g_ProgressFlags bit 2 the V-wing gets a bigger shadow and is drawn scaled by 1.4.
 s32 __cdecl Vwing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc normal = {
-        0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
+        sizeof(VwingVars), "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
         ((void*)(RE_ADDR(0x005EA1F0))), 0.2f, 0.15f, 1, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Vwing_Init)), ((void (__cdecl*)(void*, f32))(Vwing_Control)), ((void (__cdecl*)(void*, f32))(Vwing_Update)), NULL,
     };
     static const CraftDesc big = {
-        0x30, "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
+        sizeof(VwingVars), "vwing", "vv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\vwing.c", 674, 683,
         ((void*)(RE_ADDR(0x005EA1F0))), 0.13f, 0.26f, 0xb, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Vwing_Init)), ((void (__cdecl*)(void*, f32))(Vwing_Control)), ((void (__cdecl*)(void*, f32))(Vwing_Update)), NULL,
     };
-    bool isBig = (g_GameInfoFlags3 & 2) != 0;
-    if (msg != MSG_DRAW || (g_LoopFlags & 4))
+    bool isBig = (g_ProgressFlags & CHEAT_BIT(CHEAT_CAR)) != 0;
+    if (msg != MSG_DRAW || (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return Craft_HandleMsg(obj, msg, data, isBig ? &big : &normal);
 
     CraftVars* cv = Player_Craft(*((s32*)(obj->mem)));
-    void** args = ((void**)(data));
+    DrawMsgArgs* args = (DrawMsgArgs*)data;
     Model_ReleaseSphereSlot(cv->inst);
     if (cv->statusFlags & CRAFTST_HIDDEN)
         return 1;
-    if (Viewport_Camera(cv->player)[2] != 3) {
+    if (Viewport_Camera(cv->player)->mode != 3) {
         if (isBig) {
             // scale the root node matrix (inst +0x28) in place
             HalMatrix scale;
-            HalMatrix* root = ((HalMatrix*)(((u8*)(cv->inst)) + 0x28));
+            HalMatrix* root = ModelInst_Matrix(cv->inst);
             hal_MtxSetScale(&scale, 1.4f, 1.4f, 1.4f);
             hal_MtxMul(root, &scale, root);
         }
-        Model_Draw(args[0], cv->inst, &cv->body.frame, 1.0f);
+        Model_Draw(args->view, cv->inst, &cv->body.frame, 1.0f);
         if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
-            Shadow_Draw(args[2], args[0], &cv->body.frame, cv->shadow);
+            Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
     }
     Craft_DrawHud(0, args, &cv->body.frame);
     return 1;
@@ -250,7 +251,7 @@ static const CraftTuning kVwingTuning = {
     .deadzoneY = 0.25f,
     .refireTimer = 0.0f,
     .refireDelay = 0.2f,
-    .unk_168 = 0.05f,
+    .refireDelayMulti = 0.05f,
     .unk_170 = 0.0f,
     .unk_174 = 0.2f,
 };
@@ -304,7 +305,7 @@ static bool Vwing_CanFire(VwingVars* vars, f32 dt, bool say)
 }
 
 // 0x0042085b: mode 0 alternates the two guns (refireDelay, no heat); mode 1 is the gatling: both
-// guns at +-spin (unk_168), heats up and locks out above 100 until cooled below 30. While the
+// guns at +-spin (refireDelayMulti), heats up and locks out above 100 until cooled below 30. While the
 // refire timer runs nothing else of the player block runs (secondary, mode key). Action 0xf
 // toggles the mode and announces the gatling.
 void __cdecl Vwing_Update(VwingVars* vars, f32 dt)
@@ -319,7 +320,7 @@ void __cdecl Vwing_Update(VwingVars* vars, f32 dt)
             HalVec3 shot;
             if (cv->fireMode == 1) {
                 if (Vwing_CanFire(vars, dt, true)) {
-                    cv->refireTimer += cv->unk_168;
+                    cv->refireTimer += cv->refireDelayMulti;
                     Vwing_FireLasers(vars, 0, vars->spin, vars->shotCount % 6 == 0, &shot.x);
                     vars->shotCount++;
                     Vwing_FireLasers(vars, 1, -vars->spin, vars->shotCount % 6 == 0, &shot.x);

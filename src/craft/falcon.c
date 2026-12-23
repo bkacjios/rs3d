@@ -59,7 +59,7 @@ void __cdecl Falcon_Init(FalconVars* vars, s32 player, u16 status);
 s32 __cdecl Falcon_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0xc4, "falcon", "fv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\falcon.c", 621, 630,
+        sizeof(FalconVars), "falcon", "fv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\falcon.c", 621, 630,
         ((void*)(RE_ADDR(0x00646140))), 0.6125f, 0.6125f, 5, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Falcon_Init)), ((void (__cdecl*)(void*, f32))(Falcon_Control)), ((void (__cdecl*)(void*, f32))(Falcon_Update)), NULL,
     };
@@ -73,7 +73,7 @@ RE_HOOK(0x0041787F, Falcon_Handler);
 void __cdecl Falcon_FireLasers(FalconVars* vars, u32 gun)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    char* name = ((char**)(RE_ADDR(0x005E9740)))[gun & 0xff];
+    char* name = RE_IMAGE_PTR(RE_IMAGE(0x005E9740, u32)[gun & 0xff]);
     ObjFrame shot;
     HalMatrix mtx;
     Model_GetLocator(cv->inst, name, 0, &shot, &mtx, 0);
@@ -110,7 +110,7 @@ static const CraftTuning kFalconTuning = {
     .deadzoneY = 0.1f,
     .refireTimer = 0.0f,
     .refireDelay = 0.1f,
-    .unk_168 = 0.5f,
+    .refireDelayMulti = 0.5f,
     .unk_170 = 0.0f,
     .unk_174 = 0.1f,
 };
@@ -156,7 +156,7 @@ RE_HOOK(0x00416E8A, Falcon_TurretAngle);
 void __cdecl Falcon_InitTurretNode(HalMatrix* out, void* node, void* root)
 {
     hal_MtxIdentity(out);
-    for (u8* n = *(u8**)((u8*)node + 8); n != NULL && n != root; n = *(u8**)(n + 8)) {
+    for (ModelNode* n = ((ModelNode*)node)->parent; n != NULL && n != root; n = n->parent) {
         HalMatrix prev = *out;
         hal_MtxMul(NodeAnim_Matrix(n), &prev, out);
     }
@@ -177,16 +177,16 @@ void __cdecl Falcon_FindNodes(CraftVars* cv, FalconVars* vars)
     vars->node[1] = Falcon_FindNode(cv, "rohr_t_1", &vars->info[1], "fv->gun_t2_tn != NULL", 0x1b3);
     vars->node[2] = Falcon_FindNode(cv, "top_tr_2", &vars->info[2], "fv->gun_b1_tn != NULL", 0x1b6);
     vars->node[3] = Falcon_FindNode(cv, "rohr_t_2", &vars->info[3], "fv->gun_b2_tn != NULL", 0x1b8);
-    Falcon_InitTurretNode(&vars->baseMtx[0], vars->node[0], (u8*)cv->inst + 0xc);
-    Falcon_InitTurretNode(&vars->baseMtx[1], vars->node[2], (u8*)cv->inst + 0xc);
-    if (vars->info[0]->flags & 1) {
+    Falcon_InitTurretNode(&vars->baseMtx[0], vars->node[0], &cv->inst->nodes[0]);
+    Falcon_InitTurretNode(&vars->baseMtx[1], vars->node[2], &cv->inst->nodes[0]);
+    if (vars->info[0]->flags & NODE_PIVOT) {
         vars->pivot[0] = vars->info[0]->pivot;
     } else {
         vars->pivot[0].z = 0.0f;
         vars->pivot[0].y = 0.0f;
         vars->pivot[0].x = 0.0f;
     }
-    if (vars->info[2]->flags & 1) {
+    if (vars->info[2]->flags & NODE_PIVOT) {
         vars->pivot[1] = vars->info[2]->pivot;
     } else {
         vars->pivot[1].z = 0.0f;
@@ -219,7 +219,7 @@ void __cdecl Falcon_AimTurrets(CraftVars* cv, FalconVars* vars, f32 dt)
             HalMatrix world, inv;
             HalVec3 local, d;
             vars->target[i] = id;
-            hal_MtxMul((HalMatrix*)((u8*)cv->inst + 0x28), &vars->baseMtx[i], &world);
+            hal_MtxMul(&cv->inst->nodes[0].local, &vars->baseMtx[i], &world);
             hal_MtxInverse(&inv, &world);
             hal_MtxTransformPoint(&inv, &aim, &local);
             d.x = local.x - vars->pivot[i].x;

@@ -17,14 +17,17 @@
 #define g_textNumStrings RE_GLOBAL(0x0064C200, uint16_t)
 #define g_subtitleText   RE_ARRAY(0x0064C208, char)            // 0x180 bytes
 #define g_textHeader     RE_GLOBAL(0x0064C388, TextResHeader)
-#define g_textTable      RE_GLOBAL(0x0064C3A4, uint8_t*)
-#define g_sayTable       RE_GLOBAL(0x0064C3A8, uint8_t*)
-#define g_lngmMap        RE_GLOBAL(0x0064C724, void*)
+RE_VAR(0x0064C3A4, uint8_t *, g_textTable);
+RE_VAR_DEF(0x0064C3A4, 0x4, uint8_t *, g_textTable);
+RE_VAR(0x0064C3A8, uint8_t *, g_sayTable);
+RE_VAR_DEF(0x0064C3A8, 0x4, uint8_t *, g_sayTable);
+RE_VAR(0x0064C724, void *, g_lngmMap);
+RE_VAR_DEF(0x0064C724, 0x4, void *, g_lngmMap);
 #define g_language       RE_GLOBAL(0x00704226, uint8_t)
 
 // ---- original functions ----
 // lngm.dat key->text override map (debug feature). Not decompiled.
-RE_FUNC(0x004C8210, void*, __cdecl, LngmMap_Load, (const char* fileName));
+RE_FUNC(0x004C8210, int32_t, __cdecl, LngmMap_Load, (const char* fileName));
 RE_FUNC(0x004C84E2, void, __cdecl, LngmMap_Free, (void));
 // Strips or resolves the "\KEY\" prefix of a string.
 RE_FUNC(0x004C8516, char*, __cdecl, LngmMap_Resolve, (const char* text));
@@ -35,7 +38,7 @@ static const char kSrc[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\TextResourc
 // Always returns 1. Quirk: the language index is silently reset to 0 when out of range.
 static int __cdecl TextRes_Load(const char* fileName, uint8_t sayMode)
 {
-    int slot = gsys_LoadResource(g_GameThreadId, NULL, (int)(intptr_t)g_dataArchive, fileName, 1);
+    int slot = gsys_LoadResource(g_GameThreadId, NULL, g_dataArchive, fileName, 1);
     if (gsys_GetData(g_GameThreadId, NULL, slot, 0, 0x1c, &g_textHeader) != 0)
         gsys_AssertFail("res == FALSE", kSrc, 0x33);
     g_textNumStrings = g_textHeader.numStrings;
@@ -78,7 +81,7 @@ void __cdecl TextRes_LoadGame(const char* fileName)
 #ifdef RE_V10
     LngmMap_Load("lngm.dat");
 #else
-    g_lngmMap = LngmMap_Load("lngm.dat");
+    g_lngmMap = (void*)(intptr_t)LngmMap_Load("lngm.dat");   // 1 or 0
 #endif
     TextRes_Load(fileName, 0);
 }

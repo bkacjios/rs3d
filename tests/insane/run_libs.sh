@@ -13,7 +13,7 @@ printf '%s\n' '#include <stdarg.h>' 'int mf_fprintf(void*, const char*, ...); vo
     'void lib_rewind(void* h){ mf_rewind(h); }' \
     'extern int mf_put(void*,const void*,int); int mf_vprint(void* h,const char* f,va_list a){ char b[512]; int n=vsnprintf(b,512,f,a); return mf_put(h,b,n); }' > "$T/glue.c"
 gcc -m32 -w -c "$T/glue.c" -o "$T/glue.o"
-gcc -m32 -std=gnu23 -no-pie -I"$D/tests/insane/win" -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w \
+gcc -m32 -std=gnu23 -no-pie -fno-pie -I"$D/tests/insane/win" -O2 -fno-strict-aliasing -fwrapv -march=pentiumpro -mfpmath=387 -w \
     -DRE_ROOT="\"$(dirname "$D")\"" -I"$D/types" -I"$D/src" -I"$D/tests/fett" -I"$T/b/third_party/zlib" -I"$T/b/third_party/jpeg" -g \
     "$D/tests/insane/t_libs.c" "$T"/*.o -o "$T/t_libs" -lm
 "$T/t_libs" "$1"

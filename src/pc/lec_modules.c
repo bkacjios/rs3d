@@ -23,10 +23,13 @@ RE_FUNC(0x0059F720, void*, __cdecl, game_malloc, (u32 size));
 RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
 
 // ---- keyboard module ----------------------------------------------------
-#define g_KbdModHost   RE_GLOBAL(0x00657D10, LecHost*)
-#define g_KbdModParam  RE_GLOBAL(0x0065861C, void*)
+RE_VAR(0x00657D10, LecHost *, g_KbdModHost);
+RE_VAR_DEF(0x00657D10, 0x4, LecHost *, g_KbdModHost);
+RE_VAR(0x0065861C, void *, g_KbdModParam);
+RE_VAR_DEF(0x0065861C, 0x4, void *, g_KbdModParam);
 #define g_KbdRing      RE_ARRAY(0x00657D18, u32)        // 256 pairs {key code, scan code}
-#define g_KbdModSource RE_GLOBAL(0x00658618, GsysKeyboardState*)
+RE_VAR(0x00658618, GsysKeyboardState *, g_KbdModSource);
+RE_VAR_DEF(0x00658618, 0x4, GsysKeyboardState *, g_KbdModSource);
 #define g_KbdKeys      RE_ARRAY(0x00658620, u8)
 #define g_KbdRingHead  RE_GLOBAL(0x00658720, s32)
 #define g_KbdRingTail  RE_GLOBAL(0x00658724, s32)
@@ -38,15 +41,15 @@ RE_FUNC(0x005A00F0, void, __cdecl, game_free, (void* p));
 #define KBD_STR_IFACE_A  ((const char*)RE_ADDR(0x0060AA90))
 #define KBD_STR_IFACE_B  ((const char*)RE_ADDR(0x0060AAA0))
 #define KBD_STR_MODULE_B ((const char*)RE_ADDR(0x0060AAB0))
-#define KBD_TABLE_MODULE ((void*)RE_ADDR(0x00609EB8))
-#define KBD_TABLE_IFACE  ((void*)RE_ADDR(0x00609EC8))
+RE_VAR(0x00609EB8, void*[4], g_KbdModModule);
+RE_VAR(0x00609EC8, void*[4], g_KbdModTable);
 
 s32 __cdecl KbdMod_Register(LecHost* host, void* param)   // 004e8920
 {
     g_KbdModHost = host;
     g_KbdModParam = param;
-    host->Publish(KBD_STR_MODULE_A, KBD_TABLE_MODULE);
-    g_KbdModHost->Publish(KBD_STR_IFACE_A, KBD_TABLE_IFACE);
+    host->Publish(KBD_STR_MODULE_A, g_KbdModModule);
+    g_KbdModHost->Publish(KBD_STR_IFACE_A, g_KbdModTable);
     return 0;
 }
 RE_HOOK(0x004E8920, KbdMod_Register);
@@ -107,12 +110,14 @@ s32 __cdecl KbdMod_GetScanCode(s32 consume) { return RingGet(1, consume); }   //
 RE_HOOK(0x004E8D47, KbdMod_GetScanCode);
 
 // 004e8d94: raw key state by scan code (no range check, as in the original).
-u32 __cdecl KbdMod_GetKeyState(s32 scan) { return g_KbdKeys[scan]; }
+u8 __cdecl KbdMod_GetKeyState(s32 scan) { return g_KeyboardState.keys[scan]; }
 RE_HOOK(0x004E8D94, KbdMod_GetKeyState);
 
 // ---- memory module ------------------------------------------------------
-#define g_MemModHost   RE_GLOBAL(0x0065881C, LecHost*)
-#define g_MemModParam  RE_GLOBAL(0x00658820, void*)
+RE_VAR(0x0065881C, LecHost *, g_MemModHost);
+RE_VAR_DEF(0x0065881C, 0x4, LecHost *, g_MemModHost);
+RE_VAR(0x00658820, void *, g_MemModParam);
+RE_VAR_DEF(0x00658820, 0x4, void *, g_MemModParam);
 #define g_InsaneMemUsed RE_GLOBAL(0x00658824, s32)
 
 #define MEM_STR_MODULE_A ((const char*)RE_ADDR(0x0060B39C))
@@ -121,17 +126,17 @@ RE_HOOK(0x004E8D94, KbdMod_GetKeyState);
 #define MEM_STR_DEBUG_B  ((const char*)RE_ADDR(0x0060B3D8))
 #define MEM_STR_IFACE_B  ((const char*)RE_ADDR(0x0060B3EC))
 #define MEM_STR_MODULE_B ((const char*)RE_ADDR(0x0060B3FC))
-#define MEM_TABLE_MODULE ((void*)RE_ADDR(0x0060B370))
-#define MEM_TABLE_IFACE  ((void*)RE_ADDR(0x0060B380))
-#define MEM_TABLE_DEBUG  ((void*)RE_ADDR(0x0060B390))
+RE_VAR(0x0060B370, void*[4], g_MemModModule);
+RE_VAR(0x0060B380, void*[4], g_MemModTable);
+RE_VAR(0x0060B390, void*[3], g_MemModDebug);
 
 s32 __cdecl MemMod_Register(LecHost* host, void* param)   // 004ea020
 {
     g_MemModHost = host;
     g_MemModParam = param;
-    host->Publish(MEM_STR_MODULE_A, MEM_TABLE_MODULE);
-    g_MemModHost->Publish(MEM_STR_IFACE_A, MEM_TABLE_IFACE);
-    g_MemModHost->Publish(MEM_STR_DEBUG_A, MEM_TABLE_DEBUG);
+    host->Publish(MEM_STR_MODULE_A, g_MemModModule);
+    g_MemModHost->Publish(MEM_STR_IFACE_A, g_MemModTable);
+    g_MemModHost->Publish(MEM_STR_DEBUG_A, g_MemModDebug);
     g_InsaneMemUsed = 0;
     return 0;
 }
@@ -145,23 +150,28 @@ void __cdecl MemMod_Unregister()   // 004ea080
 }
 RE_HOOK(0x004EA080, MemMod_Unregister);
 
+// Bytes in front of a block, for its size. With 8-byte pointers a block has to start on 16, as malloc's do.
+#define MEM_PREFIX (sizeof(void*) == 4 ? 4u : 16u)
+#define MEM_BLOCK(p) ((u32*)((u8*)(p) - MEM_PREFIX))
+#define MEM_DATA(block) ((void*)((u8*)(block) + MEM_PREFIX))
+
 // 004ea0b7: game malloc with a 4 byte size prefix; g_InsaneMemUsed counts size + 4 per block.
 void* __cdecl MemMod_Alloc(u32 size)
 {
-    u32* block = (u32*)game_malloc(size + 4);
+    u32* block = (u32*)game_malloc(size + MEM_PREFIX);
     if (!block)
         return 0;
     *block = size;
-    g_InsaneMemUsed += size + 4;
-    return block + 1;
+    g_InsaneMemUsed += size + MEM_PREFIX;
+    return MEM_DATA(block);
 }
 RE_HOOK(0x004EA0B7, MemMod_Alloc);
 
 // 004ea0fc
 void __cdecl MemMod_Free(void* p)
 {
-    u32* block = (u32*)p - 1;
-    g_InsaneMemUsed -= *block + 4;
+    u32* block = MEM_BLOCK(p);
+    g_InsaneMemUsed -= *block + MEM_PREFIX;
     game_free(block);
 }
 RE_HOOK(0x004EA0FC, MemMod_Free);
@@ -173,26 +183,30 @@ void* __cdecl MemMod_Realloc(void* p, s32 size)
     u32* oldBlock = (u32*)p;
     s32 usedWithoutOld = 0;
     if (p) {
-        oldBlock = (u32*)p - 1;
-        usedWithoutOld = g_InsaneMemUsed - (s32)(*oldBlock + 4);
+        oldBlock = MEM_BLOCK(p);
+        usedWithoutOld = g_InsaneMemUsed - (s32)(*oldBlock + MEM_PREFIX);
     }
     s32 oldSize = (s32)*oldBlock;
     s32 copy = size < oldSize ? size : oldSize;
-    u32* block = (u32*)game_malloc(size + 4);
+    u32* block = (u32*)game_malloc(size + MEM_PREFIX);
     if (!block)
         return 0;
     *block = size;
-    memcpy(block + 1, p, copy);
+    memcpy(MEM_DATA(block), p, copy);
     game_free(oldBlock);
-    g_InsaneMemUsed = usedWithoutOld + 4 + size;
-    return block + 1;
+    g_InsaneMemUsed = usedWithoutOld + MEM_PREFIX + size;
+    return MEM_DATA(block);
 }
 RE_HOOK(0x004EA135, MemMod_Realloc);
 
 // ---- game module (LECMODULE=game, GAME=game) -----------------------------
 // The shell (front end) talks to the game through the GAME interface table at 0x608da0.
-#define g_GameModHost  RE_GLOBAL(0x006530B8, LecHost*)
-#define g_GameModParam RE_GLOBAL(0x006530BC, void*)
+RE_VAR(0x00608D90, void*[4], g_GameModModule);
+RE_VAR(0x00608DA0, void*[11], g_GameModTable);
+RE_VAR(0x006530B8, LecHost *, g_GameModHost);
+RE_VAR_DEF(0x006530B8, 0x4, LecHost *, g_GameModHost);
+RE_VAR(0x006530BC, void *, g_GameModParam);
+RE_VAR_DEF(0x006530BC, 0x4, void *, g_GameModParam);
 #define g_ShellQuitToggleMod RE_GLOBAL(0x0070352A, u8)
 #define g_ShellLeaveMod      RE_GLOBAL(0x00703529, u8)
 #define g_ShellExitMod       RE_GLOBAL(0x00703564, u8)
@@ -206,8 +220,8 @@ s32 __cdecl GameMod_Register(LecHost* host, void* param)   // 004dc980
 {
     g_GameModHost = host;
     g_GameModParam = param;
-    host->Publish((const char*)RE_ADDR(0x00608DCC), (void*)RE_ADDR(0x00608D90));   // LECMODULE=game
-    g_GameModHost->Publish((const char*)RE_ADDR(0x00608DDC), (void*)RE_ADDR(0x00608DA0));   // GAME=game
+    host->Publish((const char*)RE_ADDR(0x00608DCC), g_GameModModule);   // LECMODULE=game
+    g_GameModHost->Publish((const char*)RE_ADDR(0x00608DDC), g_GameModTable);   // GAME=game
     return 0;
 }
 RE_HOOK(0x004DC980, GameMod_Register);
@@ -458,13 +472,43 @@ RE_HOOK(0x004E8DA6, KbdMod_IsKeyDown);
 // 004e933b: looks `scan` up in the EXE's {scan, name} table (0x609ed8, -1 terminated).
 u32 __cdecl KbdMod_GetKeyName(s32 scan, char* out)
 {
-    const s32* t = (const s32*)RE_ADDR(0x00609ED8);
-    for (s32 i = 0; t[i * 2] != -1; i++) {
-        if (t[i * 2] == scan) {
-            crt_strcpy(out, (const char*)t[i * 2 + 1]);
+    const u32* t = RE_IMAGE(0x00609ED8, u32);
+    for (s32 i = 0; t[i * 2] != 0xffffffff; i++) {
+        if ((s32)t[i * 2] == scan) {
+            crt_strcpy(out, (const char*)RE_IMAGE_PTR(t[i * 2 + 1]));
             return 1;
         }
     }
     return 0;
 }
 RE_HOOK(0x004E933B, KbdMod_GetKeyName);
+
+// ---- tables ----
+RE_VAR_DATA(0x00609EB8, 0x10, void*[4], g_KbdModModule,
+             {KbdMod_Register, KbdMod_Unregister, KbdMod_Startup, KbdMod_Shutdown});
+
+RE_VAR_DATA(0x00609EC8, 0x10, void*[4], g_KbdModTable,
+             {KbdMod_GetKey, KbdMod_IsKeyDown, KbdMod_Flush, 0});
+
+RE_VAR_DATA(0x0060B370, 0x10, void*[4], g_MemModModule,
+             {MemMod_Register, MemMod_Unregister, 0, 0});
+
+RE_VAR_DATA(0x0060B380, 0x10, void*[4], g_MemModTable,
+             {MemMod_Alloc, MemMod_Free, MemMod_Realloc, 0});
+
+RE_VAR_DATA(0x0060B390, 0xc, void*[3], g_MemModDebug,
+             {MemMod_Alloc, MemMod_Free, MemMod_Realloc});
+
+RE_FUNC(0x004DCA03, void, __cdecl, GameMod_Shutdown, (void));
+RE_VAR_DATA(0x00608D90, 0x10, void*[4], g_GameModModule,
+             {GameMod_Register, GameMod_Unregister, GameMod_Startup, GameMod_Shutdown});
+
+RE_FUNC(0x004DCA3A, void, __cdecl, Game_ToggleQuit, (void));
+RE_FUNC(0x004DCA88, void, __cdecl, Game_GetSetting, (void));
+RE_FUNC(0x004DCF42, void, __cdecl, Game_SetSetting, (void));
+RE_FUNC(0x004DD07C, void, __cdecl, ApplicationRun, (void));
+RE_FUNC(0x004DD0C4, void, __cdecl, Game_RequestExit, (void));
+RE_FUNC(0x004DD0D2, void, __cdecl, Game_SetExplainLine, (void));
+RE_VAR_DATA(0x00608DA0, 0x2c, void*[11], g_GameModTable,
+             {Game_StartMission, Game_ToggleQuit, Game_Stub2, Game_Stub3, Game_Stub4, Game_Stub5, Game_GetSetting, Game_SetSetting,
+             ApplicationRun, Game_RequestExit, Game_SetExplainLine});

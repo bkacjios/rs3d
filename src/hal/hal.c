@@ -37,13 +37,14 @@ RE_FUNC(0x0057C2E0, u8, __stdcall, d3d_SetGamma, (f32 gamma));
 #define g_halFogEnable          RE_GLOBAL(0x00790819, u8)
 #define g_halDefaultRenderMode  RE_GLOBAL(0x007907f0, u32)  // written as a dword (original quirk)
 #define g_halRenderModeDefaults RE_ARRAY(0x0063aff8, u32)   // table 0063aff4: entry n at +4+4n is the default mode word
-#define g_halRenderSemaphore    RE_GLOBAL(0x006d0224, HANDLE)
+RE_VAR(0x006D0224, HANDLE, g_halRenderSemaphore);
 #define g_halUncacheCount       RE_GLOBAL(0x0073d7c0, u32)
-#define g_halUncacheList        RE_ARRAY(0x0073d7e0, HalDLBlock*)   // [HAL_MAX_UNCACHE]
+RE_VAR(0x0073D7E0, HalDLBlock*[256], g_halUncacheList);  // [HAL_MAX_UNCACHE]
+RE_VAR_DEF(0x0073D7E0, 0x400, HalDLBlock*[256], g_halUncacheList);
 // Display-list block chain being built: these two globals hold the *addresses* of the head and
 // tail pointers (frame chain or an object's private chain, switched by the DL compiler).
-#define g_halDLHeadPtr          RE_GLOBAL(0x00741d40, HalDLBlock**)
-#define g_halDLTailPtr          RE_GLOBAL(0x00743160, HalDLBlock**)
+RE_VAR(0x00741D40, HalDLBlock**, g_halDLHeadPtr);
+RE_VAR(0x00743160, HalDLBlock**, g_halDLTailPtr);
 #define g_halBorderFlagA        RE_GLOBAL(0x0079081b, u8)
 #define g_halBorderFlagB        RE_GLOBAL(0x0079081c, u8)
 #define g_halBorderFlagC        RE_GLOBAL(0x0079081d, u8)
@@ -96,7 +97,7 @@ RE_HOOK(0x00569EE0, hal_DLFreeChain);
 // 00569f00: the block that holds a display list's data.
 HalDLBlock* __fastcall hal_DLBlockFromData(u8* data)
 {
-    return (HalDLBlock*)(data - 8);
+    return HAL_DL_BLOCK(data);
 }
 RE_HOOK(0x00569F00, hal_DLBlockFromData);   // 4 bytes, padding follows
 
@@ -292,9 +293,10 @@ RE_FUNC(0x00588040, void, __cdecl, gsys_QuitApp, (void));
 RE_FUNC(0x00569850, u8, __cdecl, hal_MaterialFreeAll, (void));
 RE_FUNC(0x0056A1C0, void, __cdecl, hal_ClearTransBuckets, (void));
 
-#define g_halFBSemaphore    RE_GLOBAL(0x006d0228, HANDLE)
-#define g_halFreeChainA     RE_GLOBAL(0x00743168, HalDLBlock*)
-#define g_halFreeChainB     RE_GLOBAL(0x0074316c, HalDLBlock*)
+RE_VAR(0x006D0228, HANDLE, g_halFBSemaphore);
+RE_VAR_DEF(0x006D0228, 0x4, HANDLE, g_halFBSemaphore);
+RE_VAR(0x00743168, HalDLBlock*[2], g_halFrameHead);  // frame DL chain heads by parity
+RE_VAR(0x0073D7D0, HalMatrix *[2], g_halMatrixPool);  // by frame parity
 
 // 0056eec0
 void hal_CloseRenderSemaphore(void) { CloseHandle(g_halRenderSemaphore); }
@@ -303,8 +305,8 @@ RE_HOOK(0x0056EEC0, hal_CloseRenderSemaphore);
 // 0056eed0: free both queued DL chains and all materials, then reset the transparency buckets.
 void hal_FreeAll(void)
 {
-    hal_DLFreeChain(g_halFreeChainA);
-    hal_DLFreeChain(g_halFreeChainB);
+    hal_DLFreeChain(g_halFrameHead[0]);
+    hal_DLFreeChain(g_halFrameHead[1]);
     hal_MaterialFreeAll();
     hal_ClearTransBuckets();
 }
@@ -411,8 +413,6 @@ RE_FUNC(0x0057C240, void, __cdecl, d3d_Shutdown, (void));
 #define g_halDebugEnable    RE_GLOBAL(0x0073d7a4, u8)
 #define g_halDebugCursorX   RE_GLOBAL(0x0073d7a6, u16)
 #define g_halDebugCursorY   RE_GLOBAL(0x0073d7a8, u16)
-#define g_halDLCopyA        RE_GLOBAL(0x0073d7d0, void*)         // 0x6000-byte buffers allocated by hal_Init
-#define g_halDLCopyB        RE_GLOBAL(0x0073d7d4, void*)
 #define g_halBlitInvertAlpha RE_GLOBAL(0x006d26fc, u8)
 
 // 0056ee50: tear everything down. (The 0xc000-byte buffers at 007905d0/d4 are not freed, like the original.)
@@ -420,12 +420,12 @@ u8 hal_Shutdown(void)
 {
     hal_HookShutdown();
     hal_CloseFBSemaphore();
-    hal_DLFreeChain(g_halFreeChainA);
-    hal_DLFreeChain(g_halFreeChainB);
-    if (g_halDLCopyA)
-        gsys_free(g_halDLCopyA);
-    if (g_halDLCopyB)
-        gsys_free(g_halDLCopyB);
+    hal_DLFreeChain(g_halFrameHead[0]);
+    hal_DLFreeChain(g_halFrameHead[1]);
+    if (g_halMatrixPool[0])
+        gsys_free(g_halMatrixPool[0]);
+    if (g_halMatrixPool[1])
+        gsys_free(g_halMatrixPool[1]);
     hal_TexFreeAll();
     if (g_halDriverType == 0)
         glide_Shutdown();
@@ -493,7 +493,7 @@ void __fastcall hal_BlitSetInvertAlpha(u8 invert) { g_halBlitInvertAlpha = inver
 RE_HOOK(0x0057C8D0, hal_BlitSetInvertAlpha);
 
 // 00584550: dword copy then byte tail (n on the stack).
-void __fastcall hal_MemCopy(void* dst, void* src, u32 n) { memcpy(dst, src, n); }
+void __fastcall hal_MemCopy(void* dst, void* src, u32 n) { memmove(dst, src, n); }   // memmove: Font_Load copies rows onto themselves
 RE_HOOK(0x00584550, hal_MemCopy);
 
 // 0056edb0: white fog, start 400.0, density 0.1.

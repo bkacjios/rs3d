@@ -15,7 +15,7 @@ struct DataIdPtr {
     uint16_t id;
     uint16_t count;     // layer table only: number of LayerEntry records
 };
-_Static_assert(sizeof(DataIdPtr) == 8, "DataIdPtr");
+_Static_assert(sizeof(void*) != 4 || sizeof(DataIdPtr) == 8, "DataIdPtr");
 
 typedef struct DataSDirRef DataSDirRef;
 struct DataSDirRef {    // 12 bytes
@@ -24,7 +24,7 @@ struct DataSDirRef {    // 12 bytes
     uint16_t  id;
     uint16_t  pad0a;
 };
-_Static_assert(sizeof(DataSDirRef) == 12, "DataSDirRef");
+_Static_assert(sizeof(void*) != 4 || sizeof(DataSDirRef) == 12, "DataSDirRef");
 
 typedef struct FxTab FxTab;
 struct FxTab {          // 12 bytes
@@ -38,7 +38,7 @@ struct FxTab {          // 12 bytes
     uint8_t  vGroup;    // always 0x1f here
     uint16_t pad0a;
 };
-_Static_assert(sizeof(FxTab) == 12, "FxTab");
+_Static_assert(sizeof(void*) != 4 || sizeof(FxTab) == 12, "FxTab");
 
 typedef struct MacroHash MacroHash;
 struct MacroHash {      // 512 buckets, bucket = id >> 6
@@ -50,12 +50,12 @@ typedef struct SampleInfo SampleInfo;
 struct SampleInfo {     // filled by dataGetSample
     uint32_t info;      // rate (24 bit) | base key << 24
     void*    addr;
-    void*    extraData; // always 0
+    uint32_t start;     // where to begin, 0 here (macCmd_StartSample sets it)
     uint32_t length;
     uint32_t loop;
     uint32_t loopLength;
     uint8_t  compType;
     uint8_t  pad19[3];
 };
-_Static_assert(sizeof(SampleInfo) == 0x1c, "SampleInfo");
+_Static_assert(sizeof(void*) != 4 || sizeof(SampleInfo) == 0x1c, "SampleInfo");
 

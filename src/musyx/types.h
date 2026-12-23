@@ -167,7 +167,7 @@ typedef struct SYNTH_VOICE {
     /* 0x0bb */ u8  orgVGroup;
     /* 0x0bc */ s8  detune;             /* cents (-99..99) from SET/ADD/LASTNOTE b2 */
     /* 0x0bd */ u8  lastNote;           /* per-channel last note at start (for LASTNOTE) */
-    /* 0x0be */ u16 unk_be;             /* [?] cleared at start, returned by synth_GetVoiceUnkBE 0058e098 */
+    /* 0x0be */ u16 outVolume;             /* final volume >> 8 as given to the mixer; synthGetVoiceVolume 0058e098 */
     /* 0x0c0 */ CTRL_DEST ctrlDest[9];  /* 0 vol(7) 1 pan(10) 2 span(0x83) 3 pitchbend(0x80) 4 doppler(0x84)
                                           5 mod(1) 6 pedal(0x40) 7 portamento(0x41) 8 reverb(0x5b) */
     /* 0x162 */ u16 pad_162;
@@ -246,7 +246,7 @@ typedef struct MACRO_HASH {      /* 007de920[0x200], bucket = id >> 6 */
 typedef struct SAMPLE_INFO {     /* filled by dataGetSample 0058d5ed */
     /* 0x00 */ u32 info;         /* rate (24 bit) | baseNote << 24 */
     /* 0x04 */ void *addr;
-    /* 0x08 */ void *extraData;  /* always 0 */
+    /* 0x08 */ u32 start;        /* always 0 */
     /* 0x0c */ u32 length;       /* numSamples & 0xffffff */
     /* 0x10 */ u32 loop;         /* loop start */
     /* 0x14 */ u32 loopLength;
@@ -1028,7 +1028,7 @@ typedef struct GSM_DEC {
     /* 0x018a */ u16 voicedRun;       /* frames left in current voiced run */
     /* 0x018c */ u16 silentRun;       /* frames left in current silent run */
     /* 0x018e */ u8  pad_18e[2];
-    /* 0x0190 */ u8  *src;            /* MORT stream (header included) */
+    /* 0x0190 */ u8  * src;            /* MORT stream (header included) */
     /* 0x0194 */ s16 *outRing;        /* = MusyX stream buffer */
     /* 0x0198 */ u32 outRingLen;      /* samples, multiple of 160 */
     /* 0x019c */ u32 inRing[1024];    /* 4 KB input ring (bit reader masks word index with 0x3ff) */

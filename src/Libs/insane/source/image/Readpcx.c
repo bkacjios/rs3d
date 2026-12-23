@@ -8,35 +8,45 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
 typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
 
-static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
-{
-    void *p;
-    memcpy(&p, (const u8 *)base + off, sizeof p);
-    return p;
-}
+// Decoder state (0x21c bytes with 4-byte pointers)
+typedef struct PcxState {
+    u8 header[0x80];
+    void *file;           // +0x80
+    s32 frames;           // +0x84 frames read
+    s32 chain;            // +0x88 ImgAuto_CountChain()
+    char name[200];
+    char nextName[200];   // scratch: name of the next file of the chain
+} PcxState;
 
 s32 __cdecl ImgPcx_Open(void **handle, const char *name);
 s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette);
 
 // ---- ImgPcx: Startup acquires the services, Shutdown releases them ----
-#define ImgPcx_host RE_GLOBAL(0x006C53F4, LecShareHost *)
-#define ImgPcx_param RE_GLOBAL(0x006C53F8, void *)
+RE_VAR(0x006C53F4, LecShareHost *, ImgPcx_host);
+RE_VAR_DEF(0x006C53F4, 0x4, LecShareHost *, ImgPcx_host);
+RE_VAR(0x006C53F8, void *, ImgPcx_param);
+RE_VAR_DEF(0x006C53F8, 0x4, void *, ImgPcx_param);
+RE_VAR(0x006C53EC, MemoryVtbl *, g_pcxMem);
+RE_VAR_DEF(0x006C53EC, 0x4, MemoryVtbl *, g_pcxMem);
+RE_VAR(0x006C53F0, FilioVtbl *, g_pcxFilio);
+RE_VAR_DEF(0x006C53F0, 0x4, FilioVtbl *, g_pcxFilio);
 // 00539de7
 s32 __cdecl ImgPcx_Startup(void)
 {
-    RE_GLOBAL(0x006C53EC, void *) = ImgPcx_host->Acquire(STR(RE_ADDR(0x00636F7C)), ImgPcx_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53F0, void *) = ImgPcx_host->Acquire(STR(RE_ADDR(0x00636F90)), ImgPcx_param);   // "FILE.io"
+    RE_VIEW(void *, g_pcxMem) = ImgPcx_host->Acquire(STR(RE_ADDR(0x00636F7C)), ImgPcx_param);   // "MEMORY.workspace"
+    RE_VIEW(void *, g_pcxFilio) = ImgPcx_host->Acquire(STR(RE_ADDR(0x00636F90)), ImgPcx_param);   // "FILE.io"
     
-    if (RE_GLOBAL(0x006C53EC, void *) == 0) {
+    if (RE_VIEW(void *, g_pcxMem) == 0) {
         ImgPcx_host->Error(STR(RE_ADDR(0x00636F98)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C53F0, void *) == 0) {
+    else if (RE_VIEW(void *, g_pcxFilio) == 0) {
         ImgPcx_host->Error(STR(RE_ADDR(0x00636FCC)));
         return -1;
     }
@@ -47,8 +57,8 @@ RE_HOOK(0x00539DE7, ImgPcx_Startup);
 // 00539e64
 void __cdecl ImgPcx_Shutdown(void)
 {
-    ImgPcx_host->Release(RE_GLOBAL(0x006C53EC, void *));
-    ImgPcx_host->Release(RE_GLOBAL(0x006C53F0, void *));
+    ImgPcx_host->Release(RE_VIEW(void *, g_pcxMem));
+    ImgPcx_host->Release(RE_VIEW(void *, g_pcxFilio));
 }
 RE_HOOK(0x00539E64, ImgPcx_Shutdown);
 
@@ -56,10 +66,10 @@ RE_HOOK(0x00539E64, ImgPcx_Shutdown);
 void __cdecl ImgPcx_Close(void **handle)
 {
     if (handle != 0 && *handle != 0) {
-        if (RdPtr(*handle, 0x80) != 0)
-            ((FreeFn)RE_GLOBAL(0x006C53F0, void **)[1])(RdPtr(*handle, 0x80));
+        if (((PcxState *)*handle)->file != 0)
+            ((FreeFn)RE_VIEW(void**, g_pcxFilio)[1])(((PcxState *)*handle)->file);
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53EC, void **)[1])(*handle, STR(RE_ADDR(0x00637168)), 280);
+            ((MemFreeFn)RE_VIEW(void**, g_pcxMem)[1])(*handle, STR(RE_ADDR(0x00637168)), 280);
         *handle = 0;
     }
 }
@@ -84,7 +94,6 @@ typedef void *(__cdecl * FileOpenFn)(const char *name, const char *mode);
 typedef s32(__cdecl * FileReadFn)(void *file, void *buf, s32 n);
 typedef void(__cdecl * FileCloseFn)(void *file);
 
-static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8 *)base + off, 4); return v; }
 // 0053a1c2: READANIM slot 3
 s32 __cdecl ImgPcx_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32 *pixelKind, u32 *extra)
 {
@@ -96,7 +105,7 @@ s32 __cdecl ImgPcx_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32
     if (height)
         *height = (u32)(*(const s16 *)(h + 10) + 1);
     if (extra)
-        *extra = (u32)RdS32(h, 0x88);
+        *extra = (u32)((const PcxState *)handle)->chain;
     if (rate)
         *rate = 100000;
     if (pixelKind)
@@ -107,8 +116,6 @@ RE_HOOK(0x0053A1C2, ImgPcx_GetInfo);
 
 
 // ---- Open / GetFrame --------------------------------------------------------------------------------
-#define g_pcxMem RE_GLOBAL(0x006C53EC, MemoryVtbl *)
-#define g_pcxFilio RE_GLOBAL(0x006C53F0, FilioVtbl *)
 RE_FUNC(0x0053CEC0, s32, __cdecl, ImgAuto_CountChain, (void *fileSvc, const char *name));
 RE_FUNC(0x0053CF6F, s32, __cdecl, ImgAuto_ChainName, (char *dst, const char *src, s32 n));
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
@@ -119,24 +126,22 @@ RE_FUNC(0x005307C0, void, __cdecl, Bitmap_CopyRows,
 // read, +0x88 ImgAuto_CountChain(), +0x8c name, +0x154 scratch name.
 s32 __cdecl ImgPcx_Open(void **handle, const char *name)
 {
-    u8 *h = g_pcxMem->Alloc(0x21c, STR(RE_ADDR(0x006370C0)), 0xe9);
+    PcxState *h = g_pcxMem->Alloc(sizeof(PcxState), STR(RE_ADDR(0x006370C0)), 0xe9);
     if (h == 0) {
         ImgPcx_host->Error(STR(RE_ADDR(0x0063713C)));
         return -1;
     }
     void *file = ((void *(__cdecl *)(const char *, const char *))g_pcxFilio->Open)(name, STR(RE_ADDR(0x006370E8)));
-    memcpy(h + 0x80, &file, sizeof file);
+    h->file = file;
     s32 r;
     if (file == 0) {
         r = -0x67;
     } else {
-        g_pcxFilio->Read(file, h, 0x80);
-        if (h[0] == 0x0a) {
-            s32 zero = 0;
-            memcpy(h + 0x84, &zero, 4);
-            s32 chain = ImgAuto_CountChain(g_pcxFilio, name);
-            memcpy(h + 0x88, &chain, 4);
-            Crt_Strcpy((char *)h + 0x8c, name);
+        g_pcxFilio->Read(file, h->header, 0x80);
+        if (h->header[0] == 0x0a) {
+            h->frames = 0;
+            h->chain = ImgAuto_CountChain(g_pcxFilio, name);
+            Crt_Strcpy(h->name, name);
             *handle = h;
             return 0;
         }
@@ -154,17 +159,16 @@ RE_HOOK(0x00539FFB, ImgPcx_Open);
 // next file of the sequence.
 s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
 {
-    u8 *h = handle;
-    s32 frames;
-    memcpy(&frames, h + 0x84, 4);
-    s32 inc = frames + 1;
-    memcpy(h + 0x84, &inc, 4);
+    PcxState *st = handle;
+    const u8 *h = st->header;
+    s32 frames = st->frames;
+    st->frames = frames + 1;
     if (frames != 0) {
-        ImgAuto_ChainName((char *)h + 0x154, (char *)h + 0x8c, frames);
-        Crt_Strcpy((char *)h + 0x8c, (char *)h + 0x154);
-        return ImgPcx_ReadImage(pixels, palette, (char *)h + 0x154);
+        ImgAuto_ChainName(st->nextName, st->name, frames);
+        Crt_Strcpy(st->name, st->nextName);
+        return ImgPcx_ReadImage(pixels, palette, st->nextName);
     }
-    void *file = RdPtr(h, 0x80);
+    void *file = st->file;
     u32 rowStep = (u32)((s16) * (u16 *)(h + 8) + 1);
     u32 rows = (u32)((s16) * (u16 *)(h + 10) + 1);
     u32 size = rowStep * rows;
@@ -207,3 +211,14 @@ s32 __cdecl ImgPcx_GetFrame(void *handle, u8 *pixels, u32 *palette)
     return 0;
 }
 RE_HOOK(0x0053A23B, ImgPcx_GetFrame);
+
+RE_VAR_DATA(0x00636EF0, 0x10, void *[4], g_imgPcxModule,
+{
+    (void*)ImgPcx_Register, (void*)ImgPcx_Unregister, (void*)ImgPcx_Startup, (void*)ImgPcx_Shutdown,
+});
+
+RE_VAR_DATA(0x00636F00, 0x1c, void *[7], g_imgPcxTable,
+{
+    (void*)ImgPcx_Describe, (void*)ImgPcx_Open, (void*)ImgPcx_Close, (void*)ImgPcx_GetInfo, (void*)ImgPcx_GetFrame,
+    (void*)ImgPcx_ReadImage, (void*)ImgPcx_Accepts,
+});

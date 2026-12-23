@@ -4,6 +4,9 @@
 // Everything here that the original stores as f32 is `volatile f32`, so that it is rounded there;
 // the rest stays in extended precision as in the original.
 #include "tile_local.h"
+#include "main/game_flags.h"
+#include "main/viewport.h"
+RE_VAR_DEF(0x00704030, 0x4, u8 *, g_DynColorBuf);
 #ifdef RE_ENHANCEMENTS
 #include "pc/option_pages.h"
 #endif
@@ -20,8 +23,8 @@ RE_FUNC(0x0056E9E0, u32, __fastcall, wd_SetFog, (u32 r, u32 g, u32 b, f32 start,
 RE_FUNC(0x0056EA60, u8, __fastcall, wd_EnableFog, (u8 on));
 RE_FUNC(0x00573D40, u8, __cdecl, wd_IsRenderReady, (void));
 RE_FUNC(0x0041E33C, u8, __cdecl, wd_TowCableIsIdle, (void));
-RE_FUNC(0x0046C925, u32, __cdecl, wd_LevelParam04, (void));
-RE_FUNC(0x0046C971, u32, __cdecl, wd_LevelParam04b, (void));
+RE_FUNC(0x0046C925, u32, __cdecl, wd_LevelFarTerrainFlags, (void));
+RE_FUNC(0x0046C971, u32, __cdecl, wd_LevelNearTerrainFlags, (void));
 
 // Map cell in view, linked by distance (sorted_pool entry).
 typedef struct VisibleTile {
@@ -31,7 +34,8 @@ typedef struct VisibleTile {
     s32 col, row;               // +0x0c in the view grid
     CachedTile* tile;           // +0x14
 } VisibleTile;
-_Static_assert(sizeof(VisibleTile) == 0x18, "VisibleTile");
+RE_LAYOUT32(VisibleTile, 0x18);
+_Static_assert(sizeof(VisibleTile) == VISIBLE_TILE_SIZE, "VISIBLE_TILE_SIZE");
 
 // The view grid: the map cells around the view pyramid, in rows of GRID_PITCH (64 in the original).
 #define g_GridX       RE_GLOBAL(0x00650738, s32)            // map cell of grid column 0
@@ -45,7 +49,8 @@ s16 g_SpanLeftWide[GRID_PITCH + 8], g_SpanRightWide[GRID_PITCH + 8];
 #else
 #define g_GridTop     RE_ARRAY(0x006508E0, s8)              // height range of the pyramid over the cell,
 #define g_GridBottom  RE_ARRAY(0x006518E0, s8)              // in sample steps; GRID_NONE outside
-#define g_GridTiles   RE_ARRAY(0x0064C738, VisibleTile*)
+RE_VAR(0x0064C738, VisibleTile*[4096], g_GridTiles);
+RE_VAR_DEF(0x0064C738, 0x4000, VisibleTile*[4096], g_GridTiles);
 #endif
 #define GRID_NONE  (-0x80)
 
@@ -418,7 +423,7 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
         if (flags & TILEF_AREA4) {
             lod = 1;
             morph = 0.0f;
-            if (g_DebugFlags & 0x10000000) {
+            if (g_DebugFlags & CTRLF_SHOW_AREAS) {
                 t->baked[24][2] = 0;
                 t->baked[24][1] = 0;
                 t->baked[20][2] = 0;
@@ -430,7 +435,7 @@ s32 __cdecl World_LinkPatches(VisibleTile* list, HeightPatch** nearList)
             }
         } else if (flags & TILEF_AREA8) {
             lod = 2;
-            if (g_DebugFlags & 0x10000000) {
+            if (g_DebugFlags & CTRLF_SHOW_AREAS) {
                 Tile_SetColor(t, 0, 0xff, 0xff, 0xff);
                 Tile_SetColor(t, 4, 0, 0, 0);
                 Tile_SetColor(t, 20, 0xff, 0xff, 0);
@@ -490,7 +495,7 @@ RE_HOOK(0x004D6A50, World_LinkPatches);
 // Returns the far patches, *nearList the near ones (World_LinkPatches); NULL when none is visible.
 HeightPatch* __cdecl World_Draw(HalVec3* centre, HeightPatch** nearList, f32 fovDeg)
 {
-    HalMatrix* cam = (HalMatrix*)(g_ViewCamera + 0x28);
+    HalMatrix* cam = &g_ViewCamera->view;
     World_AgeTiles();
     g_DynColorFree = g_DynColorMax;
     g_DynColorBuf = g_DynColorBufs[g_FrameCount & 1];
@@ -551,18 +556,8 @@ typedef struct WorldVars {
     s32       frames;       // +0xd8 frames drawn
     HalVec3   lastDir;      // +0xdc view direction of the last frame
 } WorldVars;
-_Static_assert(sizeof(WorldVars) == 0xe8, "WorldVars");
+_Static_assert(sizeof(void*) != 4 || (sizeof(WorldVars) == 0xe8), "WorldVars");
 
-typedef struct WorldObj {   // GameObj
-    u16 id, flags;
-    WorldVars* vars;        // +0x04
-} WorldObj;
-
-typedef struct WorldDrawMsg {   // DrawMsgArgs
-    HalView* view;          // +0x00
-    void*    unk_04;
-    HalNode** nodes;        // +0x08
-} WorldDrawMsg;
 
 #define g_UpgradeFlags704240 RE_GLOBAL(0x00704240, u32)
 #define g_LoopFlags          RE_GLOBAL(0x00704D24, u32)
@@ -585,9 +580,9 @@ static void World_InitObject(HalObject* o, u32 flags)
 static void World_UpdateQuality(WorldVars* w)
 {
     HalVec3 dir;
-    dir.x = *(f32*)(g_ViewCamera + 0x30);
-    dir.y = *(f32*)(g_ViewCamera + 0x3c);
-    dir.z = *(f32*)(g_ViewCamera + 0x48);
+    dir.x = g_ViewCamera->view.m[2];
+    dir.y = g_ViewCamera->view.m[5];
+    dir.z = g_ViewCamera->view.m[8];
     hal_VecNormalize(&dir);
     if (hal_VecDot(&dir, &w->lastDir) >= 0.9999f) {
         g_HudFlags |= 0x11;
@@ -608,25 +603,25 @@ static void World_UpdateQuality(WorldVars* w)
 
 // 0x004d4fc6: message 1 creates the terrain's HAL objects and the sky object, 4 draws the terrain
 // (all levels but 10) and the sky, and sets the fog.
-s32 __cdecl World_Handler(WorldObj* obj, s16 msg, WorldDrawMsg* data)
+s32 __cdecl World_Handler(GameObj* obj, s16 msg, DrawMsgArgs* data)
 {
-    WorldVars* w = obj->vars;
+    WorldVars* w = obj->mem;
     switch ((u16)msg) {
     case 1:
         w = gsys_malloc(sizeof(WorldVars), 0);
-        obj->vars = w;
+        obj->mem = w;
         if (w == NULL)
             Assert_Fail("wv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\world\\world.c", 0x788);
         w->farObj.next = &w->nearObj;
         w->farObj.source = NULL;
-        w->farObj.unk_04 = 0;
-        World_InitObject(&w->farObj, wd_LevelParam04() | HALOBJ_HEIGHTMAP | HALOBJ_NOZWRITE);
+        w->farObj.prev = NULL;
+        World_InitObject(&w->farObj, wd_LevelFarTerrainFlags() | HALOBJ_HEIGHTMAP | HALOBJ_NOZWRITE);
         w->nearObj.next = NULL;
-        w->nearObj.unk_04 = (u32)&w->farObj;
+        w->nearObj.prev = &w->farObj;
         w->nearObj.source = NULL;
-        World_InitObject(&w->nearObj, wd_LevelParam04b() | HALOBJ_HEIGHTMAP | HALOBJ_NOZWRITE);
+        World_InitObject(&w->nearObj, wd_LevelNearTerrainFlags() | HALOBJ_HEIGHTMAP | HALOBJ_NOZWRITE);
         w->node.children = NULL;
-        w->node.unk_08 = 0;
+        w->node.parent = NULL;
         w->node.prev = NULL;
         w->node.next = NULL;
         w->node.objects = &w->farObj;
@@ -656,21 +651,21 @@ s32 __cdecl World_Handler(WorldObj* obj, s16 msg, WorldDrawMsg* data)
         wd_EnableFog(1);
         if (g_InFrontend != 1) {
             w->frames++;
-            if (w->frames > 4 && (g_UpgradeFlags704240 & 1) == 0 && (g_LoopFlags & 1) == 0 && g_PlayerDying == 0)
+            if (w->frames > 4 && (g_UpgradeFlags704240 & GAMEF_HIGH_RES) == 0 && (g_LoopFlags & LOOP_PAUSED) == 0 && g_PlayerDying == 0)
                 World_UpdateQuality(w);
         }
-        w->lastDir.x = *(f32*)(g_ViewCamera + 0x30);
-        w->lastDir.y = *(f32*)(g_ViewCamera + 0x3c);
-        w->lastDir.z = *(f32*)(g_ViewCamera + 0x48);
+        w->lastDir.x = g_ViewCamera->view.m[2];
+        w->lastDir.y = g_ViewCamera->view.m[5];
+        w->lastDir.z = g_ViewCamera->view.m[8];
         hal_VecNormalize(&w->lastDir);
         if (patches != NULL) {
             w->farObj.prims = patches;
             wd_MtxSetScale(&w->node.local, 1.0f, g_WorldMap.heightScale / 16.0f, 1.0f);
             wd_MtxAddTranslation(&w->node.local, centre.x, centre.y, centre.z);
-            w->node.next = *data->nodes;
+            w->node.next = *data->drawList[VPLIST_SECOND];
             if (w->node.next != NULL)
                 w->node.next->prev = &w->node;
-            *data->nodes = &w->node;
+            *data->drawList[VPLIST_SECOND] = &w->node;
             w->node.prev = NULL;
         }
         if (g_InFrontend != 1 || g_CurrentLevel != 0x13)

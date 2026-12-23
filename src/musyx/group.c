@@ -26,7 +26,8 @@ RE_FUNC(0x0059877E, void*, __fastcall, hwTransAddr, (void* addr));
 
 #define g_sndActive       RE_GLOBAL(0x006E1940, uint8_t)
 #define g_seqNextId       RE_GLOBAL(0x006E1944, uint32_t)
-#define g_groupStack      RE_ARRAY(0x007C3B80, uint8_t*)
+RE_VAR(0x007C3B80, uint8_t*[16], g_groupStack);
+RE_VAR_DEF(0x007C3B80, 0x40, uint8_t*[16], g_groupStack);
 #define g_groupStackDepth RE_GLOBAL(0x007C3BC0, int16_t)
 
 typedef struct SdirEntry SdirEntry;
@@ -65,15 +66,20 @@ struct Group {              // proj_SND group record
 
 static inline uint16_t* IdList(const Group* g, int32_t off) { return (uint16_t*)((uint8_t*)g + off + 8); }
 
-// Pool objects are chained {u32 size, u16 id, ...}; size -1 ends the chain. The payload the data
+// Pool objects are chained; size -1 ends the chain. The payload the data
 // module wants starts at +8 (layers: entries at +0xc, count at +8).
+typedef struct PoolObject {
+    int32_t  size;          // next object at +size
+    uint16_t id;
+} PoolObject;
+
 static void* PoolFindObject(uint16_t id, void* chain)
 {
-    int32_t* p = (int32_t*)chain;
+    PoolObject* p = (PoolObject*)chain;
     for (;;) {
-        if (*p == -1) return NULL;
-        if (*(uint16_t*)(p + 1) == id) return p;
-        p = (int32_t*)((uint8_t*)p + *p);
+        if (p->size == -1) return NULL;
+        if (p->id == id) return p;
+        p = (PoolObject*)((uint8_t*)p + p->size);
     }
 }
 static void* PoolFindSection(uint16_t id, void* pool, int section)

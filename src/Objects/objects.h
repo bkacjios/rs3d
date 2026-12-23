@@ -4,6 +4,7 @@
 #include "gsys/base.h"
 #include "hal/hal.h"
 #include "main/object.h"
+#include "main/particle_flags.h"
 #include "main/sim.h"
 #include "main/snd.h"
 #include "main/sfx.h"    // Sfx_* (visual effects)
@@ -14,6 +15,7 @@
 #include "craft/craft_fire.h"  // hal_QuatFromUnitAxisAngle
 #include "weapons/weapons.h"     // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
 #include "main/extern.h"   // Assert_Fail, hal_Vec*
+#include "world/level_actors.h"
 #include <string.h>
 
 // --- bindings to original functions of other areas -----------------------------------------
@@ -31,33 +33,15 @@ struct ObjEmitterParams {
     f32 unk58; f32 unk5c; void* childHandler; u16* frames; u32* colors; u8 numFrames; u8 numColors; u16 pad6e;
     u16 sizeStart; u16 sizeEnd; s16 maxParticles; u16 pad76; u32 meshFlags; u16 flags; u16 pad7e;
 };
-_Static_assert(sizeof(ObjEmitterParams) == 0x80, "ObjEmitterParams");
+RE_LAYOUT32(ObjEmitterParams, 0x80);
 RE_FUNC(0x00473344, u16, __cdecl, Particle_CreateEmitter, (ObjEmitterParams* params));   // returns the object id
-#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)   // sprite material table (default emitter frames)
+RE_VAR(0x00704CC4, u16 *, g_ParticleSprites);  // sprite material table (default emitter frames)
 
 // --- globals shared by the object sources ---------------------------------------------------------------
 #define g_Difficulty    RE_GLOBAL(0x00705508, u32)   // same text as craft/craft_fn.h
 #define g_ObjLists      RE_ARRAY(0x007071A0, u16)   // object list ids (OBJLIST_*), see main/game.h
 #define g_GameFlags     RE_ARRAY(0x0070547F, u8)    // mission flags [1..0x80], index 0 unused
 #define g_GameCounters  RE_ARRAY(0x0070525C, s32)   // mission counters [1..0x80], index 0 unused
-// Level actor table (Actor_LoadModels): +0x34 points to the array of actor records, indexed by actor number.
-typedef struct LevelActorTable LevelActorTable;
-struct LevelActorTable { u8 pad_00[0x34]; void** actors; };
-#define g_LevelActors   RE_GLOBAL(0x00704040, LevelActorTable*)
-
-// Parameter block of Obj_CreateAlt / MSG_CREATE_ALT (Actor_SpawnAlt reads the clone actor at +0xc): an object
-// generator hands it to the object it spawns so the new object can report its death back.
-typedef struct SpawnAltParams SpawnAltParams;
-struct SpawnAltParams {
-    const char* name;    // +0x00 name of the template actor that was chosen (a local buffer of the generator)
-    void* appearObj;     // +0x04 actor record of the appear point (box, point or zone) or NULL
-    HalVec3* appearPos;  // +0x08 its position (+0x10 in the record)
-    void* clone;         // +0x0c actor record to clone (the level actor named by the generator)
-    s32* killed;         // +0x10 generator's kill counter
-    s32* alive;          // +0x14 generator's live counter
-};
-_Static_assert(sizeof(SpawnAltParams) == 0x18, "SpawnAltParams");
-
 // WorldObjects.c: sets game flag `flag` to `state` and adds `delta` / `delta2` to two counters (0 index = skip).
 void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 counter2, s32 delta2);
 
@@ -80,18 +64,13 @@ static inline void Obj_StartLoopSfxAt(void* em, void* vars, f32 maxDis, f32 comp
     sndAddEmitterEx(em, pos, pos + 3, maxDis, comp, flags, fxId, 1, maxVol, minVol);
 }
 // Same with the emitter stored inside the vars block at emOfs.
-static inline void Obj_StartLoopSfx(void* vars, u32 emOfs, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol)
-{
-    Obj_StartLoopSfxAt(((u8*)(vars)) + emOfs, vars, maxDis, comp, flags, fxId, maxVol, minVol);
-}
 
 // Removes a looping emitter when its "running" byte is 1 (flagOfs / emitterOfs are offsets in the vars).
-static inline void Obj_StopLoopSfx(void* vars, u32 flagOfs, u32 emitterOfs)
+static inline void Obj_StopLoopSfxOf(u8* running, void* emitter)
 {
-    u8* v = ((u8*)(vars));
-    if (v[flagOfs] == 1) {
-        v[flagOfs] = 0;
-        sndRemoveEmitter(v + emitterOfs);
+    if (*running == 1) {
+        *running = 0;
+        sndRemoveEmitter(emitter);
     }
 }
 
@@ -122,9 +101,53 @@ static inline f32 Obj_SignedAnglePitch(HalVec3* a, HalVec3* b)
 // CRT math of the game's static CRT (vendor code).
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
-// Raw access to a field of an object's variables block at a byte offset (for blocks whose struct is not mapped yet).
-// Lvalue of type T at byte offset ofs of the object variable block vars.
-#define VarAt(T, vars, ofs) (*(T*)((u8*)(vars) + (ofs)))
+// A value that is written to memory and read back: the original rounds it to 32 bits there.
+#define Rounded(x) (*(volatile f32*)&(x))
+
+static inline void Actor_ApplyEvent(const ActorEvent* e)
+{
+    Actor_ApplyFlags(e->flag, e->state, e->counter, e->delta, e->counter2, e->delta2);
+}
+
+typedef struct ActorPath {
+    s32     name;           // offset from the start of the record; "-" = no path, "+" = follow that one
+    f32     speed;
+    u32     liftDist;       // the bits of two floats for AiMove_StartPathA (AiPath.liftDist, liftRoll)
+    u32     liftRoll;
+    f32     start;
+} ActorPath;
+typedef struct ActorFlightPath {
+    s32     name;
+    f32     speed;
+    f32     speedVariance;
+    u32     liftDist;       // as in ActorPath
+    u32     liftRoll;
+    f32     start;
+} ActorFlightPath;
+
+// Message 9: a note from the script or from another object; `kind` says what it holds.
+typedef enum ActorNoteKind {
+    NOTE_USER = 0, NOTE_PATH_WAIT = 1, NOTE_CLIP_SPEED = 2, NOTE_WALK = 3, NOTE_WEAPON = 4, NOTE_SPEED = 5, NOTE_RELAY_HIT = 6, NOTE_FOLLOW = 7, NOTE_SIDE = 8, NOTE_STOMP = 9, NOTE_WRECK = 10,
+    NOTE_HALT = 0xc, NOTE_GO_ON = 0xd, NOTE_KILL = 0xe, NOTE_CHILD_GONE = 0xf, NOTE_FADE = 0x10
+} ActorNoteKind;
+typedef struct ActorNote {
+    union {
+        struct { u32 waitTime; s32 count; u8 counter, flag, flagValue; } wait;     // AiMove_SetPathParams
+        struct { u32 unk_00; f32 speed, minSpeed, blendTime; u8 relative; } speed;  // AiMove_SetSpeed
+        s32 side;
+        struct { u16 id; s16 what; } child;
+        f32 clipSpeed;
+        struct { u32 what; f32 param1, param2, param3; u32 param4, param5; } user;     // the last two: the bits of floats
+        struct { u16 sourceId; u16 damage; } hit;
+        const char *follow;
+        u8 weapon;
+        struct { u16 id; u32 arg; } kill;       // whom to tell when it is done; the answer has the dead object's id
+        u8 raw[0x18];
+    };
+    u8 kind;        // +0x18
+    u8 pad_19[7];
+} ActorNote;
+RE_CHECK_LAYOUT(sizeof(ActorNote) == 0x20, "ActorNote");
 
 // Hit flash timer shared by all vehicle types: t runs 0..1 after a hit while amp ramps up to 1 (first 0.2) and back
 // down to 0; at t > 1 the timer parks at 1 and amp is 0. A timer already at 1 (or more) is idle.
@@ -143,35 +166,35 @@ static inline void Obj_StepFlashTimer(f32* t, f32* amp, f32 dt)
     }
 }
 
-// Start of every *_UpdateFollowLeader: the object's forward and up vectors (vars+0xc, +0x18) are rebuilt from the saved
+// Start of every *_UpdateFollowLeader: the object's forward and up vectors are rebuilt from the saved
 // copy of the 0x30 byte frame, rotated by pitch (about X) then yaw (about Y), so the group code sees them tilted.
-static inline void Obj_TiltFrameForFollow(void* vars, const u8* saved, f32 pitch, f32 yaw)
+static inline void Obj_TiltFrameForFollow(void* frame, const void* saved, f32 pitch, f32 yaw)
 {
+    ObjFrame* to = frame;
+    const ObjFrame* from = saved;
     HalMatrix m;
     hal_MtxSetRotX(&m, pitch);
     hal_MtxRotateY(&m, yaw);
-    hal_MtxTransformPoint(&m, (HalVec3*)(saved + 0xc), (HalVec3*)((u8*)vars + 0xc));
-    hal_MtxTransformPoint(&m, (HalVec3*)(saved + 0x18), (HalVec3*)((u8*)vars + 0x18));
+    hal_MtxTransformPoint(&m, (HalVec3*)&from->fwd, &to->fwd);
+    hal_MtxTransformPoint(&m, (HalVec3*)&from->up, &to->up);
 }
 
 // Hover bob shared by the vehicle types: the phase (-1..1) advances by rate*dt, wraps by 2, and the object (a frame at
 // vars+0) is shifted along the local up axis by sin(pi * phase) * actor amplitude * 0.25. The amplitude is a float in
 // the level actor record (vars+0x34) at ampOfs.
-static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rateOfs, u32 ampOfs)
+static inline void Obj_Hover(HalVec3* pos, f32 dt, f32* phase, const f32* rate, const f32* height)
 {
-    f32* phase = &VarAt(f32, vars, phaseOfs);
-    *phase = dt * VarAt(f32, vars, rateOfs) + *phase;
+    *phase = dt * *rate + *phase;
     if (*phase > 1.0f)
         *phase = *phase - 2.0f;
     HalMatrix m;
-    Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
+    Frame_ToMatrix(&m, (ObjFrame*)pos, 1.0f);
     m.t.x = m.t.y = m.t.z = 0.0f;   // rotation only: the offset is added to the position below
     HalVec3 v = {0.0f, 0.0f, 0.0f};
-    f32 amp = *((f32*)(VarAt(u8*, vars, 0x34) + ampOfs));
+    f32 amp = *height;
     v.y = ((f32)(crt_sin(((double)(*phase)) * 3.1415927410125732) * amp * 0.25));
     HalVec3 out;
     hal_MtxTransformPoint(&m, &v, &out);
-    HalVec3* pos = ((HalVec3*)(vars));
     pos->x = pos->x + out.x;
     pos->y = pos->y + out.y;
     pos->z = pos->z + out.z;
@@ -180,26 +203,25 @@ static inline void Obj_UpdateHoverSpin(void* vars, f32 dt, u32 phaseOfs, u32 rat
 // Animation clock shared by the walker types (AdvanceAnim). The phase (0..1 of the current clip) advances by
 // dt / clip length; past 1 it restarts from the wrap value and the event cursor resets. Unless `hold` is set, the sound
 // events of the clip fire when the phase reaches the next time of the `times` table (clip event times, 2.0 ends it);
-// `actions` says which of the two sounds an event plays (0 = sfx0). IdxT is the width of the cursor in the vars.
+// `actions` says which of the two sounds an event plays (0 = sfx0). IdxT is the type of the cursor.
 #define OBJ_DEFINE_ADVANCE_ANIM(IdxT) \
-static inline void Obj_AdvanceAnim_##IdxT(void* vars, f32 dt, u8 hold, u32 phaseOfs, u32 lengthOfs, u32 wrapOfs, \
-                                          u32 idxOfs, u32 nextOfs, const f32* times, const s8* actions, \
+static inline void Obj_AdvanceAnim_##IdxT(HalVec3* pos, f32 dt, u8 hold, f32* phase, const f32* length, const f32* wrap, \
+                                          IdxT* event, f32* next, const f32* times, const s8* actions, \
                                           void(__cdecl* sfx0)(HalVec3*), void(__cdecl* sfx1)(HalVec3*)) \
 { \
-    f32* phase = &VarAt(f32, vars, phaseOfs); \
-    *phase = dt / VarAt(f32, vars, lengthOfs) + *phase; \
+    *phase = dt / *length + *phase; \
     if (*phase > 1.0f) { \
-        VarAt(u32, vars, phaseOfs) = VarAt(u32, vars, wrapOfs); \
-        VarAt(IdxT, vars, idxOfs) = 0; \
-        VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)]; \
-    } else if (hold == 0 && *phase >= VarAt(f32, vars, nextOfs)) { /* (not !(<): the original skips NaN too, test ah,1) */ \
-        s32 act = actions[VarAt(IdxT, vars, idxOfs)]; \
-        VarAt(IdxT, vars, idxOfs) = VarAt(IdxT, vars, idxOfs) + 1; \
+        *phase = *wrap; \
+        *event = 0; \
+        *next = times[*event]; \
+    } else if (hold == 0 && *phase >= *next) { /* (not !(<): the original skips NaN too, test ah,1) */ \
+        s32 act = actions[*event]; \
+        *event = *event + 1; \
         if (act == 0) \
-            sfx0(((HalVec3*)(vars))); \
+            sfx0(pos); \
         else \
-            sfx1(((HalVec3*)(vars))); \
-        VarAt(f32, vars, nextOfs) = times[VarAt(IdxT, vars, idxOfs)]; \
+            sfx1(pos); \
+        *next = times[*event]; \
     } \
 }
 OBJ_DEFINE_ADVANCE_ANIM(s8)
@@ -221,14 +243,14 @@ RE_FUNC(0x00583F70, void, __fastcall, asys_Apply, (s32 handle));      // applies
 RE_FUNC(0x004CA9D0, s32, __cdecl, Map_AllocNode, (void* actor, ObjFrame* frame));
 RE_FUNC(0x004CC03B, s32, __cdecl, L3d_IsNearViewer, (HalVec3* pos));   // nonzero while the viewer is close enough
 // AI record lifetime (src/ai/ai_sys.c): the record plus `size` bytes of object vars; init(obj, vars, params).
-u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, u8* params);
+u8 __cdecl AiSys_Create(AiRec** out, s32 size, GameObj* obj, void* init, void* params);
 u8 __cdecl AiSys_Destroy(AiRec** ai);
 void __cdecl Ai_DeleteIfOwned(AiRec* ai);
 RE_FUNC(0x0048AEEF, void, __cdecl, Speech_Stub, (s32 id));   // empty in the retail build; handlers call it with 0x1f4 on hits
 // Named actors and AI choice lists (ai/world)
 RE_FUNC(0x004CBA48, void*, __cdecl, Actor_Find, (const char* name));                 // NULL if unknown
 RE_FUNC(0x00403C00, u8, __cdecl, Ai_ForwardHit, (GameObj* obj, void* hit));
-void __cdecl Atpt_SpawnEffects(void* vars);   // ATPT.c
+void __cdecl Atpt_SpawnEffects(const HalVec3* pos);   // ATPT.c
 u8 __cdecl Model_IsVisible(void* view, ModelInst* inst, ObjFrame* frame, f32 scale);   // src/main/object.c
 // WorldObjects.c
 u32 __cdecl Actor_SpawnAlt(void* holder);
@@ -246,37 +268,35 @@ struct ShotInit {
     u8  flag;       // +0x1c
     u8  pad_1d[3];
 };
-_Static_assert(sizeof(ShotInit) == 0x20, "ShotInit");
+RE_CHECK_LAYOUT(sizeof(ShotInit) == 0x20, "ShotInit");
 
 // Body turning of the walker/droid types (Atst/TankDroid UpdateMove). The body has a yaw (yawOfs) and pitch (pitchOfs)
 // in degrees relative to its frame. With a formation (AiGroup accepts) it turns toward the leader (relative to the
-// frame, lowered by the float at dropOfs); otherwise the angles ease back to straight ahead. A turn is at most
-// dt * 30 * rate degrees; (null sfx callbacks and dropOfs ~0 = unused) above 5 degrees the walking loop starts, under 0.001 it stops (and nothing else happens).
+// frame, lowered by *drop); otherwise the angles ease back to straight ahead. A turn is at most
+// dt * 30 * rate degrees; (null sfx callbacks and drop = unused) above 5 degrees the walking loop starts, under 0.001 it stops (and nothing else happens).
 // The formation branch clamps pitch to [pitchLo, pitchHi] and, if yawLimit, yaw to +-yawLimit.
 typedef void(__cdecl* ObjVarsFn)(void*);
 typedef f32(__cdecl* ObjAngleFn)(HalVec3*, HalVec3*);
-static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u32 rateOfs, u32 dropOfs, f32 pitchLo,
+static inline void Obj_SteerBody(void* vars, AiRec* ai, f32 dt, f32* yawp, f32* pitchp, const f32* rate, const f32* drop, f32 pitchLo,
                                  f32 pitchHi, bool clampYaw, f32 yawLimit, ObjVarsFn startSfx, ObjVarsFn stopSfx,
                                  ObjAngleFn angleXZ, ObjAngleFn anglePitch)
 {
     HalVec3* const kForward = ((HalVec3*)(RE_ADDR(0x005FD258)));   // (0, 0, 1)
-    f32* yawp = &VarAt(f32, vars, yawOfs);
-    f32* pitchp = &VarAt(f32, vars, pitchOfs);
     HalMatrix m;
     HalVec3 cur, dir, axis;
     bool follow = false;
-    if (AiGroup_Leave(VarAt(void*, vars, 0x38)) == 1 && AiGroup_UpdateFormation(VarAt(void*, vars, 0x38)) == 1)
+    if (AiGroup_Leave(ai) == 1 && AiGroup_UpdateFormation(ai) == 1)
         follow = true;
     if (follow) {
         f32 leaderBuf[12];
-        f32* leader = AiGroup_GetLeaderPos(VarAt(void*, vars, 0x38), leaderBuf);
+        f32* leader = AiGroup_GetLeaderPos(ai, leaderBuf);
         HalMatrix inv;
         Frame_ToMatrix(&m, ((ObjFrame*)(vars)), 1.0f);
         hal_MtxInverse(&inv, &m);
         HalVec3 local;
         hal_MtxTransformPoint(&inv, ((HalVec3*)(leader)), &local);
-        if (dropOfs != ~0u)
-            local.y = local.y - VarAt(f32, vars, dropOfs);
+        if (drop != NULL)
+            local.y = local.y - *drop;
         hal_VecNormalizeTo(&dir, &local);
         hal_MtxSetRotX(&m, (*pitchp));
         hal_MtxRotateY(&m, (*yawp));
@@ -295,7 +315,7 @@ static inline void Obj_SteerBody(void* vars, f32 dt, u32 yawOfs, u32 pitchOfs, u
     }
     if (startSfx && angle > 5.0f)
         startSfx(vars);
-    f32 maxTurn = dt * 30.0f * VarAt(f32, vars, rateOfs);
+    f32 maxTurn = dt * 30.0f * *rate;
     if (maxTurn < angle)
         angle = maxTurn;
     HalVec3 target;
@@ -348,56 +368,60 @@ static inline f32 Obj_RandRange(const f32* range)
 }
 
 // Random 1-in-3 smoke / smoke trail / fire emitter that follows a crippled object (the AI's object id sits at ai+0x198).
-static inline void Obj_SpawnCrippleTrail(void* vars)
+static inline void Obj_SpawnCrippleTrail(ObjBody* body, u16 id)
 {
-    u16 id = VarAt(u16, VarAt(u8*, vars, 0x38), 0x198);
     switch (crt_rand() % 3) {
-    case 0: Sfx_SpawnSmokeEmitter(((HalVec3*)(vars)), id, 2.0f, 0.7f, 1.2f, 1.5f); break;
-    case 1: Craft_SpawnSmoke(id, ((ObjBody*)(vars)), 0.6f, 20.0f, 3.0f); break;
-    case 2: Sfx_SpawnFireEmitter(((HalVec3*)(vars)), id, 1.0f, 0.5f, 0.0f, 5.0f); break;
+    case 0: Sfx_SpawnSmokeEmitter(&body->frame.pos, id, 2.0f, 0.7f, 1.2f, 1.5f); break;
+    case 1: Craft_SpawnSmoke(id, body, 0.6f, 20.0f, 3.0f); break;
+    case 2: Sfx_SpawnFireEmitter(&body->frame.pos, id, 1.0f, 0.5f, 0.0f, 5.0f); break;
     }
 }
 
 // Random unit tumble axis at vars+axisOfs (retried until non-zero) and a spin rate |rand/div| + base at vars+rateOfs.
-static inline void Obj_RandomTumble(void* vars, s32 axisOfs, s32 rateOfs, f32 div, double base)
+static inline void Obj_RandomTumble(HalVec3* axis, f32* rate, f32 div, double base)
 {
-    HalVec3* axis = ((HalVec3*)(((u8*)(vars)) + axisOfs));
     do {
         axis->x = Obj_RandSigned(64.0f);
         axis->y = Obj_RandSigned(64.0f);
         axis->z = Obj_RandSigned(64.0f);
     } while (hal_VecLength(axis) == 0.0f);
     hal_VecNormalize(axis);
-    VarAt(f32, vars, rateOfs) = ((f32)(crt_fabs(Obj_RandSigned(div)) + base));
+    *rate = ((f32)(crt_fabs(Obj_RandSigned(div)) + base));
 }
 
-// Draw-frame helpers shared by the Convoy / AttackCraft / Train / Devastator UpdateDrawFrames: the node matrix at
-// node+0x1c is rebuilt from the node's info record `info` (flags +0x4c: 1 pivot at +0x50, 2 scale at +0x5c,
-// 4 quaternion at +0x68, 8 offset at +0x78). Begin = identity, -pivot, scale, quaternion; the caller adds its rotations;
+// Draw-frame helpers shared by the Convoy / AttackCraft / Train / Devastator UpdateDrawFrames: the node's
+// matrix is rebuilt from its rest position (ModelNodeInfo). Begin = identity, -pivot, scale, quaternion; the caller adds its rotations;
 // End puts the pivot (plus offset) back.
-static inline void Obj_NodeMatrixBegin(HalMatrix* m, u8* info)
+static inline void Obj_NodeMatrixBegin(HalMatrix* m, const void* info)
 {
-    u32 flags = *((u32*)(info + 0x4c));
-    f32* f = ((f32*)(info));
+    const ModelNodeInfo* n = info;
+    u32 flags = n->flags;
     hal_MtxIdentity(m);
-    if (flags & 1)
-        hal_MtxAddTranslation(m, -f[0x50 / 4], -f[0x54 / 4], -f[0x58 / 4]);
-    if (flags & 2)
-        hal_MtxPreScale(m, f[0x5c / 4], f[0x60 / 4], f[0x64 / 4]);
-    if (flags & 4)
-        hal_MtxMulQuat(m, ((HalQuat*)(info + 0x68)));
+    if (flags & NODE_PIVOT)
+        hal_MtxAddTranslation(m, -n->pivot.x, -n->pivot.y, -n->pivot.z);
+    if (flags & NODE_SCALE)
+        hal_MtxPreScale(m, n->scale.x, n->scale.y, n->scale.z);
+    if (flags & NODE_ROT)
+        hal_MtxMulQuat(m, (HalQuat*)&n->rot);
 }
-static inline void Obj_NodeMatrixEnd(HalMatrix* m, u8* info)
+static inline void Obj_NodeMatrixEnd(HalMatrix* m, const void* info)
 {
-    u32 flags = *((u32*)(info + 0x4c));
-    f32* f = ((f32*)(info));
-    if ((flags & 8) && (flags & 1))
-        hal_MtxAddTranslation(m, f[0x78 / 4] + f[0x50 / 4], f[0x7c / 4] + f[0x54 / 4], f[0x80 / 4] + f[0x58 / 4]);
-    else if ((flags & 8) && !(flags & 1))
-        hal_MtxAddTranslation(m, f[0x78 / 4], f[0x7c / 4], f[0x80 / 4]);
-    else if (flags & 1)
-        hal_MtxAddTranslation(m, f[0x50 / 4], f[0x54 / 4], f[0x58 / 4]);
+    const ModelNodeInfo* n = info;
+    u32 flags = n->flags;
+    if ((flags & NODE_OFFSET) && (flags & NODE_PIVOT))
+        hal_MtxAddTranslation(m, n->offset.x + n->pivot.x, n->offset.y + n->pivot.y, n->offset.z + n->pivot.z);
+    else if ((flags & NODE_OFFSET) && !(flags & NODE_PIVOT))
+        hal_MtxAddTranslation(m, n->offset.x, n->offset.y, n->offset.z);
+    else if (flags & NODE_PIVOT)
+        hal_MtxAddTranslation(m, n->pivot.x, n->pivot.y, n->pivot.z);
 }
+
+// Message 0xb: what an object is, asked by whoever shoots at it
+typedef struct ActorQuery {
+    u16 unk_00;     // not read by those that answer
+    u16 type;
+    s32 health;     // +0x04 only things that blow up at once answer it (Destroyable.c)
+} ActorQuery;
 
 // Message 10 sent to the heavy shells (Turret type 1/4, Shuttle) right after they are fired.
 typedef struct ShellInit ShellInit;
@@ -417,4 +441,4 @@ RE_FUNC(0x0040AA5C, u8, __cdecl, Ai_FindTargetNear, (void* ai, f32 dt, s32 range
 // 0x473404: links emitter `id` to object `objId` with a local offset and velocity inheritance).
 RE_FUNC(0x00474B52, void, __cdecl, Particle_InitParams, (ObjEmitterParams* p, void* frame, s32 unused));
 RE_FUNC(0x00473404, void, __cdecl, Particle_AttachEmitter, (u16 id, u16 objId, f32* offset, f32 velInherit));
-#define g_ParticleColors RE_GLOBAL(0x00704CC8, u32*)
+#define g_ParticleColors_as_u32 RE_VIEW(u32 *, g_ParticleColors)

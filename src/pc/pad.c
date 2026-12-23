@@ -8,6 +8,9 @@
 #include "gsys/input.h"
 #include "main/game.h"
 #include <string.h>
+RE_VAR(0x006034C0, const u16*[6], g_OptDeviceLists);
+RE_VAR(0x006034A8, const u16*[6], g_OptAxisLists);
+RE_VAR(0x00603490, const u16*[6], g_OptBindingLists);
 
 #ifdef RE_ENHANCEMENTS
 #define g_InputDevices     RE_GLOBAL(0x00704280, GsysInputDevices)
@@ -70,10 +73,10 @@ void pad_UpdateUntouched(ProfileSettings* s)
     static const u16 none[34];
     if (!pad_IsSelected())
         return;
-    const u16* buttons = RE_GLOBAL(0x00603490, const u16*);      // the original's defaults (game_settings.c)
-    const u16* axes = RE_GLOBAL(0x006034A8, const u16*);
+    const u16* buttons = g_OptBindingLists[0];      // the original's defaults (game_settings.c)
+    const u16* axes = g_OptAxisLists[0];
     if (memcmp(s->bindings[0], none, sizeof none) == 0 && memcmp(s->axes[0], none, sizeof s->axes[0]) == 0) {
-        memcpy(s->deviceOptions[0], RE_GLOBAL(0x006034C0, const u16*), sizeof s->deviceOptions[0]);
+        memcpy(s->deviceOptions[0], g_OptDeviceLists[0], sizeof s->deviceOptions[0]);
     } else if (!Same(s, buttons, axes) && !Same(s, s_bindingsV1, s_axes) && !Same(s, s_bindingsV2, s_axes) &&
                !Same(s, s_bindingsV3, s_axes)) {
         return;

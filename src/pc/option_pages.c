@@ -12,6 +12,7 @@
 #include <string.h>
 #include "re/hook.h"
 #include "pc/option_pages.h"
+#include "Libs/insane/source/clami/value.h"
 #ifdef RE_OPTION_PAGES
 #include "Libs/insane/source/FILE/file.h"
 #include "main/game.h"
@@ -264,7 +265,7 @@ s32 option_Get(s32 what, u32* out)
         return 0;
     }
     if (what == OPTION_AUDIO_DEVICE) {
-        *out = (u32)DeviceText(s_deviceText[0], "Sound", ds_DeviceCount() ? ds_DeviceName(AudioPick()) : "none", 36);
+        *out = (u32)Clami_ValueOfPointer(DeviceText(s_deviceText[0], "Sound", ds_DeviceCount() ? ds_DeviceName(AudioPick()) : "none", 36));
         return 0;
     }
     if (what == OPTION_AUDIO_RESTART) {
@@ -274,7 +275,7 @@ s32 option_Get(s32 what, u32* out)
     if (what == OPTION_PAD_DEVICE) {
         const GsysJoystickInfo* joy = &g_InputDevices.joysticks[g_SelectedJoystick];
         const int there = g_SelectedJoystick < Pads() && joy->present;
-        *out = (u32)DeviceText(s_deviceText[1], "Controller", there ? joy->name : "none", 30);
+        *out = (u32)Clami_ValueOfPointer(DeviceText(s_deviceText[1], "Controller", there ? joy->name : "none", 30));
         return 0;
     }
 #endif

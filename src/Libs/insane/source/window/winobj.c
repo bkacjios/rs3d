@@ -12,7 +12,8 @@
 
 
 #define GUI_FOCUS_HISTORY 50
-#define g_focusHistory RE_ARRAY(0x006D0100, GuiWindow *)  // ring of the last activated windows
+RE_VAR(0x006D0100, GuiWindow *[50], g_focusHistory);  // ring of the last activated windows
+RE_VAR_DEF(0x006D0100, 0xc8, GuiWindow *[50], g_focusHistory);
 #define g_focusHistoryPos RE_GLOBAL(0x006D01C8, s32)       // next slot
 #define g_pendingDestroy RE_GLOBAL(0x006D01CC, s32)
 
@@ -73,13 +74,13 @@ RE_HOOK(0x00566CF2, Win_ResolveRect);
 // (the root when 0; GWF_BACK windows go to the end of the list) and creates its backing bitmap unless the flags
 // say it draws elsewhere (GWF_SURFACE_GIVEN: `bitmap` was supplied, GWF_IN_PARENT). The creator's rectangle is
 // kept in `request` and resolved against the parent. Returns 0 or an error (-1 = no memory).
-s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiWinProc proc, s32 user,
+s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiWinProc proc, intptr_t user,
                        u32 flags, InsaneBitmap *bitmap, s32 userSize)
 {
     s32 err;
     GuiWindow *win;
 
-    if ((void *)out == (void *)RE_ADDR(0x0072B52C)) // creating the desktop
+    if ((void *)out == (void *)&g_guiRoot) // creating the desktop
         g_svcVideo->SetPalette(GUI_PALETTE);
     if (parent == 0)
         parent = g_guiRoot;
@@ -99,7 +100,7 @@ s32 __cdecl Win_Create(GuiWindow **out, GuiWindow *parent, s32 x, s32 y, s32 w, 
         err = g_svcBitmap->Create(&bitmap, w, h, 0);
         if (err == 0) {
             Bitmap_Clear(bitmap, 0);
-            bitmap->fmt24 = (s32)GUI_PALETTE;
+            bitmap->fmt24 = (intptr_t)GUI_PALETTE;
         }
     }
     if (err == 0) {
@@ -180,15 +181,15 @@ void __cdecl Win_RelayoutChildren(GuiWindow *win, s32 resize)
                 r.w = 2;
             if (r.h < 2)
                 r.h = 2;
-            s32 handled = c->proc ? c->proc(c, GMSG_RESHAPE, 0, c->user, (s32)&c->rect, (s32)&r, (s32)c->parent,
-                                            (s32)&c->parent->rect)
+            s32 handled = c->proc ? c->proc(c, GMSG_RESHAPE, 0, c->user, (intptr_t)&c->rect, (intptr_t)&r, (intptr_t)c->parent,
+                                            (intptr_t)&c->parent->rect)
                                   : 0;
             if (handled != 1)
                 c->rect = r;
             if (c->bitmap != 0 && (c->rect.w != oldW || c->rect.h != oldH)) {
                 InsaneBitmap *nb;
                 if (g_svcBitmap->Create(&nb, c->rect.w, c->rect.h, 0) == 0) {
-                    nb->fmt24 = (s32)GUI_PALETTE;
+                    nb->fmt24 = (intptr_t)GUI_PALETTE;
                     g_svcBitmap->Free(&c->bitmap);
                     c->bitmap = nb;
                 }
@@ -231,7 +232,7 @@ void __cdecl Win_Relayout(GuiWindow *win, s32 resize)
     if (resize != 0 && win->bitmap != 0) {
         InsaneBitmap *nb;
         if (g_svcBitmap->Create(&nb, win->rect.w, win->rect.h, 0) == 0) {
-            nb->fmt24 = (s32)GUI_PALETTE;
+            nb->fmt24 = (intptr_t)GUI_PALETTE;
             g_svcBitmap->Free(&win->bitmap);
             win->bitmap = nb;
         }
@@ -296,7 +297,7 @@ void __cdecl Win_Redraw(GuiWindow *win, InsaneRect *rect, u32 flag)
             skip = 1;
         if (!skip && win->proc != 0) {
             u32 bits = ((win->flags & GWF_DISABLED) ? GPF_DISABLED : 0) | (g_guiFocus == win ? GPF_FOCUS : 0);
-            win->proc(win, GMSG_PAINT, 0, win->user, (s32)&clip, bits | flag, 0, 0);
+            win->proc(win, GMSG_PAINT, 0, win->user, (intptr_t)&clip, bits | flag, 0, 0);
         }
     }
     for (GuiWindow *c = GUI_WIN_PREV((GuiWindow *)&win->children.last); (LecNode *)c != (LecNode *)&win->children;

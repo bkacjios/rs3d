@@ -5,7 +5,7 @@
 #include "files.h"
 #include "world/sky.c"
 f32 __stdcall Math_Atan2(f32 p,f32 q){ return ((f32(__stdcall*)(f32,f32))0x00568130)(p,q); }
-typedef struct{ s32(__cdecl*handler)(GameObj*,s16,void*); void(__cdecl*rects)(SkyDrawMsg*,SkyVars*,ObjFrame*);}Api;
+typedef struct{ s32(__cdecl*handler)(GameObj*,s16,void*); void(__cdecl*rects)(DrawMsgArgs*,SkyVars*,ObjFrame*);}Api;
 static Api O={(void*)0x4cc990,(void*)0x4ceb01},N={Sky_Handler,Sky_AddClearRects};
 static long ncloud,nfull,nbranch[5];
 static void rotation(f32*m,float y,float p,float r){ float cy=cosf(y),sy=sinf(y),cp=cosf(p),sp=sinf(p),cr=cosf(r),sr=sinf(r);
@@ -15,10 +15,10 @@ static void run(Api*a,int lev,uint32_t seed,int steps){ rs=seed*977+lev; h_rs=se
   ((void(__cdecl*)(void))0x46f820)();                         // Model_InitSystem
   *(u32*)0x703f88=rnd()*257u;
   f32*sun=h_malloc(0x40,0); for(int i=0;i<16;i++)sun[i]=frnd(-1,1); if(seed%3==0)sun[4]=0; *(void**)0x703fe8=sun;
-  u8*cam=h_malloc(0x100,0); memset(cam,0,0x100); g_ViewCamera=cam; f32*m=(f32*)(cam+0x28);
+  u8*cam=h_malloc(0x100,0); memset(cam,0,0x100); g_ViewCamera=(void*)cam; f32*m=(f32*)(cam+0x28);
   HalView*v=h_malloc(0x100,0); memset(v,0,0x100); HalNode*root=h_malloc(0x4c,0); memset(root,0,0x4c);
-  HalNode**head=h_malloc(16,0); ClearRectList*cl=h_malloc(sizeof*cl,0); cl->rects=h_malloc(0x100,0); SkyDrawMsg*msg=h_malloc(0x50,0);
-  memset(msg,0,0x50); msg->view=v; msg->nodes=head; msg->clear=cl;
+  HalNode**head=h_malloc(16,0); ClearRectList*cl=h_malloc(sizeof*cl,0); cl->rects=h_malloc(0x100,0); DrawMsgArgs*msg=h_malloc(0x50,0);
+  memset(msg,0,0x50); msg->view=v; msg->drawList[VPLIST_FIRST]=head; msg->clear=cl;
   GameObj*ob=h_malloc(sizeof*ob,0); memset(ob,0,sizeof*ob);
   mix32(a->handler(ob,1,0)); mix32(a->handler(ob,3,0)); SkyVars*sv=ob->mem;
   float x=frnd(-300,300),y=frnd(-5,40),z=frnd(-300,300); static const int res[4][2]={{640,480},{800,600},{512,384},{1024,768}};
@@ -30,7 +30,7 @@ static void run(Api*a,int lev,uint32_t seed,int steps){ rs=seed*977+lev; h_rs=se
     float r=rnd()%3==0?frnd(-3.2f,3.2f):rnd()%2?frnd(-0.5f,0.5f):0;
     rotation(m,frnd(-3.2f,3.2f),p,r); m[9]=x;m[10]=y;m[11]=z;
     ((void(__fastcall*)(void*,void*))0x568400)((u8*)v+0x2c,m);      // view matrix: inverse of the camera's
-    if(rnd()%10==0){ memset(&v->cullFlags,0,48); ((f32*)v)[22]=10; }        // everything in view: the 50 cloud limit
+    if(rnd()%10==0){ memset(&v->matrix,0,48); ((f32*)v)[22]=10; }        // everything in view: the 50 cloud limit
     *head=rnd()%4?root:NULL; cl->count=rnd()%5;
     mix32(a->handler(ob,4,msg)); u32 n0=cl->count;
     HalNode*n=*head; int c=0; for(int g=0;n&&g<60;g++,n=n->next){ mix(n,sizeof*n); mix32((u32)n); if(sv->clouds&&n>=sv->clouds->nodes&&n<sv->clouds->nodes+50)c++; } ncloud+=c; nfull+=c==50;

@@ -4,6 +4,7 @@
 // The subtitle text lives in one text layer (font 0xb, layer 0). Subtitles_Update lays the line out
 // in pages of up to three display lines, and advances page by page in step with the speech playback.
 #include "re/hook.h"
+#include "hal/hal.h"
 #include "main/gsys_decl.h"
 #include "frontend/fonts.h"
 
@@ -29,7 +30,8 @@ struct SubtitleState {          // 0x20 bytes, gsys_malloc'd by Subtitles_Init, 
 };
 _Static_assert(sizeof(SubtitleState) == 0x20, "SubtitleState");
 
-#define g_subtitle       RE_GLOBAL(0x007041C8, SubtitleState*)
+RE_VAR(0x007041C8, SubtitleState *, g_subtitle);
+RE_VAR_DEF(0x007041C8, 0x4, SubtitleState *, g_subtitle);
 #define g_subtitleWindow RE_GLOBAL(0x007041CC, uint16_t)
 
 RE_FUNC(0x0046CA7A, int16_t, __cdecl, App_GetScreenWidth, (void));
@@ -41,15 +43,6 @@ RE_FUNC(0x00432E3A, uint8_t*, __cdecl, Subtitles_GetCharMap, (uint8_t fontId)); 
 char* __cdecl TextRes_GetSayString();                                               // main/TextResource.c
 
 // Draw context passed by the HUD / pause code: layer list head at +8, screen size at +0x10/+0x14.
-typedef struct SubtitleDrawCtx SubtitleDrawCtx;
-struct SubtitleDrawCtx {
-    uint8_t   pad00[8];
-    FontLayer* layerHead;
-    uint32_t  pad0c;
-    int32_t   width;
-    int32_t   height;
-};
-
 // Size of the screen the text is laid out for.
 #ifdef RE_ENHANCEMENTS
 // The original lays the text out in pixels of the screen, so it shrinks as the resolution grows. Above 480 lines it is
@@ -105,7 +98,7 @@ void __cdecl Subtitles_Init()
 {
     uint8_t colour[4] = { 0xE1, 0xAF, 0x00, 0xFF };
     TextRes_LoadSay("voice_TXT");
-    g_subtitle = (SubtitleState*)gsys_malloc(0x20, 0);
+    g_subtitle = (SubtitleState*)gsys_malloc(sizeof(SubtitleState), 0);
     if (!g_subtitle)
         gsys_AssertFail("sub != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\Subtitles.c", 0x35);
     g_subtitle->textIndex = 0xFFFF;
@@ -117,25 +110,25 @@ void __cdecl Subtitles_Init()
     // Lay out "A\nA" once to measure the line height.
     Font_SetText(g_subtitleWindow, (char*)"A\nA", 0, -100, 10);
     FontLayer* layer = Font_GetLayer(g_subtitleWindow, 0);
-    layer->flags |= 0x20;
-    g_subtitle->lineHeight = ((uint8_t*)layer->offsets)[6];     // y of the second glyph
+    layer->flags |= HALBMP_POINT_FILTER;
+    g_subtitle->lineHeight = ((uint8_t*)layer->positions)[6];     // y of the second glyph
 }
 RE_HOOK(0x0048BB70, Subtitles_Init);
 
 // 0048bd5c: link the subtitle layer into the draw list and place it (centred on the screen).
-void __cdecl Subtitles_Draw(SubtitleDrawCtx* ctx)
+void __cdecl Subtitles_Draw(HalView* view)
 {
     SubtitleState* st = g_subtitle;
     if (st->textIndex == 0xFFFF || st->page <= 0)
         return;
     FontLayer* layer = Font_GetLayer(g_subtitleWindow, 0);
-    layer->next = ctx->layerHead;
+    layer->next = view->bitmaps;
     if (layer->next)
         layer->next->prev = layer;
     layer->prev = NULL;
-    ctx->layerHead = layer;
-    int32_t width = ctx->width;
-    int32_t height = ctx->height;
+    view->bitmaps = layer;
+    int32_t width = view->width;
+    int32_t height = view->height;
 #ifdef RE_ENHANCEMENTS
     const f32 scaleX = (f32)(uint16_t)App_GetScreenWidth() / (f32)Subtitles_LayoutWidth();
     const f32 scaleY = (f32)(uint16_t)App_GetScreenHeight() / (f32)Subtitles_LayoutHeight();
@@ -146,8 +139,8 @@ void __cdecl Subtitles_Draw(SubtitleDrawCtx* ctx)
     layer->y = (float)(height / 2 + st->y + st->yOffset);
     // Lines 0x222 / 0x223 are centred on the glyph extent instead (offsets[n-1].x, 5 * spacing).
     if (st->textIndex == 0x222 || st->textIndex == 0x223)
-        layer->x = (float)(width / 2 - layer->offsets[(layer->numChars - 1) * 2]
-                           - layer->offsets[2] * 5);
+        layer->x = (float)(width / 2 - layer->positions[(layer->cols - 1) * 2]
+                           - layer->positions[2] * 5);
 #ifdef RE_ENHANCEMENTS
     layer->x *= scaleX;
     layer->y *= scaleY;
@@ -174,13 +167,13 @@ void __cdecl Subtitles_Update(float dt)
         // Word wrap by hand: glyph offsets are (x, y) s16 pairs.
         layer = Font_SetText(g_subtitleWindow, (char*)text, 0, (int16_t)(Subtitles_LayoutWidth() * -100 / 640), 10);
         layer = Font_GetLayer(g_subtitleWindow, 0);
-        if (layer->numChars == 0) {
+        if (layer->cols == 0) {
             st->textIndex = 0xFFFF;
             return;
         }
         st->laidOut = 1;
         st->glyphsDone = 0;
-        int16_t* off = layer->offsets;
+        int16_t* off = layer->positions;
         int32_t shift = 0, lineY = 0, lastSpace = 0, glyph = 0;
         for (int32_t i = 0; text[i]; i++) {
             if (text[i] == ' ')
@@ -201,7 +194,7 @@ void __cdecl Subtitles_Update(float dt)
             glyph++;
         }
         st->lineCount = (uint8_t)(lineY / st->lineHeight + 1);
-        st->glyphsTotal = layer->numChars;
+        st->glyphsTotal = layer->cols;
         st->page = 0;
     }
 
@@ -234,23 +227,23 @@ void __cdecl Subtitles_Update(float dt)
         return;
     }
     if (st->page > 1) {                         // skip the glyphs of the previous page
-        layer->materials += layer->numChars;
-        layer->offsets += layer->numChars * 2;
+        layer->tiles += layer->cols;
+        layer->positions += layer->cols * 2;
     }
-    int32_t pageY = layer->offsets[1];
+    int32_t pageY = layer->positions[1];
     int32_t n = 1;
     int32_t lines = 1;
     while (st->glyphsDone + n < st->glyphsTotal) {
-        if (layer->offsets[n * 2 + 1] > pageY) {
+        if (layer->positions[n * 2 + 1] > pageY) {
             if (lines >= 3)
                 break;
-            pageY = layer->offsets[n * 2 + 1];
+            pageY = layer->positions[n * 2 + 1];
             lines++;
         }
         n++;
     }
     st->glyphsDone = (uint16_t)(st->glyphsDone + n);
-    layer->numChars = (uint16_t)n;
+    layer->cols = (uint16_t)n;
     st->yOffset = (int16_t)-(pageY + st->lineHeight);
     if (st->glyphsDone >= st->glyphsTotal)
         st->timer += 0.5f;                      // (overwritten below, as in the original)

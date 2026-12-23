@@ -20,7 +20,7 @@ s32 __cdecl World_ScanLeftEdge(HalVec3*a,HalVec3*b,s32 i){ return ((s32(__cdecl*
 s32 __cdecl World_ScanRightEdge(HalVec3*a,HalVec3*b,s32 i){ return ((s32(__cdecl*)(HalVec3*,HalVec3*,s32))0x4d62b4)(a,b,i); }
 void __cdecl World_UpdateLod(void*v){ ((void(__cdecl*)(void*))0x4d8aaf)(v); }
 static void __cdecl h_textures(u8*map,u32 n,const char*nm){ u16*c=*(u16**)(map+12); for(u32 i=0;i<n;i++)c[i*2+1]=(i*7+strlen(nm))&0x7ff; }
-void __cdecl WorldPc_LoadTextures(u8*m,u32 n,const char*nm){ h_textures(m,n,nm); }
+void __cdecl WorldPc_LoadTextures(const WorldMap*m,u32 n,const char*nm){ h_textures((u8*)m,n,nm); }
 static int __cdecl h_sprintf(char*b,const char*f,...){va_list a;va_start(a,f);int r=vsprintf(b,f,a);va_end(a);return r;}
 #define B RE_ROOT "/work/extracted/DATA_OUT/files/data/"
 static char cur[512]; static long H; static void mix(const void*p,int n){ const u8*b=p; while(n--)H=H*16777619^*b++; }
@@ -40,16 +40,16 @@ static u32 __fastcall h_fog(u32 r,u32 g,u32 b,f32 s,f32 e){ u8 x[3]={r,g,b}; mix
 static u16 __cdecl h_create(void*h,void*p,u16 f,s32 pr){ s8 q=pr; mix(&h,4);mix(&p,4);mix(&f,2);mix(&q,1); return 0x123; }
 static s32 __cdecl h_send(u32 l,u32 m,void*d){ u16 a[2]={l,m}; mix(a,4);mix(&d,4); return 1; }
 static u8 __cdecl h_ready(void){ return 1; } static u8 __cdecl h_tow(void){ return rnd()%2; }
-typedef struct{void(__cdecl*init)(s32);void(__cdecl*upd)(f32);HeightPatch*(__cdecl*draw)(HalVec3*,HeightPatch**,f32);s32(__cdecl*handler)(WorldObj*,s16,WorldDrawMsg*);}Api;
+typedef struct{void(__cdecl*init)(s32);void(__cdecl*upd)(f32);HeightPatch*(__cdecl*draw)(HalVec3*,HeightPatch**,f32);s32(__cdecl*handler)(GameObj*,s16,DrawMsgArgs*);}Api;
 Api O={(void*)0x4d7be6,(void*)0x4d92a3,(void*)0x4d5543,(void*)0x4d4fc6},N={World_Init,Water_Update,World_Draw,World_Handler};
 static long nt,nn;
 static void run(Api*a,int lev,uint32_t seed,int steps){ rs=seed; H=1; nt=nn=0;
   g_CurrentLevel=lev; *(u8*)0x7041cf=seed%4==3; *(u32*)0x70423c=seed%3==0?0x10000000:0; *(u32*)0x704240=0;
   wdepth=seed%3==1||lev==10?-1:1+rnd()%100; wamp=rnd()%9;
   {int q=rnd()%4; a->init(q==0?40:q==1?150:1000); if(q==2)g_WorldMaxTiles=9;};
-  u8*cam=h_malloc(0x100,0); memset(cam,0,0x100); g_ViewCamera=cam; f32*m=(f32*)(cam+0x28);
+  u8*cam=h_malloc(0x100,0); memset(cam,0,0x100); g_ViewCamera=(void*)cam; f32*m=(f32*)(cam+0x28);
   HalView*v=h_malloc(0x100,0); memset(v,0,0x100);
-  WorldObj*ob=h_malloc(64,0); memset(ob,0,64); HalNode*root=h_malloc(0x4c,0); memset(root,0,0x4c); HalNode**hd=h_malloc(16,0); *hd=root; WorldDrawMsg*msg=h_malloc(32,0); memset(msg,0,32); msg->view=v; msg->nodes=hd;
+  GameObj*ob=h_malloc(64,0); memset(ob,0,64); HalNode*root=h_malloc(0x4c,0); memset(root,0,0x4c); HalNode**hd=h_malloc(16,0); *hd=root; DrawMsgArgs*msg=h_malloc(sizeof*msg,0); memset(msg,0,sizeof*msg); msg->view=v; msg->drawList[VPLIST_SECOND]=hd;
   a->handler(ob,1,0);
   WorldMap*w=&g_WorldMap; HeightPatch**far=h_malloc(16,0);
   for(int s=0;s<steps;s++){ *(u32*)0x704fe4=s;

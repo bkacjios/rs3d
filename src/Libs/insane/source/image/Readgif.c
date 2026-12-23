@@ -8,17 +8,28 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
 typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
 
-static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
-{
-    void *p;
-    memcpy(&p, (const u8 *)base + off, sizeof p);
-    return p;
-}
+// Decoder state (0x1b0 bytes with 4-byte pointers). The first 7 bytes are the GIF logical screen descriptor, the next 9 the
+// descriptor of the current image.
+typedef struct __attribute__((packed)) GifState {
+    s16 width, height;       // +0x00
+    u8 screenFlags;          // +0x04 bit 7: global colour table, size 2 << (flags & 0xf)
+    u8 background, aspect;   // +0x05
+    s16 left, top;           // +0x07
+    s16 imgWidth, imgHeight; // +0x0b
+    u8 imgFlags;             // +0x0f bit 7 local colour table, bit 6 interlaced
+    void *file;              // +0x10
+    s32 expectedPos;         // +0x14 file position after the header
+    s32 frame;               // +0x18 frames read
+    s32 chain;               // +0x1c ImgAuto_CountChain()
+    char name[200];          // +0x20
+    char nextName[200];      // +0xe8
+} GifState;
 
 s32 __cdecl ImgGif_Open(void **handle, const char *name);
 s32 __cdecl ImgGif_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
@@ -31,20 +42,26 @@ void __cdecl Bitmap_CopyRows(u8 *dst, u8 *src, s32 dstX, s32 dstY, s32 srcX, s32
                              s32 dstPitch, s32 srcPitch);
 
 // ---- ImgGif: Startup acquires the services, Shutdown releases them ----
-#define ImgGif_host RE_GLOBAL(0x006C53E0, LecShareHost *)
-#define ImgGif_param RE_GLOBAL(0x006C53E4, void *)
+RE_VAR(0x006C53E0, LecShareHost *, g_gifHost);
+RE_VAR_DEF(0x006C53E0, 0x4, LecShareHost *, g_gifHost);
+RE_VAR(0x006C53E4, void *, ImgGif_param);
+RE_VAR_DEF(0x006C53E4, 0x4, void *, ImgGif_param);
+RE_VAR(0x006C53D8, MemoryVtbl *, g_gifMem);
+RE_VAR_DEF(0x006C53D8, 0x4, MemoryVtbl *, g_gifMem);
+RE_VAR(0x006C53DC, void**, g_gifFile);
+RE_VAR_DEF(0x006C53DC, 0x4, void**, g_gifFile);
 // 00539357
 s32 __cdecl ImgGif_Startup(void)
 {
-    RE_GLOBAL(0x006C53D8, void *) = ImgGif_host->Acquire(STR(RE_ADDR(0x00636C30)), ImgGif_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53DC, void *) = ImgGif_host->Acquire(STR(RE_ADDR(0x00636C44)), ImgGif_param);   // "FILE.io"
+    RE_VIEW(void *, g_gifMem) = g_gifHost->Acquire(STR(RE_ADDR(0x00636C30)), ImgGif_param);   // "MEMORY.workspace"
+    RE_VIEW(void *, g_gifFile) = g_gifHost->Acquire(STR(RE_ADDR(0x00636C44)), ImgGif_param);   // "FILE.io"
     
-    if (RE_GLOBAL(0x006C53D8, void *) == 0) {
-        ImgGif_host->Error(STR(RE_ADDR(0x00636C4C)));
+    if (RE_VIEW(void *, g_gifMem) == 0) {
+        g_gifHost->Error(STR(RE_ADDR(0x00636C4C)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C53DC, void *) == 0) {
-        ImgGif_host->Error(STR(RE_ADDR(0x00636C80)));
+    else if (RE_VIEW(void *, g_gifFile) == 0) {
+        g_gifHost->Error(STR(RE_ADDR(0x00636C80)));
         return -1;
     }
     return 0;
@@ -54,8 +71,8 @@ RE_HOOK(0x00539357, ImgGif_Startup);
 // 005393d4
 void __cdecl ImgGif_Shutdown(void)
 {
-    ImgGif_host->Release(RE_GLOBAL(0x006C53D8, void *));
-    ImgGif_host->Release(RE_GLOBAL(0x006C53DC, void *));
+    g_gifHost->Release(RE_VIEW(void *, g_gifMem));
+    g_gifHost->Release(RE_VIEW(void *, g_gifFile));
 }
 RE_HOOK(0x005393D4, ImgGif_Shutdown);
 
@@ -63,10 +80,10 @@ RE_HOOK(0x005393D4, ImgGif_Shutdown);
 void __cdecl ImgGif_Close(void **handle)
 {
     if (handle != 0 && *handle != 0) {
-        if (RdPtr(*handle, 0x10) != 0)
-            ((FreeFn)RE_GLOBAL(0x006C53DC, void **)[1])(RdPtr(*handle, 0x10));
+        if (((GifState *)*handle)->file != 0)
+            ((FreeFn)g_gifFile[1])(((GifState *)*handle)->file);
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53D8, void **)[1])(*handle, STR(RE_ADDR(0x00636E54)), 310);
+            ((MemFreeFn)RE_VIEW(void**, g_gifMem)[1])(*handle, STR(RE_ADDR(0x00636E54)), 310);
         *handle = 0;
     }
 }
@@ -91,8 +108,6 @@ typedef void *(__cdecl * FileOpenFn)(const char *name, const char *mode);
 typedef s32(__cdecl * FileReadFn)(void *file, void *buf, s32 n);
 typedef void(__cdecl * FileCloseFn)(void *file);
 
-static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8 *)base + off, 4); return v; }
-
 // 005394bd: ".gif", or (pass != 0) the file starts with "GIF87a" / "GIF89a".
 s32 __cdecl ImgGif_Accepts(const char *name, s32 pass)
 {
@@ -100,7 +115,7 @@ s32 __cdecl ImgGif_Accepts(const char *name, s32 pass)
     if (len > 4 && Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x00636DA8))) == 0)
         return 1;
     if (pass != 0) {
-        void **file = RE_GLOBAL(0x006C53DC, void **);
+        void **file = g_gifFile;
         void *f = ((FileOpenFn)file[0])(name, STR(RE_ADDR(0x00636DB0)));
         if (f) {
             u8 magic[12];
@@ -125,7 +140,7 @@ s32 __cdecl ImgGif_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32
     if (height)
         *height = *(const s16 *)(h + 2);
     if (extra)
-        *extra = (u32)RdS32(h, 0x1c);
+        *extra = (u32)((const GifState *)handle)->chain;
     if (rate)
         *rate = 100000;
     if (pixelKind)
@@ -136,26 +151,7 @@ RE_HOOK(0x0053976F, ImgGif_GetInfo);
 
 
 // ---- Open / GetFrame -------------------------------------------------------------------------------
-// Decoder state (0x1b0 bytes). The first 7 bytes are the GIF logical screen descriptor, the next 9 the
-// descriptor of the current image.
-typedef struct __attribute__((packed)) GifState {
-    s16 width, height;       // +0x00
-    u8 screenFlags;          // +0x04 bit 7: global colour table, size 2 << (flags & 0xf)
-    u8 background, aspect;   // +0x05
-    s16 left, top;           // +0x07
-    s16 imgWidth, imgHeight; // +0x0b
-    u8 imgFlags;             // +0x0f bit 7 local colour table, bit 6 interlaced
-    void *file;              // +0x10
-    s32 expectedPos;         // +0x14 file position after the header
-    s32 frame;               // +0x18 frames read
-    s32 chain;               // +0x1c ImgAuto_CountChain()
-    char name[200];          // +0x20
-    char nextName[200];      // +0xe8
-} GifState;
 
-#define g_gifMem RE_GLOBAL(0x006C53D8, MemoryVtbl *)
-#define g_gifFile RE_GLOBAL(0x006C53DC, void **)   // FILE.io: [0] open, [1] close, [2] read, [4] tell, [5] seek, [11] getc
-#define g_gifHost RE_GLOBAL(0x006C53E0, LecShareHost *)
 
 typedef s32(__cdecl * GifReadFn)(void *file, void *buf, s32 n);
 typedef s32(__cdecl * GifTellFn)(void *file);
@@ -168,7 +164,7 @@ static s32 gifGetc(void *file) { return ((GifGetcFn)g_gifFile[11])(file); }
 s32 __cdecl ImgGif_Open(void **handle, const char *name)
 {
     s32 r = 0;
-    GifState *h = g_gifMem->Alloc(0x1b0, STR(RE_ADDR(0x00636DC4)), 0xfd);
+    GifState *h = g_gifMem->Alloc(sizeof(GifState), STR(RE_ADDR(0x00636DC4)), 0xfd);
     if (h == 0) {
         g_gifHost->Error("img_readgif_Open: Cannot alloc work buffer");
         return -1;
@@ -286,3 +282,14 @@ s32 __cdecl ImgGif_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
     return 0;
 }
 RE_HOOK(0x005397DE, ImgGif_GetFrame);
+
+RE_VAR_DATA(0x00636B80, 0x10, void *[4], g_imgGifModule,
+{
+    (void*)ImgGif_Register, (void*)ImgGif_Unregister, (void*)ImgGif_Startup, (void*)ImgGif_Shutdown,
+});
+
+RE_VAR_DATA(0x00636B90, 0x1c, void *[7], g_imgGifTable,
+{
+    (void*)ImgGif_Describe, (void*)ImgGif_Open, (void*)ImgGif_Close, (void*)ImgGif_GetInfo, (void*)ImgGif_GetFrame,
+    (void*)ImgGif_ReadImage, (void*)ImgGif_Accepts,
+});

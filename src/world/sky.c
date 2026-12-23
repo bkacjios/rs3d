@@ -2,6 +2,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly (differential test
 // tests/simulation/t_sky.c).
 #include "re/hook.h"
+#include "main/viewport.h"
 #include "main/object.h"
 #include "main/extern.h"
 #include "main/game.h"
@@ -75,8 +76,8 @@ typedef struct CloudVars {
     u8         numFree;                 // +0x25ac 49; not read again
     CloudLayer layers[CLOUD_LAYERS];    // +0x25b0
 } CloudVars;
-_Static_assert(__builtin_offsetof(CloudVars, materials) == 0x2544, "CloudVars.materials");
-_Static_assert(sizeof(CloudVars) == 0x2690, "CloudVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(CloudVars, materials) == 0x2544), "CloudVars.materials");
+_Static_assert(sizeof(void*) != 4 || (sizeof(CloudVars) == 0x2690), "CloudVars");
 
 // Sky object variables (GameObj.mem, its own allocation).
 typedef struct SkyVars {
@@ -99,29 +100,12 @@ typedef struct SkyVars {
     HalVec3    lightDir;        // +0xd84 copy of the level light direction
     u32        unk_d90;
 } SkyVars;
-_Static_assert(__builtin_offsetof(SkyVars, seg) == 0x1c, "SkyVars.seg");
-_Static_assert(__builtin_offsetof(SkyVars, stripVerts) == 0x994, "SkyVars.stripVerts");
-_Static_assert(__builtin_offsetof(SkyVars, moons) == 0xd54, "SkyVars.moons");
-_Static_assert(sizeof(SkyVars) == 0xd94, "SkyVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SkyVars, seg) == 0x1c), "SkyVars.seg");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SkyVars, stripVerts) == 0x994), "SkyVars.stripVerts");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(SkyVars, moons) == 0xd54), "SkyVars.moons");
+_Static_assert(sizeof(void*) != 4 || (sizeof(SkyVars) == 0xd94), "SkyVars");
 
-// Rectangles the HAL clears with the border (fog) colour (hal_SetClearRectList), 8 at most.
-typedef struct ClearRect {
-    u16 x0, y0, x1, y1;         // inclusive
-} ClearRect;
-
-typedef struct ClearRectList {
-    s32        count;
-    ClearRect* rects;
-} ClearRectList;
-
-typedef struct SkyDrawMsg {     // DrawMsgArgs
-    HalView*  view;             // +0x00
-    HalNode** nodes;            // +0x04 the sky's render list
-    void*     unk_08[3];
-    ClearRectList* clear;       // +0x14
-} SkyDrawMsg;
-
-#define g_lightDirObj       RE_GLOBAL(0x00703FE8, u8*)    // +0x10 level light direction (x, y, z)
+#define g_LightDir          (g_WorldMap.sun[0]->pos)      // level light direction
 #define g_GameLevel         RE_GLOBAL(0x00704220, u8)     // g_GameInfo.level
 #define g_MedalCutscene     RE_GLOBAL(0x0070426C, u8)     // frontend: medal ceremony
 #define kCloudVerts         RE_ARRAY(0x00602210, SkyVert) // 1x1 quad in the x/z plane
@@ -141,12 +125,12 @@ RE_FUNC(0x0059E470, int, __cdecl, sky_sprintf, (char* out, const char* fmt, ...)
 RE_FUNC(0x0046C416, u16*, __cdecl, sky_TextureLoadSet, (const char* resName, const char* nameFmt, u16* ids, u16 flags, s32 shareEvery));
 RE_FUNC(0x0046CA7A, u16, __cdecl, sky_GetScreenWidth, (void));
 RE_FUNC(0x0046CA85, u16, __cdecl, sky_GetScreenHeight, (void));
-RE_FUNC(0x0046C9B0, u32, __cdecl, sky_LevelDomeFlags, (void));      // Level_GetParam0C
-RE_FUNC(0x0046C9C5, u32, __cdecl, sky_LevelStripFlags, (void));     // Level_GetParam10
-RE_FUNC(0x0046C9DA, f32, __cdecl, sky_LevelHeightOfs, (void));      // Level_GetParam14
-RE_FUNC(0x0046C9EF, f32, __cdecl, sky_LevelHeightDiv, (void));      // Level_GetParam18
-RE_FUNC(0x0046CA4A, void, __cdecl, sky_LevelHorizonColor, (u32* color)); // Level_GetColor1C
-RE_FUNC(0x0046CA64, s16, __cdecl, sky_LevelStripDepth, (void));     // Level_GetParam24
+RE_FUNC(0x0046C9B0, u32, __cdecl, sky_LevelDomeFlags, (void));      // Level_GetSkyDomeFlags
+RE_FUNC(0x0046C9C5, u32, __cdecl, sky_LevelStripFlags, (void));     // Level_GetSkyStripFlags
+RE_FUNC(0x0046C9DA, f32, __cdecl, sky_LevelHeightOfs, (void));      // Level_GetSkyHeightOfs
+RE_FUNC(0x0046C9EF, f32, __cdecl, sky_LevelHeightDiv, (void));      // Level_GetSkyHeightDiv
+RE_FUNC(0x0046CA4A, void, __cdecl, sky_LevelHorizonColor, (u32* color)); // Level_GetHorizonColor
+RE_FUNC(0x0046CA64, s16, __cdecl, sky_LevelStripDepth, (void));     // Level_GetSkyStripDepth
 RE_FUNC(0x0046F260, void, __cdecl, sky_FrameToMatrix, (HalMatrix* out, ObjFrame* f, f32 scale));
 RE_FUNC(0x0046F44C, void, __cdecl, sky_FrameFromMatrix, (ObjFrame* out, HalMatrix* m));
 RE_FUNC(0x0046F4C8, void, __cdecl, sky_FrameOrthonormalize, (ObjFrame* f));
@@ -158,7 +142,7 @@ RE_FUNC(0x00471D89, void, __cdecl, sky_ModelSetDrawFlags, (ModelInst* inst, void
 
 static HalNode* InstNode(ModelInst* inst)
 {
-    return (HalNode*)((u8*)inst + 0xc);
+    return (HalNode*)inst->nodes;
 }
 
 static void PushNode(HalNode** list, HalNode* node)
@@ -172,7 +156,7 @@ static void PushNode(HalNode** list, HalNode* node)
 
 static void InitMesh(HalMesh* m, u32* polys, u32 count)
 {
-    m->unk_04 = 0;
+    m->prev = NULL;
     m->next = NULL;
     m->polys = polys;
     m->numPolys = count;
@@ -194,12 +178,12 @@ void __cdecl Sky_LoadClouds(SkyVars* sv)
         HalNode* node = &cv->nodes[i];
         HalObject* o = &cv->objs[i];
         node->children = NULL;
-        node->unk_08 = 0;
+        node->parent = NULL;
         node->prev = NULL;
         node->next = NULL;
         node->objects = o;
         node->unk_14 = 0;
-        o->unk_04 = 0;
+        o->prev = NULL;
         o->next = NULL;
         o->source = NULL;           // the shape, set when drawn
         o->flags = HALOBJ_INSTANCE;
@@ -218,7 +202,7 @@ void __cdecl Sky_LoadClouds(SkyVars* sv)
     for (s32 i = 0; i < CLOUD_SHAPES; i++) {
         HalObject* o = &cv->shapes[i];
         CloudQuad* q = &cv->quads[i];
-        cv->objs[i].unk_04 = 0;     // [sic] the shape's own unk_04 stays uninitialised
+        cv->objs[i].prev = NULL;     // [sic] the shape's own prev stays uninitialised
         o->next = NULL;
         o->source = NULL;
         o->flags = 0x02970000 | HALOBJ_CACHE;
@@ -233,7 +217,7 @@ void __cdecl Sky_LoadClouds(SkyVars* sv)
         InitMesh(&cv->meshes[i], (u32*)q, 1);
 
         q->word1 = 0x0a0c9005;
-        q->flags = 0xc | 0x82;
+        q->flags = HALPOLY_TRANSLUCENT | HALPOLY_TEXTURED | HALPOLY_QUAD | HALPOLY_ONE_SIDED;
         q->material = (u32)cv->materials[i % 7] << 16;
         q->v[0] = 0;
         q->v[3] = 1;
@@ -405,7 +389,7 @@ static int crt_abs(int v)
 // of the edge between its vertices 1 and 2, halved towards vertex 0), so that only the slices in view
 // are drawn (Sky_SunAngle). The slices' polygons are regrouped in place, in the model's own memory.
 // Under each quad at the bottom of the dome (the largest y, horizonY) hangs a strip quad from the
-// horizon colour to the fog colour, Level_GetParam24 units high; it belongs to segment slice + 8. Level 10
+// horizon colour to the fog colour, Level_GetSkyStripDepth units high; it belongs to segment slice + 8. Level 10
 // has no strips.
 // The original also looks up the material "sky_horizon" here and does not use it.
 void __cdecl Sky_BuildDome(SkyVars* sv)
@@ -486,7 +470,7 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
         HalObject* seg = &sv->seg[i];
         hal_MemCopy(seg, ((HalNode*)def->root)->objects, sizeof(HalObject));
         seg->next = NULL;
-        seg->unk_04 = 0;
+        seg->prev = NULL;
         seg->flags = i < SKY_SECTORS ? domeFlags : stripFlags;
         seg->fogDist = 1.0f;
         seg->prims = &sv->mesh[i];
@@ -513,7 +497,7 @@ void __cdecl Sky_BuildDome(SkyVars* sv)
             SkyVert* v = sv->stripVerts[n];
             q->word1 = 0x090c5000;
             q->material = 0;
-            q->flags = 0x18 | 0x80;
+            q->flags = HALPOLY_QUAD | HALPOLY_COLOURS | HALPOLY_ONE_SIDED;
             q->rgba[0] = *(u32*)g_WorldFogColor;
             q->rgba[1] = *(u32*)g_WorldFogColor;
             q->rgba[2] = horizonColor;
@@ -548,10 +532,10 @@ RE_HOOK(0x004CDF16, Sky_BuildDome);
 // twice (z is never tested), so a light along z alone also gets x = 1.
 void __cdecl Sky_SetupSun(HalVec3* out, f32 scale, f32 rx, f32 ry, f32 rz)
 {
-    f32* light = (f32*)(g_lightDirObj + 0x10);
+    HalVec3* light = &g_LightDir;
     HalVec3 dir;
-    dir.x = -light[0];
-    dir.z = -light[2];
+    dir.x = -light->x;
+    dir.z = -light->z;
     if (dir.x == 0.0f && dir.x == 0.0f)
         dir.x = 1.0f;
     dir.y = (f32)(-crt_sqrt((double)(dir.x * dir.x + dir.z * dir.z)) / scale);
@@ -568,7 +552,7 @@ RE_HOOK(0x004CEA38, Sky_SetupSun);
 // 0x004ce8d0: links the dome segments the camera can see into the dome's object list: the
 // 45-degree sector of the view heading and two on each side, or all 8 when the view is
 // steeper than |fwd.y| > 0.7. Each sector contributes seg[k] then seg[k + 8]; the chain is
-// doubly linked (unk_04 is the back link).
+// doubly linked (prev is the back link).
 void __cdecl Sky_SunAngle(ObjFrame* cam, SkyVars* sv)
 {
     s32 first, last;
@@ -582,12 +566,12 @@ void __cdecl Sky_SunAngle(ObjFrame* cam, SkyVars* sv)
     }
     for (s32 i = first; i <= last; i++) {
         s32 k = i & 7;
-        sv->seg[k].unk_04 = (i == first) ? 0 : (u32)(uintptr_t)&sv->seg[((i - 1) & 7) + 8];
+        sv->seg[k].prev = (i == first) ? NULL : &sv->seg[((i - 1) & 7) + 8];
         sv->seg[k].next = &sv->seg[k + 8];
-        sv->seg[k + 8].unk_04 = (u32)(uintptr_t)&sv->seg[k];
+        sv->seg[k + 8].prev = &sv->seg[k];
         sv->seg[k + 8].next = (i == last) ? NULL : &sv->seg[(i + 1) & 7];
     }
-    *(HalObject**)((u8*)sv->dome + 0x1c) = &sv->seg[first & 7];
+    sv->dome->nodes[0].objects = &sv->seg[first & 7];
 }
 RE_HOOK(0x004CE8D0, Sky_SunAngle);
 
@@ -626,7 +610,7 @@ static void SetRect(ClearRect* r, s32 x0, s32 y0, s32 x1, s32 y1)
 // into top and bottom ones when the view is rolled by more than 45 degrees. A margin (screen
 // height / 30 or width / 20) moves them into the sky. Nothing when looking steeply up or down.
 // [sic] In the rolled case the middle x moves by the vertical margin.
-void __cdecl Sky_AddClearRects(SkyDrawMsg* msg, SkyVars* sv, ObjFrame* cam)
+void __cdecl Sky_AddClearRects(DrawMsgArgs* msg, SkyVars* sv, ObjFrame* cam)
 {
     s32 marginY = sky_GetScreenHeight() / 30;
     s32 marginX = sky_GetScreenWidth() / 20;
@@ -648,7 +632,7 @@ void __cdecl Sky_AddClearRects(SkyDrawMsg* msg, SkyVars* sv, ObjFrame* cam)
     dir.z = dir.z * radius;
 
     HalView* view = msg->view;
-    HalMatrix* viewMtx = (HalMatrix*)((u8*)view + 0x2c);
+    HalMatrix* viewMtx = &view->matrix;
     volatile double c = sky_cos(view->fovDeg * 0.008726646f);      // pi / 360
     f32 zoom = AsF32((f32)(c / sky_sin(AsF32(view->fovDeg * 0.008726646f))));
     volatile HalVec3 p[3];      // screen position (-1..1 from the centre) and depth
@@ -806,14 +790,14 @@ static void Sky_Create(GameObj* obj)
         sv->numMoons = 1;
         break;
     }
-    sv->lightDir = *(HalVec3*)(g_lightDirObj + 0x10);
+    sv->lightDir = g_LightDir;
     sv->unk_d90 = 0;
 }
 
-static void Sky_Draw(SkyVars* sv, SkyDrawMsg* msg)
+static void Sky_Draw(SkyVars* sv, DrawMsgArgs* msg)
 {
     ObjFrame cam;
-    sky_FrameFromMatrix(&cam, (HalMatrix*)(g_ViewCamera + 0x28));
+    sky_FrameFromMatrix(&cam, &g_ViewCamera->view);
     if (sv->dome == NULL)
         return;
     sv->domeScale = DOME_SCALE;
@@ -844,17 +828,17 @@ static void Sky_Draw(SkyVars* sv, SkyDrawMsg* msg)
         }
         sky_FrameOrthonormalize(&moon);
         sky_FrameToMatrix(&node->local, &moon, sv->moonScale[i]);
-        PushNode(msg->nodes, node);
+        PushNode(msg->drawList[VPLIST_FIRST], node);
     }
     if (sv->clouds != NULL)
-        Sky_DrawClouds(msg->nodes, msg->view, sv, &cam, &centre);
+        Sky_DrawClouds(msg->drawList[VPLIST_FIRST], msg->view, sv, &cam, &centre);
 
     HalNode* dome = InstNode(sv->dome);
     sky_MtxSetScale(&dome->local, sv->domeScale, sv->domeScale, sv->domeScale);
     sky_MtxAddTranslation(&dome->local, centre.x, centre.y, centre.z);
     Sky_SunAngle(&cam, sv);
     Sky_AddClearRects(msg, sv, &cam);
-    PushNode(msg->nodes, dome);     // in front of the moons and clouds in the list
+    PushNode(msg->drawList[VPLIST_FIRST], dome);     // in front of the moons and clouds in the list
 }
 
 // 0x004cc990: the sky object, created by World_Handler. Message 1 loads the level's sky, 2 frees the models

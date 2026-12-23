@@ -9,6 +9,7 @@
 #include "main/object.h"
 #include "main/sim.h"
 #include "tile_local.h"
+#include "world/dlight_flags.h"
 
 // Vertices by normal block, in storage order: the corners, then what the next finer detail adds.
 // Vertex 23 found no room in the last block and uses the fifth place of the corner block.
@@ -369,7 +370,7 @@ s32 __cdecl TileLight_AddToMap(TileLightRec* light, s32 add)
                 }
             }
             node->kind = MAPNODE_STATIC_LIGHT;
-            node->unk_06 = (u16)cell;
+            node->cell = (u16)cell;
             node->data = light;
             cell++;
         }
@@ -451,12 +452,12 @@ RE_HOOK(0x004D3205, TileLight_UpdateTile);
 // each, clamped to the map) and every cell gets a map bit and a bit in its tile record's flag
 // byte (+2). Note the record flag is shared by every cell using that tile.
 
-#define l3d_TileMap      RE_GLOBAL(0x00703FA0, u16*)
-#define l3d_TileRecords  RE_GLOBAL(0x00703FA4, u8*)
-#define l3d_BoxMinX      RE_GLOBAL(0x00703FC0, f32)
-#define l3d_BoxMinZ      RE_GLOBAL(0x00703FCC, f32)
-#define l3d_MapWidth     RE_GLOBAL(0x00703FD8, u16)
-#define l3d_MapHeight    RE_GLOBAL(0x00703FDA, u16)
+#define l3d_TileMap      g_WorldMap.tiles
+#define l3d_TileRecords  ((u8*)g_WorldMap.recs)
+#define l3d_BoxMinX      g_WorldMap.boxMinX
+#define l3d_BoxMinZ      g_WorldMap.boxMinZ
+#define l3d_MapWidth     g_WorldMap.width
+#define l3d_MapHeight    g_WorldMap.height
 
 static void L3d_MarkTiles(f32 x0, f32 x1, f32 z0, f32 z1, u16 mapBit, u8 recBit)
 {
@@ -499,14 +500,6 @@ RE_HOOK(0x004D4E2B, L3d_MarkTiles4000);
 
 enum { DLIGHT_NODES = 64 };
 
-enum {  // DLightParams.flags and DLightVars.flags
-    DLIGHT_POS      = 0x001,    // params: position and radius are set; vars: has moved
-    DLIGHT_COLOR    = 0x002,    // params: the colour is set
-    DLIGHT_PALETTE  = 0x100,    // the colour runs through a palette range
-    DLIGHT_ONCE     = 0x200,    // ... and the light goes away at its end (else it loops)
-    DLIGHT_NO_PARAMS = 0x10000  // vars: created without parameters
-};
-
 // Parameters of MSG_CREATE and DLIGHT_MSG_SET (the weapons' view of it: weapons/weapons.h).
 typedef struct DLightParams {
     HalVec3 pos;                // +0x00 world
@@ -521,7 +514,7 @@ typedef struct DLightParams {
     u8      pad_1a[2];
     f32     rate;               // +0x1c palette entries per second
 } DLightParams;
-_Static_assert(sizeof(DLightParams) == 0x20, "DLightParams");
+RE_LAYOUT32(DLightParams, 0x20);
 
 typedef struct DLightVars {
     TileLightRec light;         // +0x00 pos and radius in map cells
@@ -533,7 +526,7 @@ typedef struct DLightVars {
     f32     rate;               // +0xac
     f32     index;              // +0xb0 current palette entry
 } DLightVars;
-_Static_assert(sizeof(DLightVars) == 0xb4, "DLightVars");
+RE_LAYOUT32(DLightVars, 0xb4);
 
 enum { DLIGHT_MSG_SET = 0x1000 };
 
@@ -554,7 +547,7 @@ static void DLight_FreeNodes(DLightVars* v)
         if (prev != 0xffff)
             nodes[prev].next = next;
         else
-            g_WorldMap.cells[nodes[n].unk_06] = next;
+            g_WorldMap.cells[nodes[n].cell] = next;
         nodes[n].next = g_MapNodeFree;
         if (g_MapNodeFree != 0xffff)
             nodes[g_MapNodeFree].prev = n;
@@ -657,7 +650,7 @@ void __cdecl DLight_AddToMap(TileLightRec* light, u16* out)
                 }
             }
             node->kind = MAPNODE_LIGHT;
-            node->unk_06 = (u16)cell;
+            node->cell = (u16)cell;
             node->data = light;
             if (--left == 0) {
                 if (g_MapNodeFree != 0xffff)

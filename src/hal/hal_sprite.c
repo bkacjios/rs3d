@@ -7,7 +7,7 @@
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 RE_FUNC(0x00569E70, HalDLBlock*, __cdecl, hal_DLAllocBlock, (void));
-RE_FUNC(0x0056BE90, u8*, __cdecl, hal_NextSortStamp, (void));
+RE_FUNC(0x0056BE90, HalSortNode*, __cdecl, hal_NextSortStamp, (void));
 RE_FUNC(0x0056A330, u8*, __fastcall, hal_EmitRenderMode, (u8* dl, u32 objFlags, HalView* view));
 RE_FUNC(0x0056BEF0, u8*, __fastcall, hal_EmitOpaqueMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
 RE_FUNC(0x0056BF40, u8*, __fastcall, hal_EmitTransMaterial, (u8* dl, u16 mat, u32 objFlags, u32 flags));
@@ -18,21 +18,22 @@ RE_FUNC(0x00568B00, f32, __fastcall, hal_VecDot, (HalVec3* a, HalVec3* b));
 RE_FUNC(0x00568BA0, f32, __fastcall, hal_VecCross2D, (f32* a, f32* b));
 
 #define g_halMaterials     RE_ARRAY(0x0079ae80, HalMaterial)
-#define g_halDLEnd         RE_GLOBAL(0x007ace80, u8*)
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
+RE_VAR_DEF(0x007ACE80, 0x4, u8 *, g_halDLEnd);
 #define g_halSortStamp     RE_GLOBAL(0x00797e60, u8)
 #define g_halSortTabA      RE_ARRAY(0x00747188, u8)
 #define g_halSortTabB      RE_ARRAY(0x00742d60, u8)
-#define g_halSortHeadA     RE_ARRAY(0x00743180, void*)
-#define g_halSortHeadB     RE_ARRAY(0x00741d60, void*)
-#define g_halSolidList     RE_ARRAY(0x0073dd20, HalSolidEntry)
+RE_VAR(0x00743180, HalSortNode*[4098], g_halSortHeadA);
+RE_VAR(0x00741D60, HalSortNode*[1024], g_halSortHeadB);
+RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
 #define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
-#define g_halTransList     RE_ARRAY(0x00797e80, HalTransEntry)
+RE_VAR(0x00797E80, HalTransEntry[512], g_halTransList);
 #define g_halTransCount    RE_GLOBAL(0x00796654, u32)
-#define g_halTransBuckets  RE_ARRAY(0x00796660, HalTransEntry*)
+RE_VAR(0x00796660, HalTransEntry*[0x600], g_halTransBuckets);
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
-#define g_halMatrixPoolCur RE_GLOBAL(0x0073d7c4, HalMatrix*)
+RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);
 #define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
-#define g_halSpritePool    RE_ARRAY(0x007905d0, f32*)   // [2] vertex pools by frame parity (HAL_VTXBUF_SIZE vertices)
+RE_VAR(0x007905D0, f32 *[2], g_halSpritePool);  // vertex pools by frame parity (HAL_VTXBUF_SIZE vertices)
 #define g_halSpriteVerts   RE_GLOBAL(0x00797e68, u32)   // vertices used this frame
 #define g_halPatchCount    RE_GLOBAL(0x0073d7b8, u32)   // heightmap patches emitted (stat)
 #define g_halWhite         RE_GLOBAL(0x0063b008, u32)   // 0xffffffff, default sprite colour
@@ -52,15 +53,6 @@ static inline u8* Reserve(u8* dl, u32 n)
 static inline void Put16(u8* d, u32 off, u16 v) { memcpy(d + off, &v, 2); }
 static inline void Put32(u8* d, u32 off, u32 v) { memcpy(d + off, &v, 4); }
 static inline void PutF(u8* d, u32 off, f32 v) { memcpy(d + off, &v, 4); }
-
-typedef struct SortNode SortNode;
-struct SortNode {
-    SortNode* next;
-    HalSprite* spr;
-};
-
-enum { SPR_ROTATE = 1, SPR_ALIGN = 2, SPR_TRANSLUCENT = 0x100, SPR_OWNCOLOUR = 0x200, SPR_ROT90 = 0x400,
-       SPR_FLIPU = 0x800, SPR_FLIPV = 0x1000 };
 
 
 // 0056c7e0: emit one camera-facing sprite: 4 view-space vertices in the per-frame sprite pool,
@@ -88,7 +80,7 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
     const f32 w = spr->width;
     const f32 h = spr->height;
     const u16 flags = spr->flags;
-    if ((flags & (SPR_ROTATE | SPR_ALIGN)) == 0) {
+    if ((flags & (HALSPR_ROTATE | HALSPR_ALIGN)) == 0) {
         pos.x -= w * 0.5f;
         pos.y -= h * 0.5f;
         vtx[0] = pos.x;
@@ -103,12 +95,12 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
         f32 pivotX = spr->pivotX * (1.0f / 256.0f);
         f32 pivotY = spr->pivotY * (1.0f / 256.0f);
         f32 sn, cs;
-        if (!(flags & SPR_ALIGN)) {
-            long double ang = (flags & SPR_ROTATE) ? (long double)spr->angle * (long double)0.017453292f : 0.0L;
-            if (flags & SPR_ROT90)
+        if (!(flags & HALSPR_ALIGN)) {
+            long double ang = (flags & HALSPR_ROTATE) ? (long double)spr->angle * (long double)0.017453292f : 0.0L;
+            if (flags & HALSPR_ROT90)
                 ang += (long double)1.5707964f;
-            sn = (f32)sinl(ang);
-            cs = (f32)cosl(ang);
+            sn = (f32)__builtin_sinl(ang);
+            cs = (f32)__builtin_cosl(ang);
         } else {
             HalVec3 v2, dir;
             v2.x = spr->pos2[0] * (1.0f / 256.0f);
@@ -144,12 +136,12 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
         vtx[10] = (pos.y - ws) + hc;
     }
 
-    const f32 uL = (flags & SPR_FLIPU) ? 1.0f : 0.0f;
-    const f32 uR = (flags & SPR_FLIPU) ? 0.0f : 1.0f;
-    const f32 vT = (flags & SPR_FLIPV) ? 1.0f : 0.0f;
-    const f32 vB = (flags & SPR_FLIPV) ? 0.0f : 1.0f;
+    const f32 uL = (flags & HALSPR_FLIP_U) ? 1.0f : 0.0f;
+    const f32 uR = (flags & HALSPR_FLIP_U) ? 0.0f : 1.0f;
+    const f32 vT = (flags & HALSPR_FLIP_V) ? 1.0f : 0.0f;
+    const f32 vB = (flags & HALSPR_FLIP_V) ? 0.0f : 1.0f;
 
-    dl = Reserve(dl, 0x14);
+    dl = Reserve(dl, sizeof(HalDLVertices));
     HalDLVertices* hv = (HalDLVertices*)dl;
     hv->op = DLOP_VERTICES;
     hv->isFloat = 1;
@@ -158,7 +150,7 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
     hv->normals = NULL;
     hv->count = 4;
     hv->normalCount = 0;
-    dl += 0x14;
+    dl += sizeof(HalDLVertices);
 
     dl = Reserve(dl, 0x34);
     dl[0] = DLOP_QUAD_FT;
@@ -168,9 +160,9 @@ u8* __fastcall hal_EmitSprite(u8* dl, HalSprite* spr, HalMatrix* modelView)
     Put16(dl, 12, 3);
     Put16(dl, 14, 2);
     Put16(dl, 2, 0);
-    Put32(dl, 0x10, (flags & SPR_OWNCOLOUR) ? spr->rgba : g_halWhite);
+    Put32(dl, 0x10, (flags & HALSPR_OWN_COLOUR) ? spr->rgba : g_halWhite);
     f32 uv[8];
-    if (flags & SPR_ROT90) {
+    if (flags & HALSPR_ROT90) {
         uv[0] = uL; uv[1] = vB; uv[2] = uL; uv[3] = vT;
         uv[4] = uR; uv[5] = vT; uv[6] = uR; uv[7] = vB;
     } else {
@@ -209,13 +201,13 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
 {
     int minA = 0x7fffffff, maxA = (int)0x80000000;
     bool hasOpaque = false, hasTrans = false;
-    SortNode* node = (SortNode*)hal_NextSortStamp();
+    HalSortNode* node = hal_NextSortStamp();
     const u8 stamp = g_halSortStamp;
 
     for (HalSprite* s = (HalSprite*)obj->prims; s; s = s->next) {
-        SortNode* n = node++;
+        HalSortNode* n = node++;
         n->spr = s;
-        if (!(s->flags & SPR_TRANSLUCENT)) {
+        if (!(s->flags & HALSPR_TRANSLUCENT)) {
             hasOpaque = true;
             int idx = g_halMaterials[s->material].texture * 2 + 2;
             if (idx < minA)
@@ -223,7 +215,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
             if (idx > maxA)
                 maxA = idx;
             if (g_halSortTabA[idx] == stamp) {
-                n->next = (SortNode*)g_halSortHeadA[idx];
+                n->next = g_halSortHeadA[idx];
             } else {
                 n->next = NULL;
                 g_halSortTabA[idx] = stamp;
@@ -233,7 +225,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
             hasTrans = true;
             u32 idx = SpriteBucket(modelView, s);
             if (g_halSortTabB[idx] == stamp) {
-                n->next = (SortNode*)g_halSortHeadB[idx];
+                n->next = g_halSortHeadB[idx];
             } else {
                 n->next = NULL;
                 g_halSortTabB[idx] = stamp;
@@ -267,7 +259,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
         for (int idx = minA; idx <= maxA; idx++) {
             if (g_halSortTabA[idx] != stamp)
                 continue;
-            HalSprite* s = ((SortNode*)g_halSortHeadA[idx])->spr;
+            HalSprite* s = (g_halSortHeadA[idx])->spr;
             dl = hal_EmitOpaqueMaterial(dl, s->material, obj->flags, 0);
             dl = hal_EmitSprite(dl, s, modelView);
         }
@@ -316,7 +308,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
     for (int idx = 0x3ff; idx >= 0; idx--) {
         if (g_halSortTabB[idx] != stamp)
             continue;
-        for (SortNode* n = (SortNode*)g_halSortHeadB[idx]; n; n = n->next) {
+        for (HalSortNode* n = g_halSortHeadB[idx]; n; n = n->next) {
             u32 mat = n->spr->material;
             if (mat != prevMat) {
                 dl = hal_EmitTransMaterial(dl, (u16)mat, obj->flags, 0);
@@ -332,7 +324,7 @@ u32 __fastcall hal_BuildSpriteDL(HalMatrix* modelView, HalObject* obj, HalView* 
 RE_HOOK(0x0056C2F0, hal_BuildSpriteDL);
 
 // 0056ce40: compile a heightmap object: one DLOP_HEIGHTMAP (0x34 bytes) per patch record
-// (12 dwords copied verbatim, including the list link; the material index is the u16 at +0x2c).
+// (copied verbatim, including the list link).
 // b1 of the op is "material is textured". Quirk preserved: when a patch repeats the previous
 // material, b1 is the low byte of the material index instead (the original reloads bl from the
 // saved index). Solid list only (viewToModel NULL). Returns 1.
@@ -366,20 +358,19 @@ u32 __fastcall hal_BuildHeightmapDL(HalMatrix* modelView, HalObject* obj, HalVie
     dl[1] = 1;
     dl += 4;
     u16 prevMat = 0xffff;
-    for (u8* patch = (u8*)obj->prims; patch; patch = *(u8**)patch) {
-        u16 mat;
-        memcpy(&mat, patch + 0x2c, 2);
+    for (HeightPatch* patch = obj->prims; patch; patch = patch->next) {
+        u16 mat = patch->material;
         u8 b1 = (u8)prevMat;
         if (mat != prevMat) {
             b1 = g_halMaterials[mat].flags & 1;
             dl = hal_EmitOpaqueMaterial(dl, mat, obj->flags, b1 ? 0 : 4);
             prevMat = mat;
         }
-        dl = Reserve(dl, 0x34);
+        dl = Reserve(dl, sizeof(HalDLHeightmap));
         dl[0] = DLOP_HEIGHTMAP;
         dl[1] = b1;
-        memcpy(dl + 4, patch, 0x30);
-        dl += 0x34;
+        ((HalDLHeightmap*)dl)->patch = *patch;
+        dl += sizeof(HalDLHeightmap);
         g_halPatchCount++;
     }
     dl = Reserve(dl, 4);

@@ -184,7 +184,7 @@ RE_HOOK(0x005629D6, Win_RunPopupMenu);
 
 // 00562486: class proc of the choice control. Kind 0x1f paints the box with the selected entry; message 0xb code
 // 0x13 forwards "set text" (0x12) to the button, code 0x14 selects an entry (out of range = none).
-s32 __cdecl Win_ChoiceProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_ChoiceProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiChoiceCtl *ctl = win->classData;
     s32 res = 0;
@@ -234,7 +234,7 @@ RE_HOOK(0x00562486, Win_ChoiceProc);
 // keyboard / no mouse position) opens it keyboard driven; message 3 matches a hotkey of an entry, flashes the
 // button while the key is down and reports the entry. A chosen entry becomes the selection (mouse paths) and is
 // reported to the choice's callback as notify(5, 1, index).
-s32 __cdecl Win_ChoiceButtonProc(GuiWindow *btn, s32 msg, s32 a, GuiWindow *choice, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_ChoiceButtonProc(GuiWindow *btn, s32 msg, s32 a, GuiWindow *choice, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiChoiceCtl *ctl = choice->classData;
     s32 idx;

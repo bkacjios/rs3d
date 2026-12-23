@@ -12,12 +12,13 @@
 #include "pc/option_pages.h"
 #include "dx_glue/windowed.h"
 #include "main/game.h"
+#include "Libs/insane/source/clami/value.h"
 #ifdef RE_EDITOR
 #include "editor/editor.h"
 #endif
 
-#define g_VideoDeviceList RE_GLOBAL(0x00704CD8, VideoDeviceList*)
-#define g_AppDescriptor   RE_GLOBAL(0x005F8898, AppDescriptor)
+RE_VAR(0x00704CD8, VideoDeviceList *, g_VideoDeviceList);
+RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 
 ModernOptions g_modernOptions;
 static int s_picked = -1;                 // device for the next start; -1: the running one
@@ -155,30 +156,30 @@ s32 modern_GetOption(s32 what, u32* out)
             snprintf(s_text[0], sizeof s_text[0], "Direct3D 6");
         else
             snprintf(s_text[0], sizeof s_text[0], "%s", list->devices[device].name);
-        *out = (u32)s_text[0];
+        *out = (u32)Clami_ValueOfPointer(s_text[0]);
         break;
     case OPT_ANTIALIASING:
         if (g_modernOptions.samples)
             snprintf(s_text[1], sizeof s_text[1], "AA: %dx", g_modernOptions.samples);
         else
             snprintf(s_text[1], sizeof s_text[1], "AA: off");
-        *out = (u32)s_text[1];
+        *out = (u32)Clami_ValueOfPointer(s_text[1]);
         break;
     case OPT_FILTER:
         snprintf(s_text[2], sizeof s_text[2], "Filter: %s", filters[g_modernOptions.filter]);
-        *out = (u32)s_text[2];
+        *out = (u32)Clami_ValueOfPointer(s_text[2]);
         break;
     case OPT_DISPLAY:
         snprintf(s_text[3], sizeof s_text[3], "Mode: %s", displays[windowed_Display()]);
-        *out = (u32)s_text[3];
+        *out = (u32)Clami_ValueOfPointer(s_text[3]);
         break;
     case OPT_LIGHTING:
         snprintf(s_text[4], sizeof s_text[4], "Lighting: %s", lights[g_modernOptions.lighting]);
-        *out = (u32)s_text[4];
+        *out = (u32)Clami_ValueOfPointer(s_text[4]);
         break;
     case OPT_AO:
         snprintf(s_text[5], sizeof s_text[5], "AO: %s", aos[g_modernOptions.ao]);
-        *out = (u32)s_text[5];
+        *out = (u32)Clami_ValueOfPointer(s_text[5]);
         break;
     case OPT_FOG:   // a check box
         *out = g_modernOptions.fog;

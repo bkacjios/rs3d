@@ -7,7 +7,10 @@
 #include "re/hook.h"
 #include "gsys/base.h"
 #include "gsys/input.h"
+#include "main/game.h"
+#include "frontend/cheats.h"
 #include <string.h>
+RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
 
 typedef u16 CtrlBindRow[34];
 typedef f32 CtrlTimeRow[34];
@@ -243,28 +246,28 @@ RE_HOOK(0x0046888A, Ctrl_IsAxisActive);
 
 // ---- bindings and setup -----------------------------------
 #define g_GameInfoFlags     RE_GLOBAL(0x00704240, u32)
-#define g_GameInfo05        RE_GLOBAL(0x00704225, u8)
-#define g_DemoSavedInfo05   RE_GLOBAL(0x0064AED0, u8)
+#define g_ControlScheme        RE_GLOBAL(0x00704225, u8)
+#define g_DemoSavedControlScheme   RE_GLOBAL(0x0064AED0, u8)
 #define g_CtrlJoyInvert     RE_ARRAY(0x005F7FD4, u8)     // 3 flags
 #define g_CtrlMouseInvert   RE_ARRAY(0x005F7FD8, u8)     // 3 flags
 #define g_CtrlMouseSens     RE_ARRAY(0x005F7FE0, s32)    // 3 entries, all set to the same value
-#define g_CtrlDefaultSets   RE_ARRAY(0x005F7FF0, const u16*)   // 4 default binding sets
+RE_VAR(0x005F7FF0, const u16*[4], g_CtrlDefaultSets);  // 4 default binding sets
 #define g_JoystickCountCtl  RE_GLOBAL(0x007ACFA9, u8)
 #define g_CtrlLatches       RE_ARRAY(0x00706C68, u16)    // joystick, mouse, keyboard latch words
 void __cdecl Ctrl_ResetDevice(s32 device);
 
-// 00466a73: the per-player timers restart (PlayerState +0x298 = 0, +0x29c = 30). During demo
-// playback or recording GameInfo+5 is saved and cleared first.
+// 00466a73: the per-player timers restart (timer = 0, timer2 = 30). During demo
+// playback or recording the control scheme is saved and cleared first.
 void __cdecl Ctrl_ResetPlayerTimers()
 {
-    if ((g_GameInfoFlags & 0x20) || (g_GameInfoFlags & 0x40)) {
-        g_DemoSavedInfo05 = g_GameInfo05;
-        g_GameInfo05 = 0;
+    if ((g_GameInfoFlags & GAMEF_DEMO) || (g_GameInfoFlags & 0x40)) {
+        g_DemoSavedControlScheme = g_ControlScheme;
+        g_ControlScheme = 0;
     }
     for (int p = 0; p < 1; p++) {
-        u8* player = RE_ARRAY(0x00704D40, u8) + p * 0x2a0;
-        *(u32*)(player + 0x298) = 0;
-        *(u32*)(player + 0x29c) = 0x1e;
+        CraftVars* cv = &g_Players[p].craftVars;
+        cv->timer = 0;
+        cv->timer2 = 0x1e;
     }
 }
 RE_HOOK(0x00466A73, Ctrl_ResetPlayerTimers);
@@ -318,20 +321,19 @@ void __cdecl Ctrl_SetBindings(s32 player, u16* joyButtons, u16* mouseButtons, u1
     g_CtrlMouseInvert[0] = mouseOptions[2];
     g_CtrlMouseInvert[1] = mouseOptions[4];
     g_CtrlMouseInvert[2] = mouseOptions[6];
-    g_CtrlMouseSens[2] = *(u16*)(mouseOptions + 8);
+    g_CtrlMouseSens[2] = ((u16*)mouseOptions)[4];
     g_CtrlMouseSens[0] = g_CtrlMouseSens[2];
     g_CtrlMouseSens[1] = g_CtrlMouseSens[2];
 }
 RE_HOOK(0x004668B5, Ctrl_SetBindings);
 
-// 00468e90: joysticks with force feedback (device record byte +0x05, i.e. `povs` in the
-// Ghidra struct) get axisMask bit 0x40. Device records are 0x108 bytes at 0x70437d.
+// 00468e90: joysticks with force feedback (the record's `povs`) get axisMask bit 0x40.
 void __cdecl Ctrl_FlagForceFeedbackSticks()
 {
     for (u8 i = 0; i < g_JoystickCountCtl; i++) {
-        u8* dev = RE_ARRAY(0x0070437D, u8) + i * 0x108;
-        if (dev[0xc] > 0)                   // 0x704389
-            *(u16*)(dev + 9) |= 0x40;      // 0x704386
+        GsysJoystickInfo* dev = &RE_GLOBAL(0x00704280, GsysInputDevices).joysticks[i];
+        if (dev->povs > 0)
+            dev->axisMask |= 0x40;
     }
 }
 RE_HOOK(0x00468E90, Ctrl_FlagForceFeedbackSticks);
@@ -438,8 +440,8 @@ void __cdecl Ctrl_SelectRegistryJoystick()
     PcRegistry_ReadValue(regValue, ((const char*)(RE_ADDR(0x005F82B4))), 0x100);
     u8 count = RE_GLOBAL(0x007ACFA9, u8);
     for (u8 i = 0; i < count; i++) {
-        const void* guid = RE_ARRAY(0x007ACFAC, GsysJoystick)[i].instance + 4;
-        int len = RE_GLOBAL(0x005BF2AC, StringFromGUID2Fn)(guid, guidWide, 0x100);
+        const void* guid = g_Joysticks[i].instance.guidInstance;
+        int len = RE_IMPORT(0x005BF2AC, StringFromGUID2Fn, StringFromGUID2, 12)(guid, guidWide, 0x100);
         if (len == 0)
             Assert_Fail(((const char*)(RE_ADDR(0x005F82F4))), ((const char*)(RE_ADDR(0x005F82C4))), 0x6ea);
         // narrow the (ASCII) wide string by dropping the zero bytes, up to and including '}'
@@ -515,7 +517,7 @@ s32 __cdecl Ctrl_CheckBindingConflicts()
     }
     if (!kill)
         return 1;
-    CraftFx_Kill(((void*)(RE_ADDR(0x00704D44))));       // player 0's craft vars
+    CraftFx_Kill(&g_Players[0].craftVars);       // player 0's craft vars
     return 0;
 }
 RE_HOOK(0x00468AC5, Ctrl_CheckBindingConflicts);
@@ -523,13 +525,13 @@ RE_HOOK(0x00468AC5, Ctrl_CheckBindingConflicts);
 // ---------------------------------------------------------------------------------------
 // Per-frame update
 // ---------------------------------------------------------------------------------------
-#define g_GameInfoFlags2  RE_GLOBAL(0x00704248, u32)          // bit 31: analogue stick scaled (0.7 / 1.5) instead of clamped
+#define g_ProgressFlags  RE_GLOBAL(0x00704248, u32)          // bit 31: analogue stick scaled (0.7 / 1.5) instead of clamped
 #define g_MouseAxis       RE_ARRAY(0x0064AEE8, f32)           // accumulated mouse deltas (clamped to +-sensitivity)
 #define g_MouseAxisTimer  RE_ARRAY(0x0064AEF8, f32)
 #define g_KeyAxisX        RE_GLOBAL(0x0064AEE0, f32)          // keyboard stick, ramps to -1..1
 #define g_KeyAxisY        RE_GLOBAL(0x0064AEE4, f32)
 #define g_JoyInfoFF       RE_ARRAY(0x00704386, u8)            // GsysJoystickInfo.forceFeedback, stride 0x108
-#define g_DemoDataPtr     RE_GLOBAL(0x0064AECC, void*)
+RE_VAR(0x0064AECC, f32 *, g_DemoData);
 // The original loads and stores these floats through memory (every store rounds to f32): volatile
 // keeps GCC from carrying an unrounded x87 value from a store to the next load.
 #define VF(lv) (*(volatile f32*)&(lv))
@@ -607,14 +609,14 @@ static void CtrlKeyAxis(f32* axis, s32 plus, s32 minus, f32 dt, double rate)
 void __cdecl Ctrl_Update(f32 dt)
 {
     u8 savedJoy = 0, savedMouse = 0, savedKbd = 0;
-    if ((g_GameInfoFlags & 0x20) != 0) {
+    if ((g_GameInfoFlags & GAMEF_DEMO) != 0) {
         savedJoy = g_CtrlJoystickEnabled;
         savedMouse = g_CtrlMouseEnabled;
         savedKbd = g_CtrlKeyboardEnabled;
         g_CtrlJoystickEnabled = 1;
         g_CtrlMouseEnabled = 0;
         g_CtrlKeyboardEnabled = 0;
-        Ctrl_DemoReadFrame(g_SelectedJoystick, g_DemoDataPtr);
+        Ctrl_DemoReadFrame(g_SelectedJoystick, g_DemoData);
     }
 
     // ---- joystick (device 0)
@@ -640,7 +642,7 @@ void __cdecl Ctrl_Update(f32 dt)
         g_CtrlPrevJoystick[dev].ry = g_JoystickStates[dev].ry;
         g_CtrlPrevJoystick[dev].rz = g_JoystickStates[dev].rz;
         f32* axes = &g_CtrlAxesRaw[dev * 5];
-        if ((g_GameInfoFlags & 0x20) != 0) {
+        if ((g_GameInfoFlags & GAMEF_DEMO) != 0) {
             js = &g_JoystickStates[g_SelectedJoystick];
             VF(axes[1]) = (f32)((double)(s32)js->x / 75.0);
             VF(axes[0]) = (f32)((double)(s32)js->y / 80.0);
@@ -773,7 +775,7 @@ void __cdecl Ctrl_Update(f32 dt)
     VF(a0[4]) = (f32)((double)VF(a0[4]) + (double)VF(a1[4]));
     VF(a0[3]) = (f32)((double)VF(a0[3]) + (double)VF(a1[3]));
 
-    if ((g_GameInfoFlags2 & 0x80000000u) == 0) {
+    if ((g_ProgressFlags & CHEAT_BIT(CHEAT_STICK_SCALE)) == 0) {
         CtrlClampAxis(&a0[1]);
     } else {
         // scaled instead of clamped: 0.7 * v (v itself when they compare equal; the compare is unrounded)
@@ -784,7 +786,7 @@ void __cdecl Ctrl_Update(f32 dt)
             VF(a0[1]) = (f32)scaled;
     }
     CtrlDeadZone(&a0[1]);
-    if ((g_GameInfoFlags2 & 0x80000000u) == 0)
+    if ((g_ProgressFlags & CHEAT_BIT(CHEAT_STICK_SCALE)) == 0)
         CtrlClampAxis(&a0[0]);
     else
         VF(a0[0]) = VF(a0[0]) * 1.5f;
@@ -797,10 +799,16 @@ void __cdecl Ctrl_Update(f32 dt)
     CtrlDeadZone(&a0[3]);
 
     Ctrl_CheckBindingConflicts();
-    if ((g_GameInfoFlags & 0x20) != 0) {
+    if ((g_GameInfoFlags & GAMEF_DEMO) != 0) {
         g_CtrlJoystickEnabled = savedJoy;
         g_CtrlMouseEnabled = savedMouse;
         g_CtrlKeyboardEnabled = savedKbd;
     }
 }
 RE_HOOK(0x00466AE7, Ctrl_Update);
+
+RE_VAR_DATA(0x005F7FF0, 0x10, const u16*[4], g_CtrlDefaultSets,
+{
+    (const u16*)RE_ADDR(0x005FB440), (const u16*)RE_ADDR(0x005FB3B0), (const u16*)RE_ADDR(0x005FB3F8),
+    (const u16*)RE_ADDR(0x005FB488),
+});

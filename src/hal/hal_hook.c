@@ -15,11 +15,15 @@
 
 RE_FUNC(0x0059DCF0, void, __cdecl, hal_AssertFail, (const char* expr, const char* file, int line));
 
-#define g_halHooks         RE_ARRAY(0x007907f4, void*)       // void (*)(void)[8]
-#define g_halHookSemaphore RE_GLOBAL(0x006d26ec, HANDLE)
-#define g_halHookQuitEvent RE_GLOBAL(0x006d26f0, HANDLE)
+RE_VAR(0x007907F4, void*[8], g_halHooks);  // void (*)(void)[8]
+RE_VAR_DEF(0x007907F4, 0x20, void*[8], g_halHooks);
+RE_VAR(0x006D26EC, HANDLE, g_halHookSemaphore);
+RE_VAR_DEF(0x006D26EC, 0x4, HANDLE, g_halHookSemaphore);
+RE_VAR(0x006D26F0, HANDLE, g_halHookQuitEvent);
+RE_VAR_DEF(0x006D26F0, 0x4, HANDLE, g_halHookQuitEvent);
 #define g_halHookTimerId   RE_GLOBAL(0x006d26f4, u32)
-#define g_halHookDoneEvent RE_GLOBAL(0x006d26f8, HANDLE)
+RE_VAR(0x006D26F8, HANDLE, g_halHookDoneEvent);
+RE_VAR_DEF(0x006D26F8, 0x4, HANDLE, g_halHookDoneEvent);
 
 enum { HAL_MAX_HOOKS = 8 };
 

@@ -97,7 +97,7 @@ typedef struct ObjBody {
 /* MSG_HIT data. */
 typedef struct ObjHitMsg {
     s16  sourceId;      /* +0 object id of the projectile (deleted by the receiver when != -1) [I] */
-    u16  unk_02;
+    u16  shooterId;     /* +2 object that fired it (0xffff none): the player's own hits are told by it */
     u16  type;          /* +4 hit kind: 10, 11, 13 explosive, 12 fire (Craft_OnHit effects) [I] */
     u16  damage;        /* +6 */
     f32 *pos;           /* +8 impact position (may be NULL) */
@@ -155,7 +155,7 @@ typedef struct ModelLocator {
 /* One model in a package (0x74 bytes in the .HOB file). */
 typedef struct ModelDef {
     char   name[16];    /* +0x00 */
-    void  *root;        /* +0x10 HalNode * tree */
+    HalNode *root;      /* +0x10 tree */
     u16   *skeleton;    /* +0x14 [0] = node count, [1] = object count, then node table (8 bytes each) */
     void  *lod[4];      /* +0x18 per-LOD object lists ([0] = full detail) */
     void  *nodeNames;   /* +0x28 10-byte entries {char name[9], u8 node} */
@@ -167,12 +167,16 @@ typedef struct ModelDef {
     u32    blinkFrame;  /* +0x3c */
     u8     unk_40[4];
     f32    sphereScale; /* +0x44 */
-    u8     unk_48[0x2c];
+    f32    radiusSq;    /* +0x48 [?] the cutscenes take its root for the size of a wreck's smoke */
+    u8     unk_4c[0xc];
+    void  *shapes;      /* +0x58 collision shapes (NULL = bounding sphere only) */
+    HalVec3 boxMin;     /* +0x5c bounding box */
+    HalVec3 boxMax;     /* +0x68 */
 } ModelDef;
 
 /* Model instance header (followed by node records of 0x4c bytes and HalObject copies of 0x44). */
 typedef struct ModelInst {
-    void  *def;         /* +0x00 ModelDef * */
+    ModelDef *def;      /* +0x00 */
     f32   *lodDist;     /* +0x04 4 LOD switch distances (NULL = default table 005f9570) */
     u16    flags;       /* +0x08 1 single object, 4 from simple pool, 0x20 keep sphere slot,
                            0x80/0x100 even/odd frame visibility test, 0x200 visible, 0x1000 copy */
@@ -188,9 +192,9 @@ typedef struct ModelNode {
     void     *drawPrev;     /* +0x04 */
     struct ModelNode *parent;   /* +0x08 */
     struct ModelNode *child;    /* +0x0c */
-    void     *objects;      /* +0x10 HalObject list for the current LOD */
+    HalObject *objects;     /* +0x10 list for the current LOD */
     u32       unk_14;
-    u32       unk_18;
+    u32       glowFlags;    /* +0x18 as in HalNode */
     HalMatrix local;        /* +0x1c */
 } ModelNode;
 

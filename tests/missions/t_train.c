@@ -84,7 +84,7 @@ static s32 run(int which, u32 seed) {
     case 1: data = actor; break;
     case 3: dt = frnd(0.001f, 0.2f); data = &dt; break;
     case 4: for (int i = 0; i < 4; i++) dargs[i] = blk(0x40); data = dargs; break;
-    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; hitgood = rnd() % 2; h->unk_02 = rnd() % 2 ? obj->id : 5; want_player = 5; h->type = (u16[]){0xc, 0xb, 0xb, 10, 10, 13}[rnd() % 6]; h->damage = rnd() % 5; h->pos = rnd() % 3 ? blk(0x10) : 0; data = h; break; }
+    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; hitgood = rnd() % 2; h->shooterId = rnd() % 2 ? obj->id : 5; want_player = 5; h->type = (u16[]){0xc, 0xb, 0xb, 10, 10, 13}[rnd() % 6]; h->damage = rnd() % 5; h->pos = rnd() % 3 ? blk(0x10) : 0; data = h; break; }
     case 9: { u8* d = blk(0x30); d[0x18] = (u8[]){1, 1, 5, 5, 5, 8, 8, 8, 10, 4, 0xff, 0x80, 2}[rnd() % 13];
       if (d[0x18] == 8) *(u32*)d = rnd() % 3;
       if (d[0x18] == 5) for (int k = 4; k < 0x10; k += 4) *(f32*)(d + k) = frnd(-5, 5);

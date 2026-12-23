@@ -12,9 +12,11 @@ enum { kRleLiteral = 0, kRleRun = 1, kRlePending = 2, kRleStart = 3 };
 
 #define g_rleEncState  RE_GLOBAL(0x00703510, s32)  // kRle*
 #define g_rleEncMax    RE_GLOBAL(0x00703514, s32)  // output limit
-#define g_rleEncOut    RE_GLOBAL(0x00703518, u8 *) // next output byte
+RE_VAR(0x00703518, u8 *, g_rleEncOut);  // next output byte
+RE_VAR_DEF(0x00703518, 0x4, u8 *, g_rleEncOut);
 #define g_rleEncLen    RE_GLOBAL(0x0070351C, s32)  // bytes written so far
-#define g_rleEncCtl    RE_GLOBAL(0x00703520, u8 *) // control byte of the open group
+RE_VAR(0x00703520, u8 *, g_rleEncCtl);  // control byte of the open group
+RE_VAR_DEF(0x00703520, 0x4, u8 *, g_rleEncCtl);
 #define g_rleEncRepeat RE_GLOBAL(0x00703524, s32)  // equal bytes seen in a row inside a literal group
 #define g_rleEncLast   RE_GLOBAL(0x00703528, u8)   // previous input byte
 

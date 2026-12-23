@@ -107,7 +107,7 @@ static void randomGlobals(void){
   *(u16*)0x7035cc=rnd(); *(s32*)0x703544=640; *(s32*)0x703548=480; *(s32*)0x70354c=64; *(s32*)0x703550=16; *(s32*)0x703554=1+rnd()%6; *(s32*)0x703560=2;
   *(s32*)0x703558=rnd(); *(s32*)0x70355c=rnd(); *(u8*)0x6530b4=rnd()%2;
   g_ShellTiles=h_malloc(8*8,0); memset(g_ShellTiles,0,64); for(int i=0;i<8;i++) g_ShellTiles[i].dirty=rnd()%2;
-  g_ShellLayer.materials=h_malloc(16,0); for(int i=0;i<8;i++) ((u16*)g_ShellLayer.materials)[i]=rnd()%100;
+  g_ShellLayer.tiles=h_malloc(16,0); for(int i=0;i<8;i++) ((u16*)g_ShellLayer.tiles)[i]=rnd()%100;
   *(s32*)0x7085d8=rnd()%4==0; *(u32*)0x7051f0=rnd()%10; *(u32*)0x704ff0=rnd()%10;
   g_GameInfo.volume[2]=rnd(); g_GameInfo.flags=rnd();
   // VIDEO service and device list

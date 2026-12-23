@@ -21,21 +21,28 @@ static const char kSrcFile[] = "D:\\Scoundrel\\Libs\\insane\\source\\FILE\\Cache
 enum { kSectorShift = 11, kSector = 1 << kSectorShift };
 enum { kDebugTrace = 0x80000, kDebugDump = (s32)0xc0000000 };
 
-#define g_cacheHost         RE_GLOBAL(0x006b9080, LecShareHost *)
-#define g_cacheHostParam    RE_GLOBAL(0x006b90b4, void *)
-#define g_cacheFilio        RE_GLOBAL(0x006b9098, FilioCoreVtbl *)
-#define g_cacheMemory       RE_GLOBAL(0x006b9078, MemoryVtbl *)
-#define g_cacheDebugOut     RE_GLOBAL(0x006b90b0, VirthercVtbl *)
+RE_VAR(0x006B9080, LecShareHost *, g_cacheHost);
+RE_VAR_DEF(0x006B9080, 0x4, LecShareHost *, g_cacheHost);
+RE_VAR(0x006B90B4, void *, g_cacheHostParam);
+RE_VAR_DEF(0x006B90B4, 0x4, void *, g_cacheHostParam);
+RE_VAR(0x006B9098, FilioCoreVtbl *, g_cacheFilio);
+RE_VAR_DEF(0x006B9098, 0x4, FilioCoreVtbl *, g_cacheFilio);
+RE_VAR(0x006B9078, MemoryVtbl *, g_cacheMemory);
+RE_VAR_DEF(0x006B9078, 0x4, MemoryVtbl *, g_cacheMemory);
+RE_VAR(0x006B90B0, VirthercVtbl *, g_cacheDebugOut);
+RE_VAR_DEF(0x006B90B0, 0x4, VirthercVtbl *, g_cacheDebugOut);
 #define g_cacheBytesUsed    RE_GLOBAL(0x006b907c, s32)
 #define g_cacheBudget       RE_GLOBAL(0x00634c80, s32)
 #define g_cacheMaxFileSize  RE_GLOBAL(0x00634c84, s32)
-#define g_cacheEntryList    RE_GLOBAL(0x006b90a0, LecList)
-#define g_cacheHandleList   RE_GLOBAL(0x006b9088, LecList)
+RE_VAR(0x006B90A0, LecList, g_cacheEntryList);
+RE_VAR_DEF(0x006B90A0, 0x10, LecList, g_cacheEntryList);
+RE_VAR(0x006B9088, LecList, g_cacheHandleList);
+RE_VAR_DEF(0x006B9088, 0x10, LecList, g_cacheHandleList);
 #define g_cacheDebugFlags   RE_GLOBAL(0x006b90b8, u32)
 #define g_cacheEmptyName    RE_ARRAY(0x006b90bc, char)
-#define g_cacheModule       RE_GLOBAL(0x00634c88, LecModule)
-#define g_cacheFilioVtbl    RE_GLOBAL(0x00634c98, FilioCoreVtbl)
-#define g_cacheDebugVtbl    RE_GLOBAL(0x00634cb8, DebugVtbl)
+RE_VAR(0x00634C88, LecModule, g_cacheModule);
+RE_VAR(0x00634C98, FilioCoreVtbl, g_cacheFilioVtbl);
+RE_VAR(0x00634CB8, DebugVtbl, g_cacheDebugVtbl);
 
 // LecList helpers (?memory.c, core). where: list header (insert at head) or a node
 // (before == 1: insert before it).
@@ -222,7 +229,7 @@ CacheFile *__cdecl Cache_Open(const char *name, const char *mode)
                 Cache_FreeEntry(LastEntry());
             CacheEntry *ne;
             if (g_cacheBytesUsed + size <= g_cacheBudget &&
-                (ne = (CacheEntry *)g_cacheMemory->Alloc(sectors + 300 + size, kSrcFile, 0x194)) != 0) {
+                (ne = (CacheEntry *)g_cacheMemory->Alloc(sectors + sizeof(CacheEntry) + size, kSrcFile, 0x194)) != 0) {
                 LecList_Insert(ne, &g_cacheEntryList, 0);
                 strcpy(ne->name, name);
                 ne->data = ne->loaded + sectors;
@@ -440,3 +447,19 @@ void __cdecl Cache_DebugDump(void)
     out->Printf("Maximum File size: %ld\n", g_cacheMaxFileSize);
 }
 RE_HOOK(0x005208ED, Cache_DebugDump);
+
+RE_VAR_DATA(0x00634C88, 0x10, LecModule, g_cacheModule,
+{
+    (void*)Cache_Register, (void*)Cache_Unregister, (void*)Cache_Startup, (void*)Cache_Shutdown,
+});
+
+RE_VAR_DATA(0x00634C98, 0x1c, FilioCoreVtbl, g_cacheFilioVtbl,
+{
+    (void*)Cache_Open, (void*)Cache_Close, (void*)Cache_Read, (void*)Cache_Write, (void*)Cache_Tell,
+    (void*)Cache_Seek, (void*)Cache_Flush,
+});
+
+RE_VAR_DATA(0x00634CB8, 0xc, DebugVtbl, g_cacheDebugVtbl,
+{
+    (void*)Cache_DebugDescribe, (void*)Cache_DebugSetFlags, (void*)Cache_DebugGetFlags,
+});

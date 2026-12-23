@@ -13,12 +13,15 @@
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
 
-#define g_fileSvc RE_GLOBAL(0x00708644, void **)
-#define g_scriptSvc RE_GLOBAL(0x0070865C, void **)
-#define g_pictSvc RE_GLOBAL(0x00708664, void **)    // cursor picture table: [2] draw, [5] width, [6] height
-#define g_boxSvc RE_GLOBAL(0x00708634, void **)     // [2] set hot spot
+typedef struct FettFileSvc FettFileSvc;
+RE_VAR(0x00708644, FettFileSvc *, g_fettFile);
+#define g_fettFile_slots RE_VIEW(void* *, g_fettFile)
+RE_VAR(0x0070865C, void* *, g_fettScript);
+RE_VAR(0x00708664, void* *, g_animSvc);  // cursor picture table: [2] draw, [5] width, [6] height
+RE_VAR(0x00708634, void* *, g_mouseSvc);  // [2] set hot spot
 
-#define g_viewPicture RE_GLOBAL(0x006AE6A4, void *)
+RE_VAR(0x006AE6A4, void *, g_viewPicture);
+RE_VAR_DEF(0x006AE6A4, 0x4, void *, g_viewPicture);
 #define g_viewScriptA RE_GLOBAL(0x006AE6A8, s32)
 #define g_viewScriptB RE_GLOBAL(0x006AE6AC, s32)
 #define g_viewScriptC RE_GLOBAL(0x006AE6B0, s32)
@@ -34,8 +37,10 @@
 #define g_trailName RE_ARRAY(0x006AE918, char)
 #define g_lineBuf RE_ARRAY(0x006AE960, char)
 
-#define g_cursorBmp RE_GLOBAL(0x006AE690, InsaneBitmap *)
-#define g_cursorPic RE_GLOBAL(0x006AE694, void *)
+RE_VAR(0x006AE690, InsaneBitmap *, g_cursorBmp);
+RE_VAR_DEF(0x006AE690, 0x4, InsaneBitmap *, g_cursorBmp);
+RE_VAR(0x006AE694, void *, g_cursorPic);
+RE_VAR_DEF(0x006AE694, 0x4, void *, g_cursorPic);
 #define g_cursorCur RE_GLOBAL(0x006AE698, s32)
 
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
@@ -79,17 +84,17 @@ s32 __cdecl FettGui_SetCursor(s32 cursor)
     // the image rect {0, 0, w, h} lives at ebp-0x14..-0x8 in the original; the MOUSE service passes it on
     // to Sprite_SetImage, which reads all four fields (w/h set below, after clipping)
     InsaneRect r = {0, 0, 0, 0};
-    u32 w = ((u32(__cdecl *)(void *, s32))g_pictSvc[5])(g_cursorPic, g_cursorCur);
-    u32 h = ((u32(__cdecl *)(void *, s32))g_pictSvc[6])(g_cursorPic, g_cursorCur);
+    u32 w = ((u32(__cdecl *)(void *, s32))g_animSvc[5])(g_cursorPic, g_cursorCur);
+    u32 h = ((u32(__cdecl *)(void *, s32))g_animSvc[6])(g_cursorPic, g_cursorCur);
     if (w > (u32)g_cursorBmp->width)
         w = g_cursorBmp->width;
     if (h > (u32)g_cursorBmp->height)
         h = g_cursorBmp->height;
-    ((void(__cdecl *)(void *, void *, s32, s32, s32, s32, s32, s32, s32, s32))g_pictSvc[2])(
+    ((void(__cdecl *)(void *, InsaneBitmap *, InsaneRect *, s32, s32, s32, s32, s32, s32, uintptr_t))g_animSvc[2])(
         g_cursorPic, g_cursorBmp, 0, 0, 0, -1, 0, g_cursorCur, 1, 0);
     r.w = (s32)w;
     r.h = (s32)h;
-    ((void(__cdecl *)(void *, InsaneRect *, s32, s32))g_boxSvc[2])(g_cursorBmp, &r, (s32)w / 2, (s32)h / 2);
+    ((void(__cdecl *)(void *, InsaneRect *, s32, s32))g_mouseSvc[2])(g_cursorBmp, &r, (s32)w / 2, (s32)h / 2);
     return old;
 }
 RE_HOOK(0x00507178, FettGui_SetCursor);
@@ -108,7 +113,7 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
         Crt_Strcpy(g_viewName, file);
     }
     Crt_Sprintf(path, "%s%s", dir, file);
-    void *f = ((OpenFn)g_fileSvc[0])(path, "rb");
+    void *f = ((OpenFn)g_fettFile_slots[0])(path, "rb");
     if (f == 0) {
         Insane_ErrorPrintf("Can't load view %s", path);
         if (keep == 0)
@@ -116,13 +121,13 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
         return -1;
     }
 #if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER) || defined(RE_FIXES)
-    f = option_PatchView(file, f, g_fileSvc);
+    f = option_PatchView(file, f, g_fettFile);
 #endif
     if (isSubView == 0)
         FettGui_EraseView();
     // header line (not used), then the base view line
-    ((GetsFn)g_fileSvc[8])(f, g_lineBuf, 199);
-    ((GetsFn)g_fileSvc[8])(f, g_lineBuf, 199);
+    ((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
+    ((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
     subDir[0] = 0;
     subName[0] = 0;
     Crt_Sscanf(g_lineBuf, "%s %s", subDir, subName);
@@ -134,8 +139,8 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
     }
     FettObject_ReadObjList(f, g_viewPicture, isSubView);
     FettApi_ShowAutoHideObjects(0);
-    ReadScriptFn readScript = (ReadScriptFn)((void **)g_scriptSvc)[5];
-    FreeFn freeScript = (FreeFn)((void **)g_scriptSvc)[2];
+    ReadScriptFn readScript = (ReadScriptFn)((void **)g_fettScript)[5];
+    FreeFn freeScript = (FreeFn)((void **)g_fettScript)[2];
     if (isSubView == 0) {
         g_viewScriptA = readScript(f, g_viewPicture);
         g_viewScriptB = readScript(f, g_viewPicture);
@@ -154,7 +159,7 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
         }
     }
     g_lineBuf[0] = 0;
-    ((GetsFn)g_fileSvc[8])(f, g_lineBuf, 199);
+    ((GetsFn)g_fettFile_slots[8])(f, g_lineBuf, 199);
     subDir[0] = 0;
     subName[0] = 0;
     Crt_Sscanf(g_lineBuf, "%s %s", subDir, subName);
@@ -164,7 +169,7 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
         Crt_Strcpy(g_trailDir, subDir);
         Crt_Strcpy(g_trailName, subName);
     }
-    ((Fn1)g_fileSvc[1])(f);
+    ((Fn1)g_fettFile_slots[1])(f);
     if (keep == 0)
         FettObject_Fn4eec5d();
     if (keep == 0)
@@ -180,11 +185,11 @@ s32 __cdecl FettView_Save(const char *dir, const char *file)
     Crt_Strcpy(g_viewDir, dir);
     Crt_Strcpy(g_viewName, file);
     Crt_Sprintf(path, "%s%s", dir, file);
-    void *f = ((OpenFn)g_fileSvc[0])(path, "wb");
+    void *f = ((OpenFn)g_fettFile_slots[0])(path, "wb");
     if (f == 0)
         return -1;
-    PrintfFn fprintf_ = (PrintfFn)g_fileSvc[10];
-    WriteScriptFn writeScript = (WriteScriptFn)((void **)g_scriptSvc)[6];
+    PrintfFn fprintf_ = (PrintfFn)g_fettFile_slots[10];
+    WriteScriptFn writeScript = (WriteScriptFn)((void **)g_fettScript)[6];
     fprintf_(f, "SWEETVIEW\t1\t0\n");
     fprintf_(f, "%s %s \n", g_baseDir, g_baseName);
     FettGui_SetCursor(2);
@@ -194,7 +199,7 @@ s32 __cdecl FettView_Save(const char *dir, const char *file)
     writeScript(f, g_viewScriptB, 3);
     writeScript(f, g_viewScriptC, 3);
     fprintf_(f, "%s %s \n", g_trailDir, g_trailName);
-    ((Fn1)g_fileSvc[1])(f);
+    ((Fn1)g_fettFile_slots[1])(f);
     return 0;
 }
 RE_HOOK(0x00506F6B, FettView_Save);

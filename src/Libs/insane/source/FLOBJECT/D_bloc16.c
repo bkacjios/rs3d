@@ -33,26 +33,40 @@ RE_FUNC(0x00533FF8, void, __cdecl, Image_Pack565Bgr, (u8 *dst, const u8 *rgba, s
 RE_FUNC(0x00533EFA, void, __cdecl, Image_Pack565, (u8 *dst, const u8 *rgba, s32 count));
 
 // ---- globals ----
-#define g_bl16Host            RE_GLOBAL(0x006B9E48, LecShareHost *)
-#define g_bl16HostParam       RE_GLOBAL(0x006B9E4C, void *)
-#define g_bl16Memory          RE_GLOBAL(0x006B9E40, MemoryVtbl *)
-#define g_bl16BitmapApi       RE_GLOBAL(0x006B9E44, BitmapVtbl *)
-#define g_bl16BlitHook        RE_GLOBAL(0x006B9E50, Bl16BlitFn)
-#define g_bl16LastBitmap      RE_GLOBAL(0x006B9E54, InsaneBitmap *)
-#define g_bl16CurBuf          RE_GLOBAL(0x006B9E58, u16 *)
-#define g_bl16PixelLookup     RE_GLOBAL(0x006B9E5C, u16 *)
+RE_VAR(0x006B9E48, LecShareHost *, g_bl16Host);
+RE_VAR_DEF(0x006B9E48, 0x4, LecShareHost *, g_bl16Host);
+RE_VAR(0x006B9E4C, void *, g_bl16HostParam);
+RE_VAR_DEF(0x006B9E4C, 0x4, void *, g_bl16HostParam);
+RE_VAR(0x006B9E40, MemoryVtbl *, g_bl16Memory);
+RE_VAR_DEF(0x006B9E40, 0x4, MemoryVtbl *, g_bl16Memory);
+RE_VAR(0x006B9E44, BitmapVtbl *, g_bl16BitmapApi);
+RE_VAR_DEF(0x006B9E44, 0x4, BitmapVtbl *, g_bl16BitmapApi);
+RE_VAR(0x006B9E50, Bl16BlitFn, g_bl16BlitHook);
+RE_VAR_DEF(0x006B9E50, 0x4, Bl16BlitFn, g_bl16BlitHook);
+RE_VAR(0x006B9E54, InsaneBitmap *, g_bl16LastBitmap);
+RE_VAR_DEF(0x006B9E54, 0x4, InsaneBitmap *, g_bl16LastBitmap);
+RE_VAR(0x006B9E58, u16 *, g_bl16CurBuf);
+RE_VAR_DEF(0x006B9E58, 0x4, u16 *, g_bl16CurBuf);
+RE_VAR(0x006B9E5C, u16 *, g_bl16PixelLookup);
+RE_VAR_DEF(0x006B9E5C, 0x4, u16 *, g_bl16PixelLookup);
 #define g_bl16LookupRedShift  RE_GLOBAL(0x006B9E60, s32)
 #define g_bl16LookupGreenShift RE_GLOBAL(0x006B9E64, s32)
 #define g_bl16LookupBlueShift RE_GLOBAL(0x006B9E68, s32)
 #define g_bl16BitmapType      RE_GLOBAL(0x006B9E6C, s32)
-#define g_bl16BitmapA         RE_GLOBAL(0x006B9E70, InsaneBitmap *)
-#define g_bl16BitmapB         RE_GLOBAL(0x006B9E74, InsaneBitmap *)
-#define g_bl16BitmapC         RE_GLOBAL(0x006B9E78, InsaneBitmap *)
+RE_VAR(0x006B9E70, InsaneBitmap *, g_bl16BitmapA);
+RE_VAR_DEF(0x006B9E70, 0x4, InsaneBitmap *, g_bl16BitmapA);
+RE_VAR(0x006B9E74, InsaneBitmap *, g_bl16BitmapB);
+RE_VAR_DEF(0x006B9E74, 0x4, InsaneBitmap *, g_bl16BitmapB);
+RE_VAR(0x006B9E78, InsaneBitmap *, g_bl16BitmapC);
+RE_VAR_DEF(0x006B9E78, 0x4, InsaneBitmap *, g_bl16BitmapC);
 #define g_bl16PixelCount      RE_GLOBAL(0x006B9E7C, s32)
-#define g_bl16Shown           RE_GLOBAL(0x006B9E80, u16 *)
+RE_VAR(0x006B9E80, u16 *, g_bl16Shown);
+RE_VAR_DEF(0x006B9E80, 0x4, u16 *, g_bl16Shown);
 #define g_bl16EmptyString     RE_ARRAY(0x006B9E84, char)
-#define g_bl16DeltaBuf0       RE_GLOBAL(0x007086C0, u16 *)
-#define g_bl16DeltaBuf1       RE_GLOBAL(0x00720AE0, u16 *)
+RE_VAR(0x007086C0, u16 *, g_bl16DeltaBuf0);
+RE_VAR_DEF(0x007086C0, 0x4, u16 *, g_bl16DeltaBuf0);
+RE_VAR(0x00720AE0, u16 *, g_bl16DeltaBuf1);
+RE_VAR_DEF(0x00720AE0, 0x4, u16 *, g_bl16DeltaBuf1);
 #define g_bl16PrevSeq         RE_GLOBAL(0x00635A30, s32)
 #define g_bl16TableWidth      RE_GLOBAL(0x0063592C, s32)
 #define g_bl16MotionVectors   RE_ARRAY(0x00635530, s16)    // 255 (x, y) pairs
@@ -63,8 +77,8 @@ RE_FUNC(0x00533EFA, void, __cdecl, Image_Pack565, (u8 *dst, const u8 *rgba, s32 
 #define g_bl16MvOffsetTable   RE_ARRAY(0x00728B00, s16)
 #define g_bl16Glyph4          RE_ARRAY(0x00720B00, Bl16Glyph4)
 #define g_bl16Glyph8          RE_ARRAY(0x007086E0, Bl16Glyph8)
-#define g_bl16Module          RE_GLOBAL(0x00635500, LecModule)
-#define g_bl16Flobdec         RE_GLOBAL(0x00635510, FlobdecVtbl)
+RE_VAR(0x00635500, LecModule, g_bl16Module);
+RE_VAR(0x00635510, FlobdecVtbl, g_bl16Flobdec);
 #define g_bitMaskTable        RE_ARRAY(0x00635CB0, u32)
 #define g_mulDiv255Table      RE_ARRAY(0x005C27F0, u8)     // [a * 256 + b] = a * b / 255
 #define g_bitmapBlendSrcRows  RE_ARRAY(0x006B9E88, u8)
@@ -594,13 +608,18 @@ RE_HOOK(0x0052E2D0, Bl16_DecodeHalfRes8);
 //   0xfd        2  fill with a colour of the colour table
 //   0xfe        3  fill with a raw colour
 //   0xff        1  split into four                                   (2x2: four raw pixels, as 0xf8)
-#define g_bl16MvOffsets   RE_GLOBAL(0x00708698, const s16 *)      // offsets in pixels of the opcodes 0x00..0xf4
-#define g_bl16Glyphs8     RE_GLOBAL(0x0070869C, const Bl16Glyph8 *)
-#define g_bl16ParamColors RE_GLOBAL(0x007086A0, const u8 *)       // biased by -2 * 0xf9, so that the opcode indexes it
+RE_VAR(0x00708698, const s16 *, g_bl16MvOffsets);  // offsets in pixels of the opcodes 0x00..0xf4
+RE_VAR_DEF(0x00708698, 0x4, const s16 *, g_bl16MvOffsets);
+RE_VAR(0x0070869C, const Bl16Glyph8 *, g_bl16Glyphs8);
+RE_VAR_DEF(0x0070869C, 0x4, const Bl16Glyph8 *, g_bl16Glyphs8);
+RE_VAR(0x007086A0, const u8 *, g_bl16ParamColors);  // biased by -2 * 0xf9, so that the opcode indexes it
+RE_VAR_DEF(0x007086A0, 0x4, const u8 *, g_bl16ParamColors);
 #define g_bl16PrevOffset  RE_GLOBAL(0x007086A4, s32)              // bytes from a block to the same place in the previous frame
 #define g_bl16Prev2Offset RE_GLOBAL(0x007086B4, s32)              // ... and in the frame before that
-#define g_bl16ColorTable  RE_GLOBAL(0x007086B8, const u16 *)
-#define g_bl16Glyphs4     RE_GLOBAL(0x007086BC, const Bl16Glyph4 *)
+RE_VAR(0x007086B8, const u16 *, g_bl16ColorTable);
+RE_VAR_DEF(0x007086B8, 0x4, const u16 *, g_bl16ColorTable);
+RE_VAR(0x007086BC, const Bl16Glyph4 *, g_bl16Glyphs4);
+RE_VAR_DEF(0x007086BC, 0x4, const Bl16Glyph4 *, g_bl16Glyphs4);
 
 // Stream values and pixel pairs are unaligned.
 static inline u16 Bl16_Load16(const u8 *p) { u16 v; memcpy(&v, p, sizeof v); return v; }
@@ -1378,3 +1397,14 @@ s32 __cdecl Bitmap_PackFromRGBA(u8 *dst, InsaneBitmap *bm, s32 count, u32 *palet
     return 0;
 }
 RE_HOOK(0x0053000E, Bitmap_PackFromRGBA);
+
+RE_VAR_DATA(0x00635500, 0x10, LecModule, g_bl16Module,
+{
+    (void*)Bl16_Register, (void*)Bl16_Unregister, (void*)Bl16_Startup, (void*)Bl16_Shutdown,
+});
+
+RE_VAR_DATA(0x00635510, 0x20, FlobdecVtbl, g_bl16Flobdec,
+{
+    (void*)Bl16_Describe, (void*)Bl16_GetTag, (void*)Bl16_GetFlags, (void*)Bl16_Reset, (void*)Bl16_SetHeader,
+    (void*)Bl16_DecodeEntry, (void*)Bl16_Fn18, (void*)Bl16_GetInfo,
+});

@@ -6,7 +6,8 @@
 // (GameObj handlers receive it as MSG_CREATE data). Actors can be tied to the mission script state:
 // a game flag and a counter threshold gate their creation (Actor_CheckSpawnCondition), and when they
 // die or survive they set a flag and/or add to counters (Actor_ApplyEventResult).
-#include "Objects/objects.h"
+#include "Objects/Flyers.h"
+#include "Objects/Ground.h"
 
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\WorldObjects.c";
@@ -57,10 +58,12 @@ enum ActorType : u16 {
 };
 typedef enum ActorType ActorType;
 
-// Fields of the actor record that WorldObjects.c reads. The record is a u16 type at +0, the spawned object
-// id at +6, then type specific data. The trigger fields differ for ACTOR_OBJ_GENERATOR.
 static inline u16 ActorType_Of(const void* a) { return *((const u16*)(a)); }
-#define ActorField(T, a, off) (*(T*)((u8*)(a) + (off)))
+// Most actors that can be shot have this word after their ObjActor part.
+typedef struct ShootableActor {
+    ObjActor base;
+    s32 removeWhenFar;  // +0x88
+} ShootableActor;
 
 // ---- Actor_LoadModels ---------------------------------------------------------------------------------------------
 
@@ -89,15 +92,15 @@ s32 __cdecl Actor_LoadModels(void)
     Actor_memset((void*)RE_ADDR(0x007041C0), 1, 6);
     Actor_memset((void*)&g_ActorModelLoaded[0], 0, 0x53);
     Actor_memset((void*)&g_TrooperAnim[0], 0xff, 0x10);
-    u8* table = (u8*)g_LevelActors;
-    for (u32 n = 0; n < *(u32*)table; n++) {
-        u8* rec = (*(u8***)(table + 4))[n];
-        if (rec[3] != 0 && 0)
+    LevelActorTable* table = g_LevelActors;
+    for (u32 n = 0; n < table->numActors; n++) {
+        LevelActor* rec = table->actors[n];
+        if (rec->unk_03 != 0 && 0)
             continue;             // constant false in the original
         const char* prefix = (const char*)RE_ADDR(0x0064C45C);
         bool whole = true;        // load the package as one block (the shield and the power up are not)
         tint = NULL;
-        u32 type = *(u16*)rec;
+        u32 type = rec->type;
         if (g_ActorModelLoaded[type] != 0)
             continue;
         g_ActorModelLoaded[type] = 1;
@@ -123,7 +126,7 @@ s32 __cdecl Actor_LoadModels(void)
             case 0x2e: prefix = "reb_stuff/"; name = "r_combat"; break;
             case 0x32:
                 prefix = "gnrc_stuff/";
-                name = ActorField(s32, rec, 0x70) != 0 ? "shield_h" : "shield";
+                name = ((ShieldActor*)rec)->modelH != 0 ? "shield_h" : "shield";
                 whole = false;
                 break;
             case 0x37:
@@ -193,7 +196,7 @@ s32 __cdecl Actor_LoadModels(void)
                 g_ActorModelLoaded[0x27] = 0;
                 s32 craft = 2;
                 name = "wmxwng";
-                switch ((u32)(ActorField(s32, rec, 0x8c) - 1)) {
+                switch ((u32)(((WingmanActor*)rec)->kind - 1)) {
                 case 0: name = "wmywng"; craft = 3; break;
                 case 1: name = "wmawng"; craft = 0; break;
                 case 2: name = "wmvwng"; craft = 1; break;
@@ -262,46 +265,46 @@ u16 __cdecl Actor_Spawn(void* actor)
     u16 list;
     switch (ActorType_Of(actor)) {
     case ACTOR_TIE_FIGHTER: case ACTOR_TIE_INTERCEPTOR: case ACTOR_TIE_BOMBER: case 0x29: case 0x43:
-        list = Obj_Create((void*)Tie_Handler, actor, 2, prioBig); break;
+        list = Obj_Create((void*)Tie_Handler, actor, OBJF_EXT_MEM, prioBig); break;
     case ACTOR_GUN_TURRET: case ACTOR_MISSILE_TURRET: case 0x28: case 0x41: case 0x42:
-        list = Obj_Create((void*)Turret_Handler, actor, 2, prioHeavy); break;
-    case ACTOR_PROBE_DROID: list = Obj_Create((void*)ProbeDroid_Handler, actor, 4, prioBig); break;
-    case ACTOR_ATAT:        list = Obj_Create((void*)Atat_Handler, actor, 2, prioBig); break;
-    case ACTOR_SOUND_BOX:   list = Obj_Create((void*)SoundBox_Handler, actor, 1, prioLow); break;
-    default:                list = Obj_Create((void*)WorldActor_Handler, actor, 1, prioStatic); break;
+        list = Obj_Create((void*)Turret_Handler, actor, OBJF_EXT_MEM, prioHeavy); break;
+    case ACTOR_PROBE_DROID: list = Obj_Create((void*)ProbeDroid_Handler, actor, OBJF_NO_MEM, prioBig); break;
+    case ACTOR_ATAT:        list = Obj_Create((void*)Atat_Handler, actor, OBJF_EXT_MEM, prioBig); break;
+    case ACTOR_SOUND_BOX:   list = Obj_Create((void*)SoundBox_Handler, actor, OBJF_SMALL_MEM, prioLow); break;
+    default:                list = Obj_Create((void*)WorldActor_Handler, actor, OBJF_SMALL_MEM, prioStatic); break;
     case ACTOR_DESTROYABLE:
-        // object flags: bit 0 plus a priority-like field (3 - difficulty at actor +0x88) in the upper bits
+        // object flags: bit 0 plus a priority-like field (3 - difficulty at the actor's side) in the upper bits
         list = Obj_Create((void*)Destroyable_Handler, actor,
-                          (u16)(((3 - (s16)ActorField(s32, actor, 0x88)) * 0x40) | 1), prioStatic);
+                          (u16)(((3 - (s16)((DestroyableActor*)actor)->side) * 0x40) | OBJF_SMALL_MEM), prioStatic);
         break;
-    case ACTOR_OBJ_GENERATOR: list = Obj_Create((void*)ObjGen_Handler, actor, 1, prioLow); break;
-    case ACTOR_ATST:        list = Obj_Create((void*)Atst_Handler, actor, 2, prioBig); break;
-    case ACTOR_YACHT:       list = Obj_Create((void*)Yacht_Handler, actor, 4, prioBig); break;
+    case ACTOR_OBJ_GENERATOR: list = Obj_Create((void*)ObjGen_Handler, actor, OBJF_SMALL_MEM, prioLow); break;
+    case ACTOR_ATST:        list = Obj_Create((void*)Atst_Handler, actor, OBJF_EXT_MEM, prioBig); break;
+    case ACTOR_YACHT:       list = Obj_Create((void*)Yacht_Handler, actor, OBJF_NO_MEM, prioBig); break;
     case ACTOR_SHUTTLE: case ACTOR_SHUTTLE_B: case 0x48: case 0x4d:
-        list = Obj_Create((void*)Shuttle_Handler, actor, 2, prioBig); break;
-    case ACTOR_TANK_DROID:  list = Obj_Create((void*)TankDroid_Handler, actor, 2, prioBig); break;
-    case ACTOR_WINGMAN:     list = Obj_Create((void*)Wingman_Handler, actor, 2, prioMid); break;
-    case ACTOR_RADAR_DISH:  list = Obj_Create((void*)RadarDish_Handler, actor, 2, prioMid); break;
+        list = Obj_Create((void*)Shuttle_Handler, actor, OBJF_EXT_MEM, prioBig); break;
+    case ACTOR_TANK_DROID:  list = Obj_Create((void*)TankDroid_Handler, actor, OBJF_EXT_MEM, prioBig); break;
+    case ACTOR_WINGMAN:     list = Obj_Create((void*)Wingman_Handler, actor, OBJF_EXT_MEM, prioMid); break;
+    case ACTOR_RADAR_DISH:  list = Obj_Create((void*)RadarDish_Handler, actor, OBJF_EXT_MEM, prioMid); break;
     case ACTOR_CONVOY_A: case ACTOR_CONVOY_B: case ACTOR_CONVOY_C:
-        list = Obj_Create((void*)Convoy_Handler, actor, 2, prioMid); break;
+        list = Obj_Create((void*)Convoy_Handler, actor, OBJF_EXT_MEM, prioMid); break;
     case 0x2f: case 0x30: case 0x31: case 0x34: case 0x35:
-        list = Obj_Create((void*)Train_Handler, actor, 2, prioLow); break;
-    case ACTOR_SHIELD:      list = Obj_Create((void*)Shield_Handler, actor, 4, prioLow); break;
+        list = Obj_Create((void*)Train_Handler, actor, OBJF_EXT_MEM, prioLow); break;
+    case ACTOR_SHIELD:      list = Obj_Create((void*)Shield_Handler, actor, OBJF_NO_MEM, prioLow); break;
     case 0x33: case 0x36: case 0x44: case 0x4b: case 0x4f:
-        list = Obj_Create((void*)NonDestructible_Handler, actor, 1, prioStatic); break;
-    case ACTOR_DEVASTATOR:  list = Obj_Create((void*)Devastator_Handler, actor, 4, prioBig); break;
+        list = Obj_Create((void*)NonDestructible_Handler, actor, OBJF_SMALL_MEM, prioStatic); break;
+    case ACTOR_DEVASTATOR:  list = Obj_Create((void*)Devastator_Handler, actor, OBJF_NO_MEM, prioBig); break;
     case ACTOR_TROOPER_A: case ACTOR_TROOPER_B: case ACTOR_TROOPER_C: case ACTOR_TROOPER_D:
-        list = Obj_Create((void*)Trooper_Handler, actor, 2, prioBig); break;
-    case ACTOR_ATTACK_CRAFT_A: list = Obj_Create((void*)AttackCraft_Handler, actor, 4, prioBig); break;
-    case ACTOR_ATTACK_CRAFT_B: list = Obj_Create((void*)AttackCraft_Handler, actor, 4, prioMid); break;
-    case ACTOR_VEHICLE:     list = Obj_Create((void*)Vehicle_Handler, actor, 2, prioStatic); break;
-    case ACTOR_ATPT:        list = Obj_Create((void*)Atpt_Handler, actor, 2, prioBig); break;
-    case ACTOR_POWER_GENERATOR: list = Obj_Create((void*)PowerGen_Handler, actor, 4, prioLow); break;
-    case ACTOR_TECH_ITEM:   list = Obj_Create((void*)TechItem_Handler, actor, 1, prioLow); break;
+        list = Obj_Create((void*)Trooper_Handler, actor, OBJF_EXT_MEM, prioBig); break;
+    case ACTOR_ATTACK_CRAFT_A: list = Obj_Create((void*)AttackCraft_Handler, actor, OBJF_NO_MEM, prioBig); break;
+    case ACTOR_ATTACK_CRAFT_B: list = Obj_Create((void*)AttackCraft_Handler, actor, OBJF_NO_MEM, prioMid); break;
+    case ACTOR_VEHICLE:     list = Obj_Create((void*)Vehicle_Handler, actor, OBJF_EXT_MEM, prioStatic); break;
+    case ACTOR_ATPT:        list = Obj_Create((void*)Atpt_Handler, actor, OBJF_EXT_MEM, prioBig); break;
+    case ACTOR_POWER_GENERATOR: list = Obj_Create((void*)PowerGen_Handler, actor, OBJF_NO_MEM, prioLow); break;
+    case ACTOR_TECH_ITEM:   list = Obj_Create((void*)TechItem_Handler, actor, OBJF_SMALL_MEM, prioLow); break;
     }
     f32 dt = 1.0f / 30.0f;  // 0x3d088889: the first UPDATE the new object gets
     if (list != 0xffff) {
-        ActorField(u16, actor, 6) = list;
+        ((LevelActor*)actor)->objId = list;
         msg_SendToList(list, MSG_UPDATE, &dt);
     }
     return list;
@@ -337,22 +340,22 @@ s32 Actor_IsScenery(void* actor)
 // points to a struct whose +0xC is the actor record. Returns the object id (0xffff = not created).
 u32 __cdecl Actor_SpawnAlt(void* holder)
 {
-    void* actor = ActorField(void*, holder, 0xc);
+    void* actor = ((SpawnAltParams*)holder)->clone;
     u16 list = 0xffff;
     switch (ActorType_Of(actor)) {
     case ACTOR_TIE_FIGHTER: case ACTOR_TIE_INTERCEPTOR: case ACTOR_TIE_BOMBER: case 0x29: case 0x43:
-        list = Obj_CreateAlt((void*)Tie_Handler, holder, 0x22, 'U'); break;
-    case ACTOR_ATST:  list = Obj_CreateAlt((void*)Atst_Handler, holder, 0x22, 'U'); break;
-    case ACTOR_YACHT: list = Obj_CreateAlt((void*)Yacht_Handler, holder, 0x22, 'U'); break;
+        list = Obj_CreateAlt((void*)Tie_Handler, holder, OBJF_EXT_MEM | OBJF_CLONE, 'U'); break;
+    case ACTOR_ATST:  list = Obj_CreateAlt((void*)Atst_Handler, holder, OBJF_EXT_MEM | OBJF_CLONE, 'U'); break;
+    case ACTOR_YACHT: list = Obj_CreateAlt((void*)Yacht_Handler, holder, OBJF_EXT_MEM | OBJF_CLONE, 'U'); break;
     case ACTOR_SHUTTLE: case ACTOR_SHUTTLE_B: case 0x48: case 0x4d:
-        list = Obj_CreateAlt((void*)Shuttle_Handler, holder, 0x22, 'U'); break;
+        list = Obj_CreateAlt((void*)Shuttle_Handler, holder, OBJF_EXT_MEM | OBJF_CLONE, 'U'); break;
     case ACTOR_TROOPER_A: case ACTOR_TROOPER_B: case ACTOR_TROOPER_C: case ACTOR_TROOPER_D:
-        list = Obj_CreateAlt((void*)Trooper_Handler, holder, 0x22, 'U'); break;
+        list = Obj_CreateAlt((void*)Trooper_Handler, holder, OBJF_EXT_MEM | OBJF_CLONE, 'U'); break;
     default: break;
     }
     f32 dt = 1.0f / 30.0f;
     if (list != 0xffff) {
-        ActorField(u16, actor, 6) = list;
+        ((LevelActor*)actor)->objId = list;
         msg_SendToList(list, MSG_UPDATE, &dt);
     }
     return list;
@@ -367,15 +370,15 @@ s32 __cdecl Actor_GetStageCount(void* actor)
     switch (ActorType_Of(actor)) {
     case 0x00: case 0x52: case 0x14: case 0x18: case 0x4c:
         return 1;
-    case 0x19: return 2 - (ActorField(s32, actor, 0x40) != 0);
+    case 0x19: return 2 - (((ObjGenActor*)actor)->stageFlag != 0);
     case 0x32: case 0x33: case 0x36: case 0x44: case 0x4b: case 0x4f:
-        return 2 - (ActorField(s32, actor, 0x6c) != 0);
+        return 2 - (((ShieldActor*)actor)->removeWhenFar != 0);
     case 0x0c: case 0x0d: case 0x0e: case 0x0f: case 0x12: case 0x13: case 0x1e: case 0x1f: case 0x21:
     case 0x24: case 0x25: case 0x27: case 0x28: case 0x29: case 0x2a: case 0x2b: case 0x2c: case 0x2d:
     case 0x2e: case 0x2f: case 0x30: case 0x31: case 0x34: case 0x35: case 0x37: case 0x3b: case 0x3c:
     case 0x3d: case 0x3e: case 0x40: case 0x41: case 0x42: case 0x43: case 0x46: case 0x47: case 0x48:
     case 0x4a: case 0x4d: case 0x50:
-        return 2 - (ActorField(s32, actor, 0x88) != 0);
+        return 2 - (((ShootableActor*)actor)->removeWhenFar != 0);
     default: return 0;
     }
 }
@@ -416,17 +419,17 @@ s32 __cdecl Actor_CheckSpawnCondition(void* actor)
     static const char kCounterExpr[] = "p->ValidateCounter > 0 && p->ValidateCounter <= MAX_GAME_COUNTERS";
     switch (ActorType_Of(actor)) {
     case 0x19:
-        return SpawnGateOpen(ActorField(s32, actor, 0x34), ActorField(s32, actor, 0x38), ActorField(s32, actor, 0x3c),
+        return SpawnGateOpen(((ObjGenActor*)actor)->flag, ((ObjGenActor*)actor)->counter, ((ObjGenActor*)actor)->counterMin,
                              0x3a6, 0x3ac, kFlagExpr, kCounterExpr);
     case 0x33: case 0x36: case 0x44: case 0x4b: case 0x4c: case 0x4f:
-        return SpawnGateOpen(ActorField(s32, actor, 0x60), ActorField(s32, actor, 0x64), ActorField(s32, actor, 0x68),
+        return SpawnGateOpen(((ObjActor*)actor)->removeFlag, ((ObjActor*)actor)->removeCounter, ((ObjActor*)actor)->removeLimit,
                              0x394, 0x39a, kFlagExpr, kCounterExpr);
     case 0x0c: case 0x0d: case 0x0e: case 0x0f: case 0x12: case 0x13: case 0x14: case 0x1e: case 0x1f:
     case 0x21: case 0x24: case 0x25: case 0x27: case 0x28: case 0x29: case 0x2a: case 0x2b: case 0x2c:
     case 0x2d: case 0x2e: case 0x2f: case 0x30: case 0x31: case 0x32: case 0x34: case 0x35: case 0x37:
     case 0x3b: case 0x3c: case 0x3d: case 0x3e: case 0x40: case 0x41: case 0x42: case 0x43: case 0x46:
     case 0x47: case 0x48: case 0x4a: case 0x4d: case 0x50: case 0x52:
-        return SpawnGateOpen(ActorField(s32, actor, 0x60), ActorField(s32, actor, 0x64), ActorField(s32, actor, 0x68),
+        return SpawnGateOpen(((ObjActor*)actor)->removeFlag, ((ObjActor*)actor)->removeCounter, ((ObjActor*)actor)->removeLimit,
                              0x37d, 0x383, kFlagExpr, kCounterExpr);
     default:
         return 1;
@@ -454,15 +457,6 @@ void __cdecl Actor_ApplyFlags(s32 flag, s32 state, s32 counter, s32 delta, s32 c
 }
 RE_HOOK(0x004C1717, Actor_ApplyFlags);
 
-// One outcome block of an actor: bump a counter and set a flag.
-typedef struct ActorOutcome ActorOutcome;
-struct ActorOutcome {
-    s32 modCounter;  // counter index (0 = none)
-    s32 modDelta;
-    s32 setFlag;     // flag index (0 = none)
-    s32 setFlagTo;   // 0 or 1
-};
-
 // 0x004C17FD: applies the outcome of an actor that was killed (success == 1) or that expired.
 // Verified against the disassembly (the 19 vs 13 conditional branches are the original's repeated
 // compares of the same value; the compiler merges them).
@@ -471,19 +465,20 @@ void __cdecl Actor_ApplyEventResult(void* actor, u8 success)
 {
     ActorOutcome* outcomes;
     if (ActorType_Of(actor) == ACTOR_TRIGGER) {
-        outcomes = &ActorField(ActorOutcome, actor, 0x38);
-        s32 flag = ActorField(s32, actor, 0x28);
+        TriggerActor* t = actor;
+        outcomes = t->outcomes;
+        s32 flag = t->flag;
         if (flag != 0) {
             CheckFlagRange(flag, "p->ValidateFlag > 0 && p->ValidateFlag <= MAX_GAME_FLAGS", 0x409);
             if (g_GameFlags[flag] == 0) return;
         }
-        s32 counter = ActorField(s32, actor, 0x2c);
+        s32 counter = t->counter;
         if (counter != 0) {
             CheckCounterRange(counter, "p->ValidateCounter > 0 && p->ValidateCounter <= MAX_GAME_COUNTERS", 0x410);
-            if (g_GameCounters[counter] < ActorField(s32, actor, 0x30)) return;
+            if (g_GameCounters[counter] < t->counterMin) return;
         }
     } else if (ActorType_Of(actor) == ACTOR_OBJ_GENERATOR) {
-        outcomes = &ActorField(ActorOutcome, actor, 0x48);
+        outcomes = ((ObjGenActor*)actor)->outcomes;
     } else {
         return;
     }

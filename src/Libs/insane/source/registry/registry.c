@@ -14,16 +14,18 @@
 #include "sdl/registry.h"   // RE_SDL: rogue_re.ini
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_regHost           RE_GLOBAL(0x006CF660, LecShareHost *)
-#define g_regHostParam      RE_GLOBAL(0x006CF664, void *)
+RE_VAR(0x006CF660, LecShareHost *, g_regHost);
+RE_VAR_DEF(0x006CF660, 0x4, LecShareHost *, g_regHost);
+RE_VAR(0x006CF664, void *, g_regHostParam);
+RE_VAR_DEF(0x006CF664, 0x4, void *, g_regHostParam);
 #define g_regRootKey        RE_ARRAY(0x006398C8, char)     // [104] "Software"
 #define g_regCompany        RE_ARRAY(0x00639930, char)     // [104] "LucasArts Entertainment Company"
 #define g_regProduct        RE_ARRAY(0x00639998, char)     // [104] "Generic Product"
 #define g_regVersion        RE_ARRAY(0x00639A00, char)     // [104] "v1.0"
 #define g_regClass          RE_ARRAY(0x006CF668, char)     // 4 empty class strings, 4 bytes apart
 
-#define g_regModuleTable    RE_ARRAY(0x00639A68, void *)   // LECMODULE=insane_registry
-#define g_regTable          RE_ARRAY(0x00639A78, void *)   // REGISTRY=insane (RegistryVtbl)
+RE_VAR(0x00639A68, void *[4], g_regModuleTable);  // LECMODULE=insane_registry
+RE_VAR(0x00639A78, void *[7], g_regTable);  // REGISTRY=insane (RegistryVtbl)
 #define kNameModule         RE_ARRAY(0x00639A94, char)     // "LECMODULE=insane_registry"
 #define kNameRegistry       RE_ARRAY(0x00639AB0, char)     // "REGISTRY=insane"
 
@@ -179,3 +181,15 @@ s32 __cdecl Registry_ReadValue(const char *name)
     return value;
 }
 RE_HOOK(0x00552895, Registry_ReadValue);
+
+extern s32 __cdecl Timer_Register();
+RE_VAR_DATA(0x00639A68, 0x10, void *[4], g_regModuleTable,
+{
+    (void*)Timer_Register, (void*)Registry_Unregister, (void*)Registry_Startup, (void*)Registry_Shutdown,
+});
+
+RE_VAR_DATA(0x00639A78, 0x1c, void *[7], g_regTable,
+{
+    (void*)Registry_SetEntry, (void*)Registry_ReadValue, (void*)Registry_WriteValue, (void*)Registry_ReadData,
+    (void*)Registry_WriteData, (void*)Registry_ReadData, (void*)Registry_WriteString,
+});

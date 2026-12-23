@@ -51,6 +51,6 @@ const char* option_Help(const char* button);            // explanation line, NUL
 
 // ---- changing a page while it is loaded ----
 // What is in the file, what takes its place, and how often it is there (0: once, -1: any number).
-typedef struct PageEdit { const char *from, *to; int count; } PageEdit;
+typedef struct PageEdit { const char *from, * to; int count; } PageEdit;
 char* option_PageText(const char* file, unsigned size);
 char* option_EditText(char* text, const PageEdit* edits, unsigned count, const char* name);

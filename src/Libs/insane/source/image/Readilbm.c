@@ -8,17 +8,24 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
 typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
 
-static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
-{
-    void *p;
-    memcpy(&p, (const u8 *)base + off, sizeof p);
-    return p;
-}
+// Decoder state (0x1c0 bytes with 4-byte pointers)
+typedef struct IlbmState {
+    s32 unk0;
+    u8 bmhd[0x14];        // +0x04
+    u32 chunk[2];         // +0x18 current chunk: id, size
+    void *file;           // +0x20
+    u32 form;             // +0x24 'ILBM' or 'PBM '
+    s32 frames;           // +0x28 frames read
+    s32 chain;            // +0x2c ImgAuto_CountChain()
+    char name[200];
+    char nextName[200];   // scratch: name of the next file of the chain
+} IlbmState;
 
 s32 __cdecl ImgIlbm_Open(void **handle, const char *name);
 s32 __cdecl ImgIlbm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette);
@@ -32,19 +39,25 @@ RE_FUNC(0x0053CF6F, s32, __cdecl, ImgAuto_ChainName, (char *dst, const char *src
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 
 // ---- ImgIlbm: Startup acquires the services, Shutdown releases them ----
-#define ImgIlbm_host RE_GLOBAL(0x006C5420, LecShareHost *)
-#define ImgIlbm_param RE_GLOBAL(0x006C5BF8, void *)
+RE_VAR(0x006C5420, LecShareHost *, ImgIlbm_host);
+RE_VAR_DEF(0x006C5420, 0x4, LecShareHost *, ImgIlbm_host);
+RE_VAR(0x006C5BF8, void *, ImgIlbm_param);
+RE_VAR_DEF(0x006C5BF8, 0x4, void *, ImgIlbm_param);
+RE_VAR(0x006C5418, MemoryVtbl *, ilbmMem);
+RE_VAR_DEF(0x006C5418, 0x4, MemoryVtbl *, ilbmMem);
+RE_VAR(0x006C541C, FilioVtbl *, g_ilbmFile);
+RE_VAR_DEF(0x006C541C, 0x4, FilioVtbl *, g_ilbmFile);
 // 0053bb67
 s32 __cdecl ImgIlbm_Startup(void)
 {
-    RE_GLOBAL(0x006C5418, void *) = ImgIlbm_host->Acquire(STR(RE_ADDR(0x006375C8)), ImgIlbm_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C541C, void *) = ImgIlbm_host->Acquire(STR(RE_ADDR(0x006375DC)), ImgIlbm_param);   // "FILE.io"
+    RE_VIEW(void *, ilbmMem) = ImgIlbm_host->Acquire(STR(RE_ADDR(0x006375C8)), ImgIlbm_param);   // "MEMORY.workspace"
+    RE_VIEW(void *, g_ilbmFile) = ImgIlbm_host->Acquire(STR(RE_ADDR(0x006375DC)), ImgIlbm_param);   // "FILE.io"
     
-    if (RE_GLOBAL(0x006C5418, void *) == 0) {
+    if (RE_VIEW(void *, ilbmMem) == 0) {
         ImgIlbm_host->Error(STR(RE_ADDR(0x006375E4)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C541C, void *) == 0) {
+    else if (RE_VIEW(void *, g_ilbmFile) == 0) {
         ImgIlbm_host->Error(STR(RE_ADDR(0x00637618)));
         return -1;
     }
@@ -55,8 +68,8 @@ RE_HOOK(0x0053BB67, ImgIlbm_Startup);
 // 0053bbe4
 void __cdecl ImgIlbm_Shutdown(void)
 {
-    ImgIlbm_host->Release(RE_GLOBAL(0x006C5418, void *));
-    ImgIlbm_host->Release(RE_GLOBAL(0x006C541C, void *));
+    ImgIlbm_host->Release(RE_VIEW(void *, ilbmMem));
+    ImgIlbm_host->Release(RE_VIEW(void *, g_ilbmFile));
 }
 RE_HOOK(0x0053BBE4, ImgIlbm_Shutdown);
 
@@ -65,9 +78,9 @@ void __cdecl ImgIlbm_Close(void **handle)
 {
     void *h = *handle;
     if (h != 0) {
-        ((FreeFn)RE_GLOBAL(0x006C541C, void **)[1])(RdPtr(h, 0x20));
+        ((FreeFn)RE_VIEW(void**, g_ilbmFile)[1])(((IlbmState *)h)->file);
         if (h != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C5418, void **)[1])(h, STR(RE_ADDR(0x006378D8)), 319);
+            ((MemFreeFn)RE_VIEW(void**, ilbmMem)[1])(h, STR(RE_ADDR(0x006378D8)), 319);
         *handle = 0;
     }
 }
@@ -92,8 +105,6 @@ typedef void *(__cdecl * FileOpenFn)(const char *name, const char *mode);
 typedef s32(__cdecl * FileReadFn)(void *file, void *buf, s32 n);
 typedef void(__cdecl * FileCloseFn)(void *file);
 
-static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8 *)base + off, 4); return v; }
-
 // 0053bccd: ".lbm", or (pass != 0) an IFF "FORM....ILBM" header.
 s32 __cdecl ImgIlbm_Accepts(const char *name, s32 pass)
 {
@@ -101,7 +112,7 @@ s32 __cdecl ImgIlbm_Accepts(const char *name, s32 pass)
     if (len > 4 && Crt_Stricmp(name + (len - 4), STR(RE_ADDR(0x006377D0))) == 0)
         return 1;
     if (pass != 0) {
-        void **file = RE_GLOBAL(0x006C541C, void **);
+        void **file = RE_VIEW(void**, g_ilbmFile);
         void *f = ((FileOpenFn)file[0])(name, STR(RE_ADDR(0x006377D8)));
         if (f) {
             u8 header[12];
@@ -126,7 +137,7 @@ s32 __cdecl ImgIlbm_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u3
     if (height)
         *height = *(const s16 *)(h + 6);
     if (extra)
-        *extra = (u32)RdS32(h, 0x2c);
+        *extra = (u32)((const IlbmState *)handle)->chain;
     if (rate)
         *rate = 100000;
     if (pixelKind)
@@ -137,7 +148,6 @@ RE_HOOK(0x0053C086, ImgIlbm_GetInfo);
 
 
 // ---- IFF decoding helpers -------------------------------------------------------------------------
-#define g_ilbmFile RE_GLOBAL(0x006C541C, FilioVtbl *)
 static inline s32 IlbmGetc(void *file) { return ((s32(__cdecl *)(void *))((void **)g_ilbmFile)[0x2c / 4])(file); }
 
 // 0053c378: reads a chunk id and a size (both 32 bit big endian) into chunk[0], chunk[1].
@@ -291,42 +301,38 @@ RE_HOOK(0x0053C64F, ImgIlbm_ReadIlbmRows);
 // ---- Open / GetFrame ----------------------------------------------------------------------------------
 // Decoder state (0x1c0 bytes): +4 BMHD (20 bytes), +0x18 current chunk (id, size), +0x20 file,
 // +0x24 form type ('ILBM' or 'PBM '), +0x28 frames read, +0x2c chain count, +0x30 name, +0xf8 next name.
-#define ilbmMem RE_GLOBAL(0x006C5418, MemoryVtbl *)
 #define FOURCC(a, b, c, d) (((u32)(a) << 24) | ((u32)(b) << 16) | ((u32)(c) << 8) | (u32)(d))
-
-static inline u32 IlbmU32(const u8 *h, int off) { u32 v; memcpy(&v, h + off, 4); return v; }
 
 // 0053bd92: -0x6a no BMHD chunk, -0x66 not an ILBM or PBM, -0x67 cannot open, -0x65 no memory
 s32 __cdecl ImgIlbm_Open(void **handle, const char *name)
 {
     s32 r = 0;
-    u8 *h = ilbmMem->Alloc(0x1c0, STR(RE_ADDR(0x006377EC)), 0xf2);
+    IlbmState *h = ilbmMem->Alloc(sizeof(IlbmState), STR(RE_ADDR(0x006377EC)), 0xf2);
     if (h == 0) {
         ImgIlbm_host->Error(STR(RE_ADDR(0x006378A8)));
         return -0x65;
     }
     void *file = g_ilbmFile->Open(name, STR(RE_ADDR(0x00637814)));
-    memcpy(h + 0x20, &file, 4);
+    h->file = file;
     if (file != 0) {
         g_ilbmFile->Seek(file, 0, 2);
         s32 size = g_ilbmFile->Tell(file);
         g_ilbmFile->Seek(file, 8, 0);
         u32 b0 = (u32)IlbmGetc(file), b1 = (u32)IlbmGetc(file), b2 = (u32)IlbmGetc(file), b3 = (u32)IlbmGetc(file);
         u32 form = b0 << 24 | b1 << 16 | b2 << 8 | b3;
-        memcpy(h + 0x24, &form, 4);
+        h->form = form;
         if (form == FOURCC('I', 'L', 'B', 'M') || form == FOURCC('P', 'B', 'M', ' ')) {
             for (;;) {
-                ImgIlbm_ReadChunkHeader(file, (u32 *)(h + 0x18));
-                if (IlbmU32(h, 0x18) == FOURCC('B', 'M', 'H', 'D')) {
-                    ImgIlbm_ReadBmhd(file, h + 4);
-                    memset(h + 0x28, 0, 4);
-                    s32 chain = ImgAuto_CountChain(g_ilbmFile, name);
-                    memcpy(h + 0x2c, &chain, 4);
-                    Crt_Strcpy((char *)h + 0x30, name);
+                ImgIlbm_ReadChunkHeader(file, h->chunk);
+                if (h->chunk[0] == FOURCC('B', 'M', 'H', 'D')) {
+                    ImgIlbm_ReadBmhd(file, h->bmhd);
+                    h->frames = 0;
+                    h->chain = ImgAuto_CountChain(g_ilbmFile, name);
+                    Crt_Strcpy(h->name, name);
                     *handle = h;
                     return 0;
                 }
-                u32 skip = IlbmU32(h, 0x1c);
+                u32 skip = h->chunk[1];
                 g_ilbmFile->Seek(file, (s32)skip, 1);
                 if (skip & 1)
                     IlbmGetc(file);
@@ -354,42 +360,53 @@ RE_HOOK(0x0053BD92, ImgIlbm_Open);
 // no BODY chunk.
 s32 __cdecl ImgIlbm_GetFrame(void *handle, InsaneBitmap *bm, u32 *palette)
 {
-    u8 *h = (u8 *)handle;
+    IlbmState *h = handle;
     s32 r = -0x6b;
-    s32 frames = (s32)IlbmU32(h, 0x28);
+    s32 frames = h->frames;
     s32 next = frames + 1;
-    memcpy(h + 0x28, &next, 4);
+    h->frames = next;
     if (frames != 0) {
-        ImgAuto_ChainName((char *)h + 0xf8, (char *)h + 0x30, next - 1);
-        Crt_Strcpy((char *)h + 0x30, (char *)h + 0xf8);
-        return ImgIlbm_ReadImage(bm, palette, (char *)h + 0xf8);
+        ImgAuto_ChainName(h->nextName, h->name, next - 1);
+        Crt_Strcpy(h->name, h->nextName);
+        return ImgIlbm_ReadImage(bm, palette, h->nextName);
     }
-    void *file = RdPtr(h, 0x20);
+    void *file = h->file;
     s32 pos = g_ilbmFile->Tell(file);
     g_ilbmFile->Seek(file, 0, 2);
     s32 size = g_ilbmFile->Tell(file);
     g_ilbmFile->Seek(file, pos, 0);
     do {
-        ImgIlbm_ReadChunkHeader(file, (u32 *)(h + 0x18));
+        ImgIlbm_ReadChunkHeader(file, h->chunk);
         pos = g_ilbmFile->Tell(file);
-        u32 id = IlbmU32(h, 0x18);
+        u32 id = h->chunk[0];
         if (id == FOURCC('B', 'O', 'D', 'Y')) {
             r = 0;
             if (bm == 0) {
                 // nothing to decode
-            } else if (IlbmU32(h, 0x24) == FOURCC('I', 'L', 'B', 'M')) {
-                ImgIlbm_ReadIlbmRows(file, h + 4, bm->bits, bm->width, bm->height);
-            } else if (IlbmU32(h, 0x24) == FOURCC('P', 'B', 'M', ' ')) {
-                ImgIlbm_ReadPbmRows(file, h + 4, bm->bits, bm->width, bm->height);
+            } else if (h->form == FOURCC('I', 'L', 'B', 'M')) {
+                ImgIlbm_ReadIlbmRows(file, h->bmhd, bm->bits, bm->width, bm->height);
+            } else if (h->form == FOURCC('P', 'B', 'M', ' ')) {
+                ImgIlbm_ReadPbmRows(file, h->bmhd, bm->bits, bm->width, bm->height);
             }
         } else if (id == FOURCC('C', 'M', 'A', 'P')) {
             if (palette != 0)
-                ImgIlbm_ReadCmap(file, (const s32 *)(h + 0x18), (u8 *)palette, 0x300);
+                ImgIlbm_ReadCmap(file, (const s32 *)h->chunk, (u8 *)palette, 0x300);
         }
-        g_ilbmFile->Seek(file, pos + (s32)IlbmU32(h, 0x1c), 0);
-        if (IlbmU32(h, 0x1c) & 1)
+        g_ilbmFile->Seek(file, pos + (s32)h->chunk[1], 0);
+        if (h->chunk[1] & 1)
             IlbmGetc(file);
     } while (g_ilbmFile->Tell(file) < size - 1);
     return r;
 }
 RE_HOOK(0x0053C0ED, ImgIlbm_GetFrame);
+
+RE_VAR_DATA(0x00637528, 0x10, void *[4], g_imgIlbmModule,
+{
+    (void*)ImgIlbm_Register, (void*)ImgIlbm_Unregister, (void*)ImgIlbm_Startup, (void*)ImgIlbm_Shutdown,
+});
+
+RE_VAR_DATA(0x00637538, 0x1c, void *[7], g_imgIlbmTable,
+{
+    (void*)ImgIlbm_Describe, (void*)ImgIlbm_Open, (void*)ImgIlbm_Close, (void*)ImgIlbm_GetInfo, (void*)ImgIlbm_GetFrame,
+    (void*)ImgIlbm_ReadImage, (void*)ImgIlbm_Accepts,
+});

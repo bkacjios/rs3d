@@ -160,7 +160,7 @@ static s32 __cdecl Win_FieldKey(GuiWindow *win, GuiFieldCtl *ctl, s32 key)
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
     if (ctl->notify != 0)
-        ctl->notify(win, GMSG_EDIT, 0xc, ctl->cookie, (s32)ctl->text, 0, 0, 0);
+        ctl->notify(win, GMSG_EDIT, 0xc, ctl->cookie, (intptr_t)ctl->text, 0, 0, 0);
     return 0;
 }
 
@@ -168,7 +168,7 @@ RE_HOOK(0x00561C0D, Win_FieldKey);
 
 // 005616b6: class proc of the text field. Message 0xb code 0x17 sets the text (the caret is clamped to it for one
 // repaint, then reset to "not selected"), message 0xc copies it out to p1.
-s32 __cdecl Win_FieldProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_FieldProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiFieldCtl *ctl = win->classData;
     s32 res = 0;

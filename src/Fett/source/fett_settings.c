@@ -11,19 +11,22 @@
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
 
-#define g_fileSvc RE_GLOBAL(0x00708644, void **)
-#define g_pictSvc RE_GLOBAL(0x00708664, void **)    // cursor picture: [0] load(&pic, path), [1] free(&pic), [7] hot spot / id
-#define g_bitmapSvc RE_GLOBAL(0x0070860C, void **)  // [0] create(&bmp, w, h, fmt)
-#define g_textSvc RE_GLOBAL(0x0070862C, void **)    // [0] load fonts, [1] free fonts
-#define g_guiSlots RE_GLOBAL(0x00708640, void **)
+typedef struct FettFileSvc FettFileSvc;
+RE_VAR(0x00708644, FettFileSvc *, g_fettFile);
+#define g_fettFile_slots RE_VIEW(void* *, g_fettFile)
+RE_VAR(0x00708664, void* *, g_animSvc);  // cursor picture: [0] load(&pic, path), [1] free(&pic), [7] hot spot / id
+RE_VAR(0x0070860C, void* *, g_bitmapSvc);  // [0] create(&bmp, w, h, fmt)
+RE_VAR(0x0070862C, void* *, g_fettTextSvc);  // [0] load fonts, [1] free fonts
+#define g_guiSlots RE_VIEW(void* *, g_fettGui)
 
+RE_VAR(0x006AE690, InsaneBitmap *, g_cursorBmp);
 #define g_cursorDir RE_ARRAY(0x006AEE48, char)
 #define g_cursorName RE_ARRAY(0x006AEF10, char)
 #define g_cursorValid RE_GLOBAL(0x006AE69C, s32)
-#define g_cursorPic RE_GLOBAL(0x006AE694, void *)
-#define g_viewPicture RE_GLOBAL(0x006AE6A4, void *)
+RE_VAR(0x006AE694, void *, g_cursorPic);
+RE_VAR(0x006AE6A4, void *, g_viewPicture);
 #define g_fontCount RE_GLOBAL(0x006AE6A0, s32)
-#define g_fontsWin RE_GLOBAL(0x006AE734, void *)
+RE_VAR(0x006AE734, void *, g_fontsWin);
 #define g_fontDirs RE_ARRAY(0x006AEF50, char)
 #define g_fontNames RE_ARRAY(0x006AF720, char)
 #define g_fontPaths RE_ARRAY(0x006AF9A0, char)
@@ -61,10 +64,10 @@ s32 __cdecl FettGui_ReadSettingsFile(const char *dir, const char *name)
     char line[200];
     s32 nFonts;
     Crt_Sprintf(path, "%s%s", dir, name);
-    void *f = ((OpenFn)g_fileSvc[0])(path, "rb");
+    void *f = ((OpenFn)g_fettFile_slots[0])(path, "rb");
     if (f == 0)
         return -0x67;
-    GetsFn gets_ = (GetsFn)g_fileSvc[8];
+    GetsFn gets_ = (GetsFn)g_fettFile_slots[8];
     gets_(f, line, 199);        // "CURSOR" line
     g_cursorDir[0] = 0;
     gets_(f, line, 199);
@@ -85,7 +88,7 @@ s32 __cdecl FettGui_ReadSettingsFile(const char *dir, const char *name)
     Crt_Sscanf(line, "%s %s", g_indexDir, g_indexName);
     if (g_indexDir[0] != 0)
         FettGui_ReadIndexFile(g_indexDir, g_indexName);
-    ((Fn1)g_fileSvc[1])(f);
+    ((Fn1)g_fettFile_slots[1])(f);
     return 0;
 }
 RE_HOOK(0x00507A46, FettGui_ReadSettingsFile);
@@ -96,12 +99,12 @@ s32 __cdecl FettGui_WriteSettingsFile(const char *dir, const char *name)
     char path[0x108];
     char prefix[0x50];
     Crt_Sprintf(path, "%s%s", dir, name);
-    void *f = ((OpenFn)g_fileSvc[0])(path, "wb");
+    void *f = ((OpenFn)g_fettFile_slots[0])(path, "wb");
     if (f == 0) {
         Insane_ErrorPrintf("Can't open file %s for output", path);
         return -0x68;
     }
-    PrintfFn out = (PrintfFn)g_fileSvc[10];
+    PrintfFn out = (PrintfFn)g_fettFile_slots[10];
     prefix[0] = 0;
     Crt_Strcat(prefix, "\t");   // indent level 1
     out(f, "%sCURSOR\n", prefix);
@@ -114,7 +117,7 @@ s32 __cdecl FettGui_WriteSettingsFile(const char *dir, const char *name)
         out(f, "%s\t%s %s\n", prefix, g_fontDirs + i * 200, g_fontNames + i * 0x40);
     out(f, "%sINDEX\n", prefix);
     out(f, "%s\t%s %s\n", prefix, g_indexDir, g_indexName);
-    ((Fn1)g_fileSvc[1])(f);
+    ((Fn1)g_fettFile_slots[1])(f);
     return 0;
 }
 RE_HOOK(0x00507CB1, FettGui_WriteSettingsFile);
@@ -124,12 +127,12 @@ s32 __cdecl FettGui_ReadObjectsFile(const char *dir, const char *name)
 {
     char path[0x108];
     Crt_Sprintf(path, "%s%s", dir, name);
-    void *f = ((OpenFn)g_fileSvc[0])(path, "rb");
+    void *f = ((OpenFn)g_fettFile_slots[0])(path, "rb");
     if (f == 0)
         return -1;
     FettGui_SetCursor(2);
     FettObject_ReadObjList(f, g_viewPicture, 0);
-    ((Fn1)g_fileSvc[1])(f);
+    ((Fn1)g_fettFile_slots[1])(f);
     FettObject_Fn4eec5d();
     FettGui_SetCursor(0);
     return 0;
@@ -141,13 +144,13 @@ s32 __cdecl FettGui_WriteObjectsFile(const char *dir, const char *name)
 {
     char path[0x108];
     Crt_Sprintf(path, "%s%s", dir, name);
-    void *f = ((OpenFn)g_fileSvc[0])(path, "wb");
+    void *f = ((OpenFn)g_fettFile_slots[0])(path, "wb");
     if (f == 0)
         return -1;
     FettGui_SetCursor(2);
     FettObject_WriteObjList(f, 1, 0);
     FettGui_SetCursor(0);
-    ((Fn1)g_fileSvc[1])(f);
+    ((Fn1)g_fettFile_slots[1])(f);
     return 0;
 }
 RE_HOOK(0x00507F5F, FettGui_WriteObjectsFile);
@@ -162,11 +165,11 @@ s32 __cdecl FettGui_ReadCursorFile(const char *dir, const char *name)
     Crt_Strcpy(g_cursorDir, dir);
     Crt_Strcpy(g_cursorName, name);
     if (g_cursorPic != 0)
-        ((void(__cdecl *)(void *))g_pictSvc[1])(&g_cursorPic);
-    s32 r = ((s32(__cdecl *)(void *, const char *))g_pictSvc[0])(&g_cursorPic, path);
-    ((void(__cdecl *)(void *, s32, s32, s32))g_bitmapSvc[0])((void *)RE_ADDR(0x006AE690), 0x64, 0x82, 0xc);
+        ((void(__cdecl *)(void *))g_animSvc[1])(&g_cursorPic);
+    s32 r = ((s32(__cdecl *)(void *, const char *))g_animSvc[0])(&g_cursorPic, path);
+    ((void(__cdecl *)(void *, s32, s32, s32))g_bitmapSvc[0])((void *)&g_cursorBmp, 0x64, 0x82, 0xc);
     FettGui_SetCursor(-1);
-    g_cursorValid = ((s32(__cdecl *)(void *))g_pictSvc[7])(g_cursorPic);
+    g_cursorValid = ((s32(__cdecl *)(void *))g_animSvc[7])(g_cursorPic);
     return r;
 }
 RE_HOOK(0x00507FEF, FettGui_ReadCursorFile);
@@ -178,9 +181,9 @@ s32 __cdecl FettGui_ReadFontFile(const char *dir, const char *name)
         return -1;
     Crt_Sprintf(g_fontPaths + g_fontCount * 0x108, "%s%s", dir, name);
     g_fontCount++;
-    ((void(__cdecl *)(s32))g_textSvc[1])(0);
+    ((void(__cdecl *)(void *))g_fettTextSvc[1])(0);
     char *p = g_fontPaths;
-    s32 r = ((s32(__cdecl *)(s32, s32, char *, char *, char *, char *, char *, char *, char *, char *, char *))g_textSvc[0])(
+    s32 r = ((s32(__cdecl *)(void *, s32, char *, char *, char *, char *, char *, char *, char *, char *, char *))g_fettTextSvc[0])(
         0, g_fontCount, p, p + 0x108, p + 0x210, p + 0x318, p + 0x420, p + 0x528, p + 0x630, p + 0x738, p + 0x840);
     if (g_fontsWin != 0) {
         ((void(__cdecl *)(void *, s32, s32))g_guiSlots[0x3c / 4])(g_fontsWin, 0, 0);

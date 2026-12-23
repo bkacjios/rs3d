@@ -30,6 +30,8 @@ set(RE_EXCLUDE_REGEX "\\.wip\\.c$" CACHE STRING "regex of src files to leave out
 list(FILTER RE_SOURCES EXCLUDE REGEX "${RE_EXCLUDE_REGEX}")
 # RE_S30 (cmake/armv7-s30.cmake): the PocketGo S30's screen and renderer (src/s30) in place of bgfx's.
 option(RE_S30 "the PocketGo S30 build" OFF)
+# RE_64 (cmake/x86_64-linux.cmake): a 64-bit program. See docs/building.md.
+option(RE_64 "64-bit build" OFF)
 if(RE_S30)
     list(FILTER RE_SOURCES EXCLUDE REGEX "/src/bgfx_glue/modern_dev\\.c$")
 else()
@@ -109,7 +111,7 @@ endif()
 if(RE_MODERN_RENDERER AND NOT RE_STANDALONE)
     message(FATAL_ERROR "RE_MODERN_RENDERER needs RE_STANDALONE")
 endif()
-foreach(flag RE_V10 RE_N64 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_MODERN_RENDERER RE_SDL RE_EDITOR RE_S30)
+foreach(flag RE_V10 RE_N64 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_MODERN_RENDERER RE_SDL RE_EDITOR RE_S30 RE_64)
     if(${flag})
         add_compile_definitions(${flag})
     endif()

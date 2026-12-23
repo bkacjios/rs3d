@@ -6,18 +6,25 @@
 
 // 0x00403c00: passes a contact on as a MSG_HIT of type 7 (no projectile, no position) to the
 // objects of the record's list. Only kind 1 records (whose data starts with the damage).
-// The record is not typed yet.
-s32 __cdecl Ai_ForwardHit(GameObj* obj, u8* rec)
+typedef struct HitForward {
+    u16 unk_00;
+    u16 receivers;              // +0x02 list or object id
+    s32 kind;                   // +0x04
+    const u16 *damage;      // +0x08 kind 1
+} HitForward;
+RE_LAYOUT32(HitForward, 0xc);
+
+s32 __cdecl Ai_ForwardHit(GameObj* obj, const HitForward* rec)
 {
     (void)obj;
-    if (*(s32*)(rec + 4) != 1)
+    if (rec->kind != 1)
         return 0;
     ObjHitMsg msg;
     msg.sourceId = -1;
     msg.type = 7;
-    msg.damage = **(u16**)(rec + 8);
+    msg.damage = *rec->damage;
     msg.pos = NULL;
-    msg_SendToList(*(u16*)(rec + 2), MSG_HIT, &msg);
+    msg_SendToList(rec->receivers, MSG_HIT, &msg);
     return 1;
 }
 RE_HOOK(0x00403C00, Ai_ForwardHit);

@@ -15,7 +15,7 @@ RE_FUNC(0x00586E60, int, __stdcall, wl_LoadResource, (u32 thread, u16* asyncStat
 RE_FUNC(0x00587500, u8, __stdcall, wl_GetData, (u32 thread, u16* asyncStatus, int slot, u32 offset, u32 length, void* dest));
 RE_FUNC(0x005872D0, u8, __stdcall, wl_UnloadResource, (u32 thread, int slot));
 RE_FUNC(0x0046CB62, u32, __cdecl, wl_LevelConst2000, (void));
-RE_FUNC(0x0046CA04, void, __cdecl, wl_LevelGetRGB20, (u8* rgb));
+RE_FUNC(0x0046CA04, void, __cdecl, wl_LevelGetFogColor, (u8* rgb));
 RE_FUNC(0x0056EA70, u8, __fastcall, wl_SetBorderColor, (u8 r, u8 g, u8 b));
 RE_FUNC(0x0056EA60, u8, __fastcall, wl_EnableFog, (u8 on));
 RE_FUNC(0x00414850, u16, __cdecl, wl_GlowLoadTexture, (char* name));
@@ -37,17 +37,17 @@ RE_FUNC(0x004D99BC, void, __cdecl, wl_InitTexAnims, (u32 start));      // World_
 
 // HalLight with the colour written here; the array is viewport 0's light list.
 typedef struct WorldLight {
-    struct WorldLight* next;    // +0x00
-    struct WorldLight* prev;    // +0x04
+    struct WorldLight*next;    // +0x00
+    struct WorldLight*prev;    // +0x04
     u8      type;           // +0x08 1 directional, 0 ambient [I]
     u8      unk_09[0x0f];
     HalVec3 dir;            // +0x18
     f32     color[3];       // +0x24
     u8      unk_30[0x28];
 } WorldLight;
-_Static_assert(sizeof(WorldLight) == 0x58, "WorldLight");
-#define g_WorldLights    RE_ARRAY(0x00703DE0, WorldLight)   // [4]
-#define g_Viewport0Lights RE_GLOBAL(0x0070500C, WorldLight*)
+_Static_assert(sizeof(void*) != 4 || (sizeof(WorldLight) == 0x58), "WorldLight");
+RE_VAR(0x00703DE0, WorldLight[4], g_WorldLights);  // [4]
+RE_VAR_DEF(0x00703DE0, 0x160, WorldLight[4], g_WorldLights);
 
 static void* World_LoadResource(const char* name, u32* size)
 {
@@ -96,12 +96,14 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
         Assert_Fail("world_map != NULL", WORLD_C, 0x634);
     World_ReadResource(path, size, g_MapFile);
     MapFile* file = g_MapFile;
-    file->recsOfs += (u32)file;
-    file->lightsOfs += (u32)file;
+    if (RECORD_POINTERS) {
+        file->recsOfs += (s32)(intptr_t)file;
+        file->lightsOfs += (s32)(intptr_t)file;
+    }
 
     WorldMap* map = &g_WorldMap;
     map->tiles = file->tiles;
-    map->recs = file->recs;
+    map->recs = MapFile_Recs(file);
     s32 numRecs = file->numRecs;
     for (s32 i = 0; i < numRecs; i++) {
         TileRec* r = &map->recs[i];
@@ -113,7 +115,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
             }
         }
         if (rough < 20)
-            r->flags |= 1;
+            r->flags |= TILERECF_SMOOTH;
     }
 
     map->boxMinX = file->minX;
@@ -135,7 +137,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
     for (s32 i = 0; i < numCells; i++)
         map->cells[i] = 0xffff;
     for (s32 i = 0; i < numCells; i++) {
-        if (map->recs[map->tiles[i] & 0x1fff].flags & 1)
+        if (map->recs[map->tiles[i] & 0x1fff].flags & TILERECF_SMOOTH)
             map->tiles[i] |= 0x8000;
     }
 
@@ -148,10 +150,10 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
         map->codes[i * 2 + 1] = 0xffff;
     wl_InitTexAnims(file->numCodes);
     wl_sprintf(path, "%s_TEXT", name);
-    WorldPc_LoadTextures((u8*)map, file->numCodes, path);
+    WorldPc_LoadTextures(map, file->numCodes, path);
 
     // Pass 0: the sun, and counts the map nodes of the static lights; pass 1 adds them.
-    MapLights* lights = file->lights;
+    MapLights* lights = MapFile_Lights(file);
     s32 numSuns = 0;
     s32 numNodes = 0;
     for (s32 pass = 0; pass < 2; pass++) {
@@ -219,7 +221,7 @@ s32 __cdecl World_Load(s32 tilesOnly, const char* level, const char* name)
             numSuns++;
         }
         if (numSuns > 0)
-            g_Viewport0Lights = g_WorldLights;
+            g_Viewports[0].view.hal.lights = (HalLight*)g_WorldLights;
     }
     return 1;
 }
@@ -302,7 +304,7 @@ void __cdecl World_FlattenTiles(void)
         u8 flags = map->recs[i].flags;
         s8* h = map->recs[i].h;
         u8 c = codes[i];
-        if (flags & 0x18)
+        if (flags & (TILERECF_WATER | TILERECF_SHORE))
             continue;
         if (flags & 2) {
             if (c & 0x40)
@@ -321,7 +323,7 @@ void __cdecl World_FlattenTiles(void)
             h[16] = Lerp(h[10], h[22], 1, 2);
             h[17] = Lerp(h[12], h[22], 1, 2);
             h[18] = Lerp(h[12], h[24], 1, 2);
-        } else if (flags & 1) {
+        } else if (flags & TILERECF_SMOOTH) {
             if (c & 0x04)
                 Tile_StraightenEdge(h, 0, 1);
             if (c & 0x02)
@@ -362,7 +364,7 @@ void __cdecl World_Init(s32 maxTiles)
     g_MapFile = NULL;
     if (g_CurrentLevel != 10) {
         TileCache_Init(maxTiles);
-        g_SortedPool = gsys_malloc(maxTiles * 0x18, 0);
+        g_SortedPool = gsys_malloc(maxTiles * VISIBLE_TILE_SIZE, 0);
         if (g_SortedPool == NULL)
             Assert_Fail("sorted_pool != NULL", WORLD_C, 0x8ea);
     }
@@ -376,7 +378,7 @@ void __cdecl World_Init(s32 maxTiles)
     if (g_CurrentLevel == 2)
         g_WorldFogBase = 0.3f;
     g_WorldVar703dc4 = 5.0f;
-    wl_LevelGetRGB20(g_WorldFogColor);
+    wl_LevelGetFogColor(g_WorldFogColor);
     wl_SetBorderColor(g_WorldFogColor[0], g_WorldFogColor[1], g_WorldFogColor[2]);
     wl_EnableFog(1);
     g_WorldDistNear = 16.0f;

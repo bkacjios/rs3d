@@ -10,6 +10,10 @@
 #include "re/hook.h"
 #include "glide_glue/glide.h"
 
+RE_VAR_DEF(0x0072E0D4, 0x4, GlideTexture *, g_glideCurTex);
+RE_VAR_DEF(0x0072E0DC, 0x4, void *, g_glideCurMaterial);
+RE_VAR_DEF(0x006D0650, 0x4, f32 *, g_glideViewMatrixPtr);
+
 RE_FUNC(0x00581510, void, __fastcall, light_ShadeVertices, (f32* out, const u16* vtx, const void* rgba, const u16* nrm, u32 polyFlags));
 
 #define g_halWidth      RE_GLOBAL(0x007907e0, s16)
@@ -436,15 +440,15 @@ void __fastcall glide_SetVertexColours(GrVertex** v, u8* rgba, u32 flags, u16* i
 }
 RE_HOOK(0x005755B0, glide_SetVertexColours);
 
-// 00574eb0: DL op: Gouraud triangle (cmd: +4 flags, +8 three vertex indices, +0xe normal indices, +0x14 colours).
-void __fastcall glide_DrawTriGouraud(u8* cmd)
+// 00574eb0: DL op: Gouraud triangle.
+void __fastcall glide_DrawTriGouraud(HalDLTri* cmd)
 {
     GrVertex* v[3];
-    v[0] = gv(*(u16*)(cmd + 8));
-    v[1] = gv(*(u16*)(cmd + 0xa));
-    v[2] = gv(*(u16*)(cmd + 0xc));
-    glide_SetVertexColours(v, cmd + 0x14, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0xe);
-    glide_DrawTriangle(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), 0, 1);
+    v[0] = gv(cmd->v[0]);
+    v[1] = gv(cmd->v[1]);
+    v[2] = gv(cmd->v[2]);
+    glide_SetVertexColours(v, (u8*)cmd->rgba, cmd->polyFlags, cmd->v, cmd->n);
+    glide_DrawTriangle(cmd->v[0], cmd->v[1], cmd->v[2], 0, 1);
 }
 RE_HOOK(0x00574EB0, glide_DrawTriGouraud);
 
@@ -480,23 +484,24 @@ static void set_uv(u16* idx, const f32* uv, int n)
     }
 }
 
-void __fastcall glide_DrawTriGouraudTex(u8* cmd)
+void __fastcall glide_DrawTriGouraudTex(HalDLTriTex* cmd)
 {
     GrVertex* v[3];
-    v[0] = gv(*(u16*)(cmd + 8));
-    v[1] = gv(*(u16*)(cmd + 0xa));
-    v[2] = gv(*(u16*)(cmd + 0xc));
-    glide_SetVertexColours(v, cmd + 0x14, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0xe);
-    set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x20), 3);
-    glide_DrawTriangle(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), 1, 1);
+    v[0] = gv(cmd->tri.v[0]);
+    v[1] = gv(cmd->tri.v[1]);
+    v[2] = gv(cmd->tri.v[2]);
+    glide_SetVertexColours(v, (u8*)cmd->tri.rgba, cmd->tri.polyFlags, cmd->tri.v, cmd->tri.n);
+    set_uv(cmd->tri.v, &cmd->uv[0][0], 3);
+    glide_DrawTriangle(cmd->tri.v[0], cmd->tri.v[1], cmd->tri.v[2], 1, 1);
 }
 RE_HOOK(0x005758F0, glide_DrawTriGouraudTex);
 
-void __fastcall glide_DrawTriFlatTex(u8* cmd)
+void __fastcall glide_DrawTriFlatTex(HalDLTriFlatTex* cmd)
 {
-    glide_SetFlatColour(cmd + 0x10, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0xe);
-    set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x14), 3);
-    glide_DrawTriangle(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), 1, 0);
+    // the normal indices come from the padding after the vertex indices, as in the original
+    glide_SetFlatColour((u8*)&cmd->tri.rgba, cmd->tri.polyFlags, cmd->tri.v, &cmd->tri.pad);
+    set_uv(cmd->tri.v, &cmd->uv[0][0], 3);
+    glide_DrawTriangle(cmd->tri.v[0], cmd->tri.v[1], cmd->tri.v[2], 1, 0);
 }
 RE_HOOK(0x005759C0, glide_DrawTriFlatTex);
 
@@ -535,40 +540,40 @@ void __fastcall glide_DrawQuad(u16 i0, u16 i1, u32 i2arg, u32 i3arg, u8 textured
 }
 RE_HOOK(0x00575B60, glide_DrawQuad);
 
-// 00575ac0 / 00575de0 / 00575e20 / 00575f00: DL ops, quads (cmd: +4 flags, +8 four vertex indices, +0x10 / 0x18 colours).
-void __fastcall glide_DrawQuadGouraud(u8* cmd)
+// 00575ac0 / 00575de0 / 00575e20 / 00575f00: DL ops, quads.
+void __fastcall glide_DrawQuadGouraud(HalDLQuad* cmd)
 {
     GrVertex* v[4];
     for (int k = 0; k < 4; k++)
-        v[k] = gv(*(u16*)(cmd + 8 + k * 2));
-    glide_SetVertexColours(v, cmd + 0x18, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0x10);
-    glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 0, 1);
+        v[k] = gv(cmd->v[k]);
+    glide_SetVertexColours(v, (u8*)cmd->rgba, cmd->polyFlags, cmd->v, cmd->n);
+    glide_DrawQuad(cmd->v[0], cmd->v[1], cmd->v[2], cmd->v[3], 0, 1);
 }
 RE_HOOK(0x00575AC0, glide_DrawQuadGouraud);
 
-void __fastcall glide_DrawQuadFlat(u8* cmd)
+void __fastcall glide_DrawQuadFlat(HalDLQuadFlat* cmd)
 {
-    glide_SetFlatColour(cmd + 0x10, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 2);
-    glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 0, 0);
+    glide_SetFlatColour((u8*)&cmd->rgba, cmd->polyFlags, cmd->v, &cmd->n);
+    glide_DrawQuad(cmd->v[0], cmd->v[1], cmd->v[2], cmd->v[3], 0, 0);
 }
 RE_HOOK(0x00575DE0, glide_DrawQuadFlat);
 
-void __fastcall glide_DrawQuadGouraudTex(u8* cmd)
+void __fastcall glide_DrawQuadGouraudTex(HalDLQuadTex* cmd)
 {
     GrVertex* v[4];
     for (int k = 0; k < 4; k++)
-        v[k] = gv(*(u16*)(cmd + 8 + k * 2));
-    glide_SetVertexColours(v, cmd + 0x18, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 0x10);
-    set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x28), 4);
-    glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 1, 1);
+        v[k] = gv(cmd->quad.v[k]);
+    glide_SetVertexColours(v, (u8*)cmd->quad.rgba, cmd->quad.polyFlags, cmd->quad.v, cmd->quad.n);
+    set_uv(cmd->quad.v, &cmd->uv[0][0], 4);
+    glide_DrawQuad(cmd->quad.v[0], cmd->quad.v[1], cmd->quad.v[2], cmd->quad.v[3], 1, 1);
 }
 RE_HOOK(0x00575E20, glide_DrawQuadGouraudTex);
 
-void __fastcall glide_DrawQuadFlatTex(u8* cmd)
+void __fastcall glide_DrawQuadFlatTex(HalDLQuadFlatTex* cmd)
 {
-    glide_SetFlatColour(cmd + 0x10, *(u32*)(cmd + 4), (u16*)(cmd + 8), cmd + 2);
-    set_uv((u16*)(cmd + 8), (const f32*)(cmd + 0x14), 4);
-    glide_DrawQuad(*(u16*)(cmd + 8), *(u16*)(cmd + 0xa), *(u16*)(cmd + 0xc), *(u16*)(cmd + 0xe), 1, 0);
+    glide_SetFlatColour((u8*)&cmd->quad.rgba, cmd->quad.polyFlags, cmd->quad.v, &cmd->quad.n);
+    set_uv(cmd->quad.v, &cmd->uv[0][0], 4);
+    glide_DrawQuad(cmd->quad.v[0], cmd->quad.v[1], cmd->quad.v[2], cmd->quad.v[3], 1, 0);
 }
 RE_HOOK(0x00575F00, glide_DrawQuadFlatTex);
 
@@ -655,33 +660,31 @@ RE_HOOK(0x005763F0, glide_SortTriInsert);
 RE_FUNC(0x00582110, void, __fastcall, hmap_BuildGrid, (const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift, u32 size));
 RE_FUNC(0x005837D0, s32, __cdecl, hmap_GenerateGrid, (s16 size, f32 sx, f32 sy, f32 sz));
 #define g_hmapSide    RE_GLOBAL(0x0072b574, u16)
-#define g_hmapColorsB RE_GLOBAL(0x0072b564, f32*)   // BufB: RGBA floats, 16 bytes per grid vertex
-#define g_hmapPosC    RE_GLOBAL(0x0072b56c, f32*)   // BufC: x, y, z per grid vertex
+RE_VAR(0x0072B564, f32 *, g_hmapBufB);  // BufB: RGBA floats, 16 bytes per grid vertex
+RE_VAR(0x0072B56C, f32 *, g_hmapBufC);  // BufC: x, y, z per grid vertex
 
-// 00575f90: DL op: heightmap terrain patch (cmd: +8 / +0xa / +0xc origin s16 in 1/256 units, +0x10 LOD of the patch and +0x11..0x14
-// of the four neighbours, +0x15 colour shift, +0x16 five u16 blend scales (1/65536), +0x20 size, +0x22 grid size, +0x24 heights,
-// +0x28 colours, +0x2e bit 0 = sort direction). Builds the grid (hmap_BuildGrid / hmap_GenerateGrid), copies the vertex colours,
+// 00575f90: DL op: heightmap terrain patch. Builds the grid (hmap_BuildGrid / hmap_GenerateGrid), copies the vertex colours,
 // optionally the texture coordinates ((column / (side-1) + sBias) * sScale, (row counter / (side-1) + tBias) * tScale with the
 // row counter running DOWN from side-1), transforms and projects the grid, sorts the two triangles of every cell plus
 // crack-fill triangles on the edges whose neighbour has another LOD, and draws them back to front (with culling switched
 // off for the crack fillers when culling is enabled).
-void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
+void __fastcall glide_DrawTerrainPatch(const HeightPatch* cmd, u8 textured)
 {
     f32 scale[5];
     for (int k = 0; k < 5; k++)
-        scale[k] = (f32)((long double)*(u16*)(cmd + 0x16 + k * 2) * 1.52587890625e-05f);
-    hmap_BuildGrid(*(const s8**)(cmd + 0x24), *(const u8**)(cmd + 0x28), cmd + 0x10, scale, cmd[0x15], *(u16*)(cmd + 0x20));
-    f32 sz = (f32)((long double)*(s16*)(cmd + 0xc) * 0.00390625f);
-    f32 sy = (f32)((long double)*(s16*)(cmd + 0xa) * 0.00390625f);
-    f32 sx = (f32)((long double)*(s16*)(cmd + 8) * 0.00390625f);
-    s32 total = hmap_GenerateGrid(*(s16*)(cmd + 0x22), sx, sy, sz);
+        scale[k] = (f32)((long double)cmd->morph[k] * 1.52587890625e-05f);
+    hmap_BuildGrid(cmd->heights, cmd->colors, &cmd->lod, scale, cmd->unk_15, cmd->unk_20);
+    f32 sz = (f32)((long double)cmd->z * 0.00390625f);
+    f32 sy = (f32)((long double)cmd->y * 0.00390625f);
+    f32 sx = (f32)((long double)cmd->x * 0.00390625f);
+    s32 total = hmap_GenerateGrid((s16)cmd->unk_22, sx, sy, sz);
     s32 v = 0;
     for (s32 r = (s32)g_hmapSide - 1; r >= 0; r--) {
         for (s32 j = 0; j < (s32)g_hmapSide; j++, v++) {
             GrVertex* g = g_glideVerts + v;
-            const u32* col = (const u32*)((u8*)g_hmapColorsB + v * 16);
+            const u32* col = (const u32*)((u8*)g_hmapBufB + v * 16);
             memcpy(&g->r, &col[0], 4);
-            col = (const u32*)((u8*)g_hmapColorsB + v * 16);
+            col = (const u32*)((u8*)g_hmapBufB + v * 16);
             memcpy(&g->g, (const u8*)col + 4, 4);
             memcpy(&g->b, (const u8*)col + 8, 4);
             memcpy(&g->a, (const u8*)col + 12, 4);
@@ -694,8 +697,8 @@ void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
             }
         }
     }
-    glide_TransformVertices(g_hmapPosC, total, 1);
-    g_glideSortDir = (u8)(~cmd[0x2e]) & 1;
+    glide_TransformVertices(g_hmapBufC, total, 1);
+    g_glideSortDir = (u8)(~cmd->unk_2e) & 1;
     g_glideSortCur = -1;
     g_glideSortCount = 0;
     s32 side = g_hmapSide;
@@ -709,20 +712,20 @@ void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
         }
     }
     side = g_hmapSide;
-    if (cmd[0x10] != cmd[0x13] && side - 1 > 1) {
+    if (cmd->lod != cmd->edgeLod[2] && side - 1 > 1) {
         for (s32 k = 1; k < side - 1; k += 2) {
             glide_SortTriInsert(k - 1, k + 1, k, 1);
             side = g_hmapSide;
         }
     }
-    if (cmd[0x10] != cmd[0x14] && side - 1 > 1) {
+    if (cmd->lod != cmd->edgeLod[3] && side - 1 > 1) {
         s32 idx = (side - 1) * side + 1;
         for (s32 k = 1; k < side - 1; k += 2, idx += 2) {
             glide_SortTriInsert(idx, idx + 1, idx - 1, 1);
             side = g_hmapSide;
         }
     }
-    if (cmd[0x10] != cmd[0x11] && side - 1 > 1) {
+    if (cmd->lod != cmd->edgeLod[0] && side - 1 > 1) {
         s32 idx = side;
         for (s32 k = 1; k < side - 1; k += 2) {
             glide_SortTriInsert(idx - side, idx, idx + side, 1);
@@ -730,7 +733,7 @@ void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
             idx += side * 2;
         }
     }
-    if (cmd[0x10] != cmd[0x12] && side - 1 > 1) {
+    if (cmd->lod != cmd->edgeLod[1] && side - 1 > 1) {
         s32 idx = side * 2 - 1;
         for (s32 k = 1; k < side - 1; k += 2) {
             glide_SortTriInsert(idx, idx + side, idx - side, 1);
@@ -778,38 +781,37 @@ void __fastcall glide_DrawTerrainPatch(u8* cmd, u8 textured)
 RE_HOOK(0x00575F90, glide_DrawTerrainPatch);
 
 // ---------------------------------------------------------------------------------------------------------------------
-// 00573da0: display list interpreter. A display list is a chain of blocks (block + 8 = data, block[0] = next block); the data is a
+// 00573da0: display list interpreter. A display list is a chain of blocks (HalDLBlock); the data is a
 // stream of commands, byte 0 = opcode, each command has a fixed size. Original quirks kept: the call stack has room for 8
 // levels with no check; an unknown opcode (> 0x53 or in a gap) is never skipped and
 // loops forever; opcode 0x22 runs the Gouraud triangle; the clip window of opcode 4 is validated and rewritten in place.
 RE_FUNC(0x00569F10, void, __cdecl, hal_TimerStartRender, (void));
 RE_FUNC(0x00569F20, void, __cdecl, hal_TimerStopRender, (void));
-RE_FUNC(0x00569F00, u8*, __fastcall, hal_DLBlockFromData, (u8* data));
+RE_FUNC(0x00569F00, HalDLBlock*, __fastcall, hal_DLBlockFromData, (u8* data));
 RE_FUNC(0x00576680, void, __cdecl, glide_UpdateFogRange, (void));
 RE_FUNC(0x00568390, void, __fastcall, hal_Mtx44MulMtx, (const f32* proj, const void* m, f32* out));
 RE_FUNC(0x0056FD90, u8, __fastcall, glide_TexBind, (GlideTexture* tex));
 RE_FUNC(0x00581ED0, void, __cdecl, light_InitPool, (void));
 RE_FUNC(0x00581EC0, void, __fastcall, light_SetAmbient, (void* ctx));
-RE_FUNC(0x00581E50, void, __fastcall, light_SetVertexArrays, (void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5, u8 normalsFloat));
+RE_FUNC(0x00581E50, void, __fastcall, light_SetVertexArrays, (void* verts, u32 numVerts, u8 vertsFloat, void* normals, u32 numNormals, u8 normalsFloat));
 RE_FUNC(0x00581FB0, void, __cdecl, light_Prepare, (void));
 RE_FUNC(0x00581F60, void, __fastcall, light_Add, (void* src, u8 viewLight));
 RE_FUNC(0x00581F10, void, __cdecl, light_FreeObjectLights, (void));
 RE_FUNC(0x00581E90, void, __fastcall, light_SetMatrix, (void* m));
 #define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
 #define g_halMaterialsBase RE_ADDR(0x0079AE80)
-#define g_glideTexturePtrs ((GlideTexture**)RE_ADDR(0x00732500))
 
-static inline u8* material(u32 idx)
+static inline HalMaterial* material(u32 idx)
 {
-    return (u8*)g_halMaterialsBase + idx * 0x24;
+    return (HalMaterial*)g_halMaterialsBase + idx;
 }
 
 u8 __fastcall glide_ExecuteDisplayList(u8* dl)
 {
     u8* esi = dl;
-    u8* blk;
+    HalDLBlock* blk;
     u8 depth = 0;
-    struct { u8* pc; u8* blk; } stack[8];
+    struct { u8* pc; HalDLBlock* blk; } stack[8];
 
     hal_TimerStartRender();
     blk = hal_DLBlockFromData(dl);
@@ -817,8 +819,8 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
         u8 op = *esi;
         switch (op) {
         case 0xff:
-            blk = *(u8**)blk;
-            esi = blk + 8;
+            blk = blk->next;
+            esi = blk->data;
             break;
         case 0x00:
             if (depth == 0) {
@@ -831,24 +833,25 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             break;
         case 0x02:
             stack[depth].blk = blk;
-            stack[depth].pc = esi + 8;
+            stack[depth].pc = esi + sizeof(HalDLPointer);
             depth++;
             // fall through
         case 0x01:
-            esi = *(u8**)(esi + 4);
+            esi = ((const HalDLPointer*)esi)->list;
             blk = hal_DLBlockFromData(esi);
             break;
         case 0x04: {
-            u16 x0 = *(u16*)(esi + 4), y0 = *(u16*)(esi + 6), x1 = *(u16*)(esi + 8), y1 = *(u16*)(esi + 0xa);
+            HalDLViewport* vp = (HalDLViewport*)esi;
+            u16 x0 = vp->x0, y0 = vp->y0, x1 = vp->x1, y1 = vp->y1;
             if ((s16)x0 < 0 || (s16)y0 < 0 || (s32)x1 >= (s32)g_halWidth || (s32)y1 >= (s32)g_halModeHeight || x0 > x1 || y0 > y1) {
-                *(u16*)(esi + 6) = 0;
-                *(u16*)(esi + 4) = 0;
-                *(u16*)(esi + 8) = (u16)(*(u32*)RE_ADDR(0x007907E0) - 1);      // low half of the dword (width, height): width - 1
-                *(u16*)(esi + 0xa) = (u16)(g_halModeHeight - 1);
+                vp->y0 = 0;
+                vp->x0 = 0;
+                vp->x1 = (s16)(g_halWidth - 1);
+                vp->y1 = (s16)(g_halModeHeight - 1);
             }
-            grClipWindow(*(u16*)(esi + 4), *(u16*)(esi + 6), (u32)*(u16*)(esi + 8) + 1, (u32)*(u16*)(esi + 0xa) + 1);
-            memcpy(&g_glideNear, esi + 0xc, 4);
-            memcpy(&g_glideFar, esi + 0x10, 4);
+            grClipWindow((u16)vp->x0, (u16)vp->y0, (u32)(u16)vp->x1 + 1, (u32)(u16)vp->y1 + 1);
+            copy32(&g_glideNear, &vp->zNear);
+            copy32(&g_glideFar, &vp->zFar);
             g_glideWRatio = (f32)(((long double)g_glideNear * 52428.0f) / g_glideFar);
             g_glideWScale = (f32)(1.0L / g_glideWRatio);
             glide_UpdateFogRange();
@@ -856,17 +859,17 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             break;
         }
         case 0x05:
-            hal_Mtx44MulMtx(g_glideViewMatrixPtr, *(void**)(esi + 4), g_glideMatrix);
-            esi += 8;
+            hal_Mtx44MulMtx(g_glideViewMatrixPtr, ((const HalDLPointer*)esi)->matrix, g_glideMatrix);
+            esi += sizeof(HalDLPointer);
             break;
         case 0x06:
-            g_glideViewMatrixPtr = *(f32**)(esi + 4);
-            esi += 8;
+            g_glideViewMatrixPtr = ((const HalDLPointer*)esi)->projection->m;
+            esi += sizeof(HalDLPointer);
             break;
         case 0x03:
-            grColorMask(esi[1], 1);
-            grDepthMask(esi[2]);
-            grBufferClear(*(u32*)(esi + 4), 0, 0xffff);
+            grColorMask(((HalDLClear*)esi)->clearColor, 1);
+            grDepthMask(((HalDLClear*)esi)->clearDepth);
+            grBufferClear(*(u32*)&((HalDLClear*)esi)->r, 0, 0xffff);
             grColorMask(1, 0);
             grDepthMask(1);
             esi += 8;
@@ -891,10 +894,11 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             grDepthMask(1);
             break;
         case 0x07: {
-            if (esi[2] & 2) {
-                long double t = (long double)*(f32*)(esi + 0x10) / ((long double)*(f32*)(esi + 0xc) * 52428.0f);
-                if (*(f32*)(esi + 4) >= 0.0f)
-                    t = t * *(f32*)(esi + 8);
+            const HalDLRenderMode* rm = (const HalDLRenderMode*)esi;
+            if (rm->flags & 2) {
+                long double t = (long double)rm->depthDen / ((long double)rm->depthNum * 52428.0f);
+                if (rm->fogStart >= 0.0f)
+                    t = t * rm->nearOverFog;
                 g_glideConstOow = (f32)t;
                 g_glideFlags |= 1;
                 grHints(0, 0xa);
@@ -902,18 +906,18 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
                 g_glideFlags &= ~1u;
                 grHints(0, 0);
             }
-            u32 f = !(esi[2] & 1);
+            u32 f = !(rm->flags & 1);
             grTexFilterMode(0, f, f);
             if (g_glideNumTmus > 1)
                 grTexFilterMode(1, f, f);
-            if (esi[2] & 4) {
+            if (rm->flags & 4) {
                 grFogMode(1);
                 g_glideFlags |= 0x10;
             } else {
                 grFogMode(0);
                 g_glideFlags &= ~0x10u;
             }
-            switch (esi[1]) {
+            switch (rm->dither) {
             case 0: grDitherMode(0); break;
             case 1: grDitherMode(1); break;
             case 2:
@@ -944,7 +948,7 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
                 grAlphaCombine(1, 0, 1, 2, 0);
             }
             grAlphaTestFunction(7);
-            void* m = material(*(u16*)(esi + 2));
+            void* m = material(((HalDLHeader*)esi)->w2);
             u8 on = g_glideLightingOn;
             g_glideCurMaterial = m;
             if (on)
@@ -952,19 +956,21 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             esi += 4;
             break;
         }
-        case 0x0b:
-            glide_TransformVertices(*(void**)(esi + 4), *(s32*)(esi + 0xc), esi[1]);
-            if (g_glideLightingOn && *(u32*)(esi + 0x10) != 0)
-                light_SetVertexArrays(*(void**)(esi + 4), *(void**)(esi + 0xc), esi[1], *(void**)(esi + 8), *(void**)(esi + 0x10), esi[2]);
-            esi += 0x14;
+        case 0x0b: {
+            const HalDLVertices* v = (const HalDLVertices*)esi;
+            glide_TransformVertices(v->verts, (s32)v->count, v->isFloat);
+            if (g_glideLightingOn && v->normalCount != 0)
+                light_SetVertexArrays(v->verts, v->count, v->isFloat, v->normals, v->normalCount, v->b2);
+            esi += sizeof(HalDLVertices);
             break;
+        }
         case 0x0c: {
-            u8* o = esi;
+            const HalDLScreen* o = (const HalDLScreen*)esi;
             esi += 0x14;
-            memcpy(&g_glideCenterX, o + 4, 4);
-            memcpy(&g_glideCenterY, o + 8, 4);
-            g_glideHalfW = (f32)((long double)*(f32*)(o + 0xc) * g_d3dTexelBias);
-            g_glideHalfH = (f32)((long double)*(f32*)(o + 0x10) * g_d3dTexelBias);
+            copy32(&g_glideCenterX, &o->centerX);
+            copy32(&g_glideCenterY, &o->centerY);
+            g_glideHalfW = (f32)((long double)o->width * g_d3dTexelBias);
+            g_glideHalfH = (f32)((long double)o->height * g_d3dTexelBias);
             g_glideCenterXSnap = (f32)((long double)g_glideCenterX + 786432.0f);
             g_glideCenterYSnap = (f32)((long double)g_glideCenterY + 786432.0f);
             break;
@@ -989,7 +995,7 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             esi += 4;
             break;
         case 0x0f: {
-            GlideTexture* t = g_glideTexturePtrs[*(u16*)(material(*(u16*)(esi + 2)) + 2)];
+            GlideTexture* t = g_glideTextures[material(((HalDLHeader*)esi)->w2)->texture];
             g_glideCurTex = t;
             if (!glide_TexBind(t)) {
                 esi += 4;
@@ -1009,7 +1015,7 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
                 bl |= 2;
             u8 m0 = bl & 1;
             if (m0) {
-                grTexSource(0, t->tmuBlock[0]->start, 3, (GrTexInfo*)((u8*)t + 0x30));
+                grTexSource(0, t->tmuBlock[0]->start, 3, &t->info);
                 t = g_glideCurTex;
             }
             u8 m1 = bl & 2;
@@ -1041,15 +1047,15 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
                 grTexCombine(1, 1, 0, 1, 0, 0, 0);
                 t = g_glideCurTex;
             }
-            grAlphaTestFunction((((u8*)t)[1] & 0x40) ? 4 : 7);
+            grAlphaTestFunction((t->flags & 0x4000) ? 4 : 7);
             if (m0)
-                grTexMipMapMode(0, ((u8*)t)[0x59] == 1 ? 0 : 1, 0);
+                grTexMipMapMode(0, t->numLods == 1 ? 0 : 1, 0);
             if (m1) {
                 t = g_glideCurTex;
-                grTexMipMapMode(1, ((u8*)t)[0x59] == 1 ? 0 : 1, 0);
+                grTexMipMapMode(1, t->numLods == 1 ? 0 : 1, 0);
             }
             {
-                void* m = material(*(u16*)(esi + 2));
+                void* m = material(((HalDLHeader*)esi)->w2);
                 u8 on = g_glideLightingOn;
                 g_glideCurMaterial = m;
                 if (on)
@@ -1062,13 +1068,13 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             u8 mode = esi[1];
             if (mode == 0) {
                 grColorCombine(3, 8, 1, 1, 0);
-                if (esi[2] != 0 || (((u8*)g_glideCurTex)[1] & 0x40))
+                if (esi[2] != 0 || (g_glideCurTex->flags & 0x4000))
                     grAlphaCombine(3, 8, 1, 1, 0);
             } else if (mode == 1) {
                 if (g_glideFlags & 2) {
                     grColorCombine(3, 1, 0, 1, 0);
                     if (esi[2]) {
-                        if (((u8*)g_glideCurTex)[1] & 0xac) {
+                        if (g_glideCurTex->flags & 0xac00) {
                             if (g_glideFlags & 0x10)
                                 grAlphaCombine(3, 1, 1, 1, 0);
                             else
@@ -1079,17 +1085,17 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
                             else
                                 grAlphaCombine(1, 0, 0, 2, 0);
                         }
-                    } else if (((u8*)g_glideCurTex)[1] & 0x40) {
+                    } else if (g_glideCurTex->flags & 0x4000) {
                         grAlphaCombine(3, 8, 1, 1, 0);
                     }
                 } else {
                     grColorCombine(3, 1, 1, 1, 0);
                     if (esi[2]) {
-                        if (((u8*)g_glideCurTex)[1] & 0xac)
+                        if (g_glideCurTex->flags & 0xac00)
                             grAlphaCombine(3, 1, 1, 1, 0);
                         else
                             grAlphaCombine(1, 0, 1, 2, 0);
-                    } else if (((u8*)g_glideCurTex)[1] & 0x40) {
+                    } else if (g_glideCurTex->flags & 0x4000) {
                         grAlphaCombine(3, 8, 1, 1, 0);
                     }
                 }
@@ -1097,26 +1103,27 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             esi += 4;
             break;
         }
-        case 0x20: glide_DrawTriGouraud(esi); esi += 0x20; break;
-        case 0x21: glide_DrawTriGouraudTex(esi); esi += 0x38; break;
-        case 0x22: glide_DrawTriGouraud(esi); esi += 0x14; break;
-        case 0x23: glide_DrawTriFlatTex(esi); esi += 0x2c; break;
-        case 0x30: glide_DrawQuadGouraud(esi); esi += 0x28; break;
-        case 0x31: glide_DrawQuadGouraudTex(esi); esi += 0x48; break;
-        case 0x32: glide_DrawQuadFlat(esi); esi += 0x14; break;
-        case 0x33: glide_DrawQuadFlatTex(esi); esi += 0x34; break;
-        case 0x40:
-            glide_DrawSprite2D((u32*)(esi + 0x24), 0, *(f32*)(esi + 4), *(f32*)(esi + 8), *(f32*)(esi + 0xc), *(f32*)(esi + 0x10),
-                               *(f32*)(esi + 0x14), *(f32*)(esi + 0x18), *(f32*)(esi + 0x1c), *(f32*)(esi + 0x20));
+        case 0x20: glide_DrawTriGouraud((HalDLTri*)esi); esi += 0x20; break;
+        case 0x21: glide_DrawTriGouraudTex((HalDLTriTex*)esi); esi += 0x38; break;
+        case 0x22: glide_DrawTriGouraud((HalDLTri*)esi); esi += 0x14; break;
+        case 0x23: glide_DrawTriFlatTex((HalDLTriFlatTex*)esi); esi += 0x2c; break;
+        case 0x30: glide_DrawQuadGouraud((HalDLQuad*)esi); esi += 0x28; break;
+        case 0x31: glide_DrawQuadGouraudTex((HalDLQuadTex*)esi); esi += 0x48; break;
+        case 0x32: glide_DrawQuadFlat((HalDLQuadFlat*)esi); esi += 0x14; break;
+        case 0x33: glide_DrawQuadFlatTex((HalDLQuadFlatTex*)esi); esi += 0x34; break;
+        case 0x40: {
+            HalDLRect* r = (HalDLRect*)esi;
+            glide_DrawSprite2D((u32*)&r->r, 0, r->x0, r->y0, r->x1, r->y1, r->u0, r->v0, r->u1, r->v1);
             esi += 0x28;
             break;
+        }
         case 0x41:
-            glide_DrawTerrainPatch(esi + 4, esi[1]);
-            esi += 0x34;
+            glide_DrawTerrainPatch(&((HalDLHeightmap*)esi)->patch, ((HalDLHeightmap*)esi)->textured);
+            esi += sizeof(HalDLHeightmap);
             break;
         case 0x50:
-            light_Add(esi + 4, esi[1]);
-            esi += 0x5c;
+            light_Add(&((HalDLLight*)esi)->light, ((HalDLLight*)esi)->viewLight);
+            esi += sizeof(HalDLLight);
             break;
         case 0x51:
             light_FreeObjectLights();
@@ -1129,8 +1136,8 @@ u8 __fastcall glide_ExecuteDisplayList(u8* dl)
             esi += 4;
             break;
         case 0x53:
-            light_SetMatrix(*(void**)(esi + 4));
-            esi += 8;
+            light_SetMatrix(((const HalDLPointer*)esi)->matrix);
+            esi += sizeof(HalDLPointer);
             break;
         default:
             break;      // unknown opcode: the original keeps interpreting the same byte forever

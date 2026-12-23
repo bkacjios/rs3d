@@ -1,5 +1,5 @@
 // Texture animation (tex_anim.c, 0x0048c380..0x0048c616): animated materials whose texture is
-// re-uploaded when the frame changes. Records are 0x10 bytes (TexAnim) in g_texAnims.
+// re-uploaded when the frame changes. Records are 0x10 bytes (TexAnim) in g_texAnimList.
 // (The palette rotation update at 0x0048c9b0 is in sfx_misc.c.)
 #include "re/hook.h"
 #include <string.h>
@@ -23,7 +23,8 @@ RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
 #define g_LevelResGroup RE_GLOBAL(0x007051F0, s32)
 #define g_GameThreadId  RE_GLOBAL(0x00704FF0, u32)
 #define g_texAnimCount RE_GLOBAL(0x0064C1A8, s32)
-#define g_texAnims     RE_GLOBAL(0x0064C1AC, TexAnim*)
+RE_VAR(0x0064C1AC, TexAnim *, g_texAnimList);
+RE_VAR_DEF(0x0064C1AC, 0x4, TexAnim *, g_texAnimList);
 
 enum { TEXANIM_USED = 0x8000, TEXANIM_PLAYING = 0x4000 };
 
@@ -31,11 +32,11 @@ enum { TEXANIM_USED = 0x8000, TEXANIM_PLAYING = 0x4000 };
 void __cdecl TexAnim_Init(int count)
 {
     g_texAnimCount = count;
-    g_texAnims = gsys_malloc(count * 0x1c, 0);
-    if (!g_texAnims)
+    g_texAnimList = gsys_malloc(count * (sizeof(TexAnim) + 0xc), 0);
+    if (!g_texAnimList)
         hal_AssertFail("tanim_tab != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\tex_anim.c", 0x2d);
     for (int i = 0; i < count; i++)
-        g_texAnims[i].flags = 0;
+        g_texAnimList[i].flags = 0;
 }
 RE_HOOK(0x0048C380, TexAnim_Init);
 
@@ -43,10 +44,10 @@ RE_HOOK(0x0048C380, TexAnim_Init);
 void __cdecl TexAnim_Shutdown(void)
 {
     for (int i = 0; i < g_texAnimCount; i++) {
-        if (g_texAnims[i].flags & TEXANIM_USED)
-            gsys_free(g_texAnims[i].buf);
+        if (g_texAnimList[i].flags & TEXANIM_USED)
+            gsys_free(g_texAnimList[i].buf);
     }
-    gsys_free(g_texAnims);
+    gsys_free(g_texAnimList);
 }
 RE_HOOK(0x0048C3EE, TexAnim_Shutdown);
 
@@ -55,8 +56,8 @@ void __cdecl TexAnim_Play(u16 idx, f32 fps, u16 flags)
 {
     if (idx >= g_texAnimCount)
         return;
-    g_texAnims[idx].speed = (s32)(256.0f * fps);
-    g_texAnims[idx].flags = flags | TEXANIM_USED | TEXANIM_PLAYING;
+    g_texAnimList[idx].speed = (s32)(256.0f * fps);
+    g_texAnimList[idx].flags = flags | TEXANIM_USED | TEXANIM_PLAYING;
 }
 RE_HOOK(0x0048C451, TexAnim_Play);
 
@@ -65,14 +66,14 @@ void __cdecl TexAnim_SetSpeed(u16 idx, f32 fps)
 {
     if (idx >= g_texAnimCount)
         return;
-    g_texAnims[idx].speed = (s32)(256.0f * fps);
+    g_texAnimList[idx].speed = (s32)(256.0f * fps);
 }
 RE_HOOK(0x0048C4B3, TexAnim_SetSpeed);
 
 // 0048c4f0: current frame number (no range check on idx, like the original).
 u32 __cdecl TexAnim_GetFrame(u16 idx)
 {
-    TexAnim* a = &g_texAnims[idx];
+    TexAnim* a = &g_texAnimList[idx];
     return (a->framePos >> 8) % (u32)(s32)a->numFrames;
 }
 RE_HOOK(0x0048C4F0, TexAnim_GetFrame);
@@ -81,7 +82,7 @@ RE_HOOK(0x0048C4F0, TexAnim_GetFrame);
 // The frame position is a 24.8 fixed-point count; speed is frames/sec * 256.
 void __cdecl TexAnim_Tick(f32 dt)
 {
-    TexAnim* a = g_texAnims;
+    TexAnim* a = g_texAnimList;
     for (int n = g_texAnimCount; n > 0; n--, a++) {
         if (!(a->flags & TEXANIM_PLAYING))
             continue;
@@ -109,27 +110,27 @@ u16 __cdecl TexAnim_Load(const char* materialName, const char* resName)
     if (!(hal_TexAnimBegin(mat, &lock) & 0xff))
         return 0xffff;
     u16 slot = 0;
-    while ((s32)slot < g_texAnimCount && (g_texAnims[slot].flags & TEXANIM_USED))
+    while ((s32)slot < g_texAnimCount && (g_texAnimList[slot].flags & TEXANIM_USED))
         slot++;
     if ((s32)slot >= g_texAnimCount)
         return 0xffff;
-    TexAnim* ta = &g_texAnims[slot];
+    TexAnim* ta = &g_texAnimList[slot];
     ta->flags = TEXANIM_USED;
     ta->speed = 0;
     ta->framePos = 0;
     u32 length = gsys_GetResourceLength(g_LevelResGroup, resName);
-    u8* data = gsys_malloc(length, 0);
+    BitmapRes* data = gsys_malloc(length, 0);
     if (!data)
         hal_AssertFail("data != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\tex_anim.c", 0x93);
     u32 size = gsys_GetResourceSize(g_LevelResGroup, resName);
     int res = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, resName, 0);
     gsys_GetData(g_GameThreadId, NULL, res, 0, size, data);
     gsys_UnloadResource(g_GameThreadId, res);
-    u8* rec = data;
+    BitmapRes* rec = data;
     ta->numFrames = 0;
-    while ((u32)(uintptr_t)data + size - (u32)(uintptr_t)rec > 0x10) {
+    while (size - (u32)((const u8*)rec - (const u8*)data) > 0x10) {
         ta->numFrames++;
-        rec = (u8*)(((uintptr_t)rec + *(u32*)rec + 7) & ~3u);
+        rec = BitmapRes_Next(rec);
     }
     ta->buf = gsys_malloc((s32)ta->numFrames * lock.bufferSize + 0x14, 0);
     if (!ta->buf)
@@ -137,10 +138,11 @@ u16 __cdecl TexAnim_Load(const char* materialName, const char* resName)
     memcpy(ta->buf, &lock, 0x14);
     rec = data;
     for (int i = 0; i < ta->numFrames; i++) {
-        Bitmap_Relocate(rec + 4, (s32)(rec + 4));
+        HalTexInfo info;
+        HalTexInfo* tex = BITMAP_OPEN(&rec->tex, &info);
         u8* dst = (u8*)ta->buf + lock.bufferSize * i + 0x14;
-        hal_TexAnimConvertFrame(ta->buf, &dst, rec + 4, *(void**)(rec + 0x24));
-        rec = (u8*)(((uintptr_t)rec + *(u32*)rec + 7) & ~3u);
+        hal_TexAnimConvertFrame(ta->buf, &dst, tex->mip, tex->palette);
+        rec = BitmapRes_Next(rec);
     }
     gsys_free(data);
     return slot;

@@ -44,7 +44,7 @@ void __cdecl Sfx_SpawnSpriteDefault(HalVec3* pos, u16 objId, f32 a, f32 b, f32 l
 void __cdecl Sfx_BacktrackPos(f32* posVel, void* unused, f32* out, f32 t);
 void __cdecl Sfx_RandomSurfacePoint(u16 objId, f32* outWorld, f32 scale);
 void __cdecl Sfx_GetObjectFace(u16 objId, f32* origin, f32* edgeX, f32* edgeZ, f32 scale);
-void __cdecl Sfx_SpawnImpactByType(u8* rec);
+void __cdecl Sfx_SpawnImpactByType(void* hit);
 void __cdecl Sfx_SpawnBigExplosion(HalVec3* pos, f32 scale);
 u16 __cdecl Sfx_AttachWaterSpray(u16 objId, f32* dims);
 void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale);
@@ -55,14 +55,14 @@ void __cdecl Sfx_RandomSurfacePointEx(u16 objId, f32* outWorld, f32* outLocal, f
 // ---- sfx_obj.c ----
 void __cdecl SfxObj_GetWorldMatrix(void* node, HalMatrix* out);
 void __cdecl SfxObj_RandomDir(HalVec3* out, s16 range);
-void __cdecl SfxObj_InitDetachParams(f32* p);
-u16 __cdecl SfxObj_Detach(u16* out, GameObj* obj, void* params);
+void __cdecl SfxObj_InitDetachParams(void* params);
+u16 __cdecl SfxObj_Detach(void* params, GameObj* obj, const char* node);
 void __cdecl Sfx_RandomDirFromCamera(HalVec3* outScaled, HalVec3* dir, f32 scale, s32 spread, s32 base, u8 mode);
-u8 __cdecl Sfx_AttachGlow(u8* glow, ModelInst* inst, char* name, u32 flags, s32 sub, u16 phase);
-u32 __cdecl Sfx_AttachCraftGlows(u8* glow, ModelInst* inst);
-void __cdecl Sfx_FreeGlows(u8* glow);
-void __cdecl Sfx_AnimateGlows(u8* glow, void* unused, f32 dt);
-void __cdecl Sfx_DrawGlows(u8* glow, ModelInst* inst, u8* view);
+u8 __cdecl Sfx_AttachGlow(void* glowRec, ModelInst* inst, char* name, u32 flags, s32 sub, u16 phase);
+u32 __cdecl Sfx_AttachCraftGlows(void* glows, ModelInst* inst);
+void __cdecl Sfx_FreeGlows(void* glows);
+void __cdecl Sfx_AnimateGlows(void* glows, void* unused, f32 dt);
+void __cdecl Sfx_DrawGlows(void* glows, ModelInst* inst, void* drawArgs);
 void __cdecl Sfx_UpdateLevelStrikes(void);
 void __cdecl Sfx_Init(void);
 void __cdecl Sfx_InitWaterSpray(void);

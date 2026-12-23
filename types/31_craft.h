@@ -29,13 +29,13 @@ typedef struct CraftVars {
     f32  turnScale;         /* +0x0f8 stick multiplier; > 1 boosts the yaw rate with action 0x10 */
     f32  bankTurnGain;      /* +0x0fc roll from the turn input, and the bank target */
     f32  altitude;          /* +0x100 -pos.y (the world y axis points down) */
-    f32  unk_104;           /* +0x104 set per craft by <craft>_Init */
+    f32  unk_104;           /* +0x104 15 on every craft; not read */
     f32  hoverHeight;       /* +0x108 ground craft: altitude kept above the ground ahead */
-    f32  unk_10c;
+    f32  unk_10c;           /* +0x10c 1 on the speeder and the walker; not read */
     f32  rollGain;          /* +0x110 */
     f32  pitchGain;         /* +0x114 */
     f32  yawGain;           /* +0x118 */
-    f32  unk_11c;
+    f32  unk_11c;           /* +0x11c only ever set to 0 */
     f32  bankLimit;         /* +0x120 max bank angle, degrees */
     f32  pitchLimit;        /* +0x124 max pitch angle, degrees */
     f32  deadzoneX;         /* +0x128 dead zone of the turn axis (also used for +y of the pitch axis) */
@@ -45,29 +45,29 @@ typedef struct CraftVars {
     f32  hitRollKick;       /* +0x138 Craft_OnHit: roll impulse per unit of hit strength */
     f32  rollImpulse;       /* +0x13c added to roll each frame, decays by rollImpulseDecay */
     f32  rollImpulseDecay;  /* +0x140; while dying: roll spin, degrees per second (+-60, grows to +-180) */
-    f32  unk_144;
+    f32  unk_144;           /* +0x144 40 or 60; probably the limit of rollImpulse; not read */
     f32  hitPitchKick;      /* +0x148 Craft_OnHit: pitch impulse per unit of hit strength */
     f32  pitchImpulse;      /* +0x14c added to pitch each frame, decays by pitchImpulseDecay */
     f32  pitchImpulseDecay; /* +0x150 */
-    f32  unk_154;
+    f32  unk_154;           /* +0x154 40 or 50; probably the limit of pitchImpulse; not read */
     u16  gunIndex;          /* +0x158 gun that fires next (toggled per shot; 0 on fire mode change) */
     u16  unk_15a;
     s32  fireMode;          /* +0x15c laser mode 0..3, cycled by action 0xf; V-wing: 1 shifts the laser start */
     f32  refireTimer;       /* +0x160 counts down; lasers fire at <= 0, then += refireDelay */
     f32  refireDelay;       /* +0x164 seconds between laser shots, per craft */
-    f32  unk_168;
+    f32  refireDelayMulti;  /* +0x168 the same for the fire modes with several guns at once */
     f32  damageScale;       /* +0x16c 7th Weapon_Fire argument of the lasers: 1.0, 2.0 with cheat bit 0x400 */
-    f32  unk_170;
-    f32  unk_174;
+    f32  unk_170;           /* +0x170 only ever set to 0 */
+    f32  unk_174;           /* +0x174 the value of refireDelay on most craft; not read */
     u32  secondaryType;     /* +0x178 secondary weapon type of slot 0 (Secondary_SetupFromProfile) */
-    f32  unk_17c;
+    f32  unk_17c;           /* +0x17c only ever set to 0 */
     u16  statusFlags;       /* +0x180 CraftStatus bits */
     u8   unk_182[2];
     f32  invulnTimer;       /* +0x184 Craft_UpdateInvulnerable: status becomes CRAFTST_PLAYER at 0 */
-    f32  unk_188;
+    f32  unk_188;           /* +0x188 only ever set to 0 */
     f32  explodeTimer;      /* +0x18c dying: Craft_Explode when it runs out (6 s from Craft_Die) */
     f32  boostTimer;        /* +0x190 V-wing afterburner: 12 s on ACT_SPECIAL, counts down */
-    u8   unk_194[4];
+    u8   unk_194[4];        /* +0x194 u32: 4 on the speeder and the walker; not read */
     HalVec3 knockback;      /* +0x198 push applied (and cleared) by Craft_ApplyKnockback */
     HalVec3 groundNormal[2];/* +0x1a4 smoothed ground normals under a ground craft (Craft_LimitAltitude) */
     u8   groundNormalValid; /* +0x1bc */
@@ -93,7 +93,7 @@ typedef struct CraftVars {
 typedef struct WorldHit {
     HalVec3 pos;            /* +0x00 contact point */
     HalVec3 normal;         /* +0x0c surface normal */
-    f32  unk_18;
+    f32  frac;              /* +0x18 hit fraction t of the ray's delta (pos = origin + delta * t) */
     f32  dist;              /* +0x1c [I] distance along the sweep; the nearest hit wins */
     f32  impact;            /* +0x20 [I] object hits: < 0.7 is a glancing contact; damage = (5 - impact) * 8 */
     f32  unk_24;
@@ -118,16 +118,16 @@ typedef enum CraftStatus {
 typedef struct HudSprite {
     struct HudSprite* next; /* +0x00 */
     struct HudSprite* prev; /* +0x04 */
-    u16  unk_08;            /* +0x08 1 */
-    u16  unk_0a;            /* +0x0a 1 */
-    u16* tex;               /* +0x0c -> SecondarySlot.hudTex[n] */
-    u32  unk_10;
-    u32  unk_14;            /* +0x14 3 */
+    u16  cols;              /* +0x08 1 */
+    u16  rows;              /* +0x0a 1 */
+    u16* tiles;             /* +0x0c -> SecondarySlot.hudTex[n] */
+    s16* positions;
+    u32  flags;             /* +0x14 3 */
     f32  x;                 /* +0x18 screen position, pixels (top left) */
     f32  y;                 /* +0x1c */
-    u32  unk_20;            /* +0x20 0 */
-    f32  width;             /* +0x24 scale: screen width / 320 */
-    f32  height;            /* +0x28 screen height / 240 */
+    f32  fog;               /* +0x20 0 */
+    f32  scaleX;            /* +0x24 scale: screen width / 320 */
+    f32  scaleY;            /* +0x28 screen height / 240 */
     u8   rgba[4];           /* +0x2c [3] alpha */
 } HudSprite;
 
@@ -187,7 +187,7 @@ typedef struct AiGun {
     s16  shot;              /* +0x1e */
     f32  fireRange;         /* +0x20 line-of-fire ray length, cut by the terrain (AiMove_GunAimSpeed) */
     s16  rangeX100;         /* +0x24 ftol(arg 8 * 100): line-of-fire range in 1/100 units */
-    s16  unk_26;            /* +0x26 ftol(arg 7 * 100) */
+    s16  unk_26;            /* +0x26 ftol(arg 7 * 100); not read */
     s8   burst;             /* +0x28 delay expiries since the last shot */
     u8   blocked;           /* +0x29 the terrain cut the line of fire */
     u8   cone;              /* +0x2a ftol(coneDeg * 2.8222), coneDeg <= 45 */
@@ -378,8 +378,8 @@ typedef struct AiRec {
     s32 *groupCount;        /* +0x19c decremented on death [I] */
     s32 *groupCount2;       /* +0x1a0 [I] */
     u8   ownsObject;        /* +0x1a4 Ai_DeleteIfOwned */
-    u8   unk_1a5;
-    u8   unk_1a6;
+    u8   applyFlags;        /* +0x1a5 Ai_OnDestroyed also applies the game flags and counters it is given */
+    u8   leftByPath;        /* +0x1a6 a path event took it away: not put back on the map, and it counts as destroyed */
     u8   healthIsValue;     /* +0x1a7 */
     void *vars;             /* +0x1a8 the object's own variables, right after the record (AiSys_Create) */
 } AiRec;

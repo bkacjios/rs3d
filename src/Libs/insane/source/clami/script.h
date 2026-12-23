@@ -87,6 +87,8 @@ typedef struct ClamiSymtabVtbl {
     void (*Dump)(const char *title, s32 table);                                 /* +0x38 */
 } ClamiSymtabVtbl;
 
+#include "Libs/insane/source/clami/value.h"   /* addresses in script values */
+
 /* ---------------- Native bindings (registered with Script_Config tags 3/4) ---------------- */
 
 enum ClamiFunctionFlags {
@@ -96,13 +98,16 @@ enum ClamiFunctionFlags {
 };
 typedef enum ClamiFunctionFlags ClamiFunctionFlags;
 
-/* Native function table entry (24 bytes); table ends with name == 0. */
+/* Native function table entry (24 bytes); table ends with name == 0.
+ * The addresses among the arguments and results of a call are script values (value.h). Clami_CallFunction converts those that
+ * the last two fields name, so that a native has ordinary pointer parameters. */
 typedef struct ClamiFunction {
     const char *name;   /* +0x00 */
     void *fn;           /* +0x04 cdecl, up to 16 s32 args (+ctx) returning s32 */
     s32 argc;           /* +0x08 >= 0 exact count; < 0 at least -argc (max 16) */
     u32 flags;          /* +0x0c CLAMI_FN_* */
-    s32 reserved[2];    /* +0x10 */
+    u32 pointerArgs;    /* +0x10 0 in the original: bit n = argument n (without ctx) is an address, bit 16 = the result is */
+    s32 formatArg;      /* +0x14 0 in the original: n = argument n - 1 is a printf format; the arguments of its %s are addresses */
 } ClamiFunction;
 
 /* Named integer constant (8 bytes); table ends with name == 0. */
@@ -113,7 +118,7 @@ typedef struct ClamiConstant {
 
 /* ---------------- Code blocks and threads (Code.c, SCRIPT=insane_clami) ---------------- */
 
-/* Code block: header + script text (allocated textSize + 0x10c). Code ids are 1-based. */
+/* Code block: header + script text (allocated textSize + 0x10c; the same in every build). Code ids are 1-based. */
 typedef struct ClamiCode {
     s32 symtab;          /* +0x000 statics table (created with parent = parentSymtab) */
     s32 parentSymtab;    /* +0x004 */
@@ -174,7 +179,7 @@ typedef struct ClamiNativeCtx {
     s32 locals;          /* +0x10 locals symtab (created per thread) */
     s32 statics;         /* +0x14 code block symtab */
     s32 globals;         /* +0x18 parent of statics (table given to Script_CreateCode) */
-    s32 unk1c;           /* +0x1c */
+    s32 delayStart;      /* +0x1c time of the first call of a running Delay(), 0 = none */
     s32 repeat;          /* +0x20 set by a native: call it again next step (polling natives) */
     s32 unk24[2];        /* +0x24 */
     s32 self;            /* +0x2c own thread id (1-based) */

@@ -11,7 +11,7 @@
 #include "Objects/objects.h"   // Actor_Find
 
 
-#define g_Difficulty  RE_GLOBAL(0x00705508, u32)   // g_Unk705508 in the globals
+#define g_Difficulty  RE_GLOBAL(0x00705508, u32)
 #define k_percent     RE_GLOBAL(0x005BF2C0, f32)   // 100.0
 
 static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";
@@ -20,7 +20,7 @@ static const char k_aiFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\ai\\ai.c";
 static s32* Ai_HealthSlot(AiRec* ai)
 {
     if (ai->healthIsValue == 0)
-        return &((s32*)(uintptr_t)ai->health)[g_Difficulty];
+        return &ai->healthTable[g_Difficulty];
     return &ai->health;
 }
 
@@ -55,12 +55,7 @@ RE_HOOK(0x00401171, Ai_GetHealthFraction);
 // ---------------------------------------------------------------------------------------------
 // Level record (the actor data the object was created from, "l3dParam"). The AI writes back
 // into it so that a respawned object continues where this one stopped:
-//   +0x06 u16 object id (0xffff none), +0x10 position, +0x1c Euler angles,
-//   +0x54 s32 saved health (0x80000000 = not set yet).
-#define AiL3d_ObjId(a)   (*(u16*)((u8*)(a) + 0x06))
-#define AiL3d_Pos(a)     ((f32*)((u8*)(a) + 0x10))
-#define AiL3d_Euler(a)   ((f32*)((u8*)(a) + 0x1c))
-#define AiL3d_Health(a)  (*(s32*)((u8*)(a) + 0x54))
+// (ObjActor: hdr.objId, hdr.pos, hdr.euler and healthLeft).
 #define AI_HEALTH_UNSET  ((s32)0x80000000)
 
 // 0x00401000: health from the per-difficulty table. With a level record (healthIsValue == 0)
@@ -68,11 +63,12 @@ RE_HOOK(0x00401171, Ai_GetHealthFraction);
 // time: the table value). Returns the table value for the current difficulty.
 s32 __cdecl Ai_InitHealth(AiRec* ai, s32* healthTable, void* l3dParam)
 {
+    ObjActor* actor = l3dParam;
     if (ai->healthIsValue == 0) {
-        ai->health = (s32)(uintptr_t)healthTable;
-        if (AiL3d_Health(l3dParam) == AI_HEALTH_UNSET)
-            AiL3d_Health(l3dParam) = healthTable[g_Difficulty];
-        ai->maxHealth = AiL3d_Health(l3dParam);
+        ai->healthTable = healthTable;
+        if (actor->healthLeft == AI_HEALTH_UNSET)
+            actor->healthLeft = healthTable[g_Difficulty];
+        ai->maxHealth = actor->healthLeft;
     } else {
         ai->health = healthTable[g_Difficulty];
         ai->maxHealth = healthTable[g_Difficulty];
@@ -86,7 +82,7 @@ void __cdecl Ai_SetMode(AiRec* ai, s16 mode)
 {
     ai->mode = mode;
     GameObj* obj = Obj_Get(ai->objId);
-    obj->flags = obj->flags & 0xff3f;
+    obj->flags = obj->flags & (u16)~OBJF_MODE_MASK;
     obj->flags = obj->flags | (u16)((3 - mode) * 0x40);
 }
 RE_HOOK(0x00401954, Ai_SetMode);
@@ -100,9 +96,9 @@ RE_HOOK(0x004019AF, Ai_GetMode);
 s32 __cdecl Obj_GetAiMode(u16 id)
 {
     GameObj* obj = Obj_Get(id);
-    if (obj->unk_10 == 0)
-        return 3 - ((obj->flags & 0xc0) >> 6);
-    return ((AiRec*)(uintptr_t)obj->unk_10)->mode;
+    if (obj->ai == NULL)
+        return 3 - ((obj->flags & OBJF_MODE_MASK) >> 6);
+    return obj->ai->mode;
 }
 RE_HOOK(0x004034BB, Obj_GetAiMode);
 
@@ -137,7 +133,7 @@ RE_HOOK(0x00402109, AiLink_Set);
 
 void __cdecl Ai_ClearTarget(AiRec* ai)
 {
-    AiLink_Clear((AiLink*)((u8*)ai + 0x114));
+    AiLink_Clear(&ai->target);
 }
 RE_HOOK(0x0040262E, Ai_ClearTarget);
 
@@ -189,22 +185,23 @@ RE_HOOK(0x00401711, Ai_ReturnFalse);
 // then the level record is put back on the map (optionally at the object's current position)
 // so it can be created again. Group counters: groupCount is decremented either way,
 // groupCount2 (kills) is incremented when destroyed. Objects created from a level record also
-// apply its game flags (ai->unk_1a5). Returns 1.
+// apply its game flags (ai->applyFlags). Returns 1.
 u8 __cdecl Ai_OnDestroyed(AiRec* ai, u8 destroyed, void* l3dParam, u8 savePos, s32* flags)
 {
+    ObjActor* actor = l3dParam;
     if (ai->healthIsValue == 0) {
         if (l3dParam == NULL)
             Assert_Fail("l3dParam != NULL", k_aiFile, 0x193);
-        AiL3d_ObjId(l3dParam) = 0xffff;
-        if (destroyed == 0 && ai->ownsObject == 0 && ai->unk_1a6 == 0) {
+        actor->hdr.objId = 0xffff;
+        if (destroyed == 0 && ai->ownsObject == 0 && ai->leftByPath == 0) {
             if (savePos == 1)
-                memcpy(AiL3d_Pos(l3dParam), Obj_GetFrame(ai->objId), 3 * sizeof(f32));
-            Map_AllocNode(l3dParam, (ObjFrame*)AiL3d_Pos(l3dParam));
+                actor->hdr.pos = Obj_GetFrame(ai->objId)->pos;
+            Map_AllocNode(l3dParam, (ObjFrame*)&actor->hdr.pos);
         }
     } else {
-        if (AiL3d_ObjId(l3dParam) == ai->objId)
-            AiL3d_ObjId(l3dParam) = 0xffff;
-        if (destroyed == 0 && ai->ownsObject == 0 && ai->unk_1a6 == 0) {
+        if (actor->hdr.objId == ai->objId)
+            actor->hdr.objId = 0xffff;
+        if (destroyed == 0 && ai->ownsObject == 0 && ai->leftByPath == 0) {
             if (ai->groupCount != NULL)
                 *ai->groupCount = *ai->groupCount - 1;
         } else {
@@ -214,7 +211,7 @@ u8 __cdecl Ai_OnDestroyed(AiRec* ai, u8 destroyed, void* l3dParam, u8 savePos, s
                 *ai->groupCount2 = *ai->groupCount2 + 1;
         }
     }
-    if (ai->unk_1a5 != 0 && flags != NULL)
+    if (ai->applyFlags != 0 && flags != NULL)
         Actor_ApplyFlags(flags[0], flags[1], flags[2], flags[3], flags[4], flags[5]);
     return 1;
 }
@@ -224,26 +221,27 @@ RE_HOOK(0x00401718, Ai_OnDestroyed);
 void __cdecl Ai_SaveState(AiRec* ai, void* l3dParam)
 {
     if (ai->healthIsValue == 0) {
+        LevelActor* actor = l3dParam;
         ObjFrame* frame = Obj_GetFrame(ai->objId);
         f32 euler[3];
         Frame_GetEuler(frame, euler);
-        memcpy(AiL3d_Pos(l3dParam), frame, 3 * sizeof(f32));
-        memcpy(AiL3d_Euler(l3dParam), euler, 3 * sizeof(f32));
+        actor->pos = frame->pos;
+        memcpy(&actor->euler, euler, sizeof(euler));
     }
 }
 RE_HOOK(0x004018DF, Ai_SaveState);
 
 // ---------------------------------------------------------------------------------------------
 // Range and view tests (0x004011bf..0x004015a7). `frame` is a position followed by a forward
-// vector (frame + 3). The angle helpers return degrees. The tests return their result in AL.
+// vector. The angle helpers return degrees. The tests return their result in AL.
 #define k_aiOne      RE_GLOBAL(0x005BF2C4, f32)   // 1.0
 #define k_aiZero     RE_GLOBAL(0x005BF2C8, f32)   // 0.0
 #define k_aiRadToDeg RE_GLOBAL(0x005BF2CC, f32)   // 57.29578
 
 static inline f32 Ai_Cos(f32* frame, HalVec3* delta)
 {
-    f32 dot = hal_VecDot((HalVec3*)(frame + 3), delta);
-    f32 fwdLen = hal_VecLength((HalVec3*)(frame + 3));
+    f32 dot = hal_VecDot(&((ObjFrame*)frame)->fwd, delta);
+    f32 fwdLen = hal_VecLength(&((ObjFrame*)frame)->fwd);
     return dot / (hal_VecLength(delta) * fwdLen);
 }
 
@@ -287,7 +285,7 @@ RE_HOOK(0x0040127F, Ai_InRangeXZEx);
 static inline void Ai_TurnAxis(f32* frame, HalVec3* delta, HalVec3* out)
 {
     HalVec3 axis;
-    hal_VecCross(&axis, (HalVec3*)(frame + 3), delta);
+    hal_VecCross(&axis, &((ObjFrame*)frame)->fwd, delta);
     if (hal_VecLength(&axis) != k_aiZero)
         hal_VecNormalize(&axis);
     *out = axis;
@@ -341,16 +339,14 @@ f32 __cdecl Ai_AngleToEx(f32* frame, f32* target, HalVec3* outAxis, f32* outDist
 }
 RE_HOOK(0x004014DB, Ai_AngleToEx);
 
-// 0x004015a7: is the sphere inside the view of any active viewport (one in this build)? The
-// view record passed to hal_SphereInView is the viewport's +8.
-#define g_AiViewports RE_ARRAY(0x00705000, u8)   // 0x12c-byte viewports, +0 active
+// 0x004015a7: is the sphere inside the view of any active viewport (one in this build)?
 
 u8 __cdecl Ai_IsVisible(HalVec3* center, f32 radius)
 {
     for (s32 i = 0; i < 1; i++) {
-        u8* vp = &g_AiViewports[i * 0x12c];
+        Viewport* vp = &g_Viewports[i];
         f32 depth;
-        if (vp[0] != 0 && (u8)hal_SphereInView(vp + 8, NULL, center, radius, &depth) != 0)
+        if (vp->active != 0 && (u8)hal_SphereInView(&vp->view, NULL, center, radius, &depth) != 0)
             return 1;
     }
     return 0;
@@ -368,25 +364,25 @@ RE_HOOK(0x004015A7, Ai_IsVisible);
 #define g_AiWobblePitch RE_GLOBAL(0x00645A14, f32) // shared by every AI: last random angles
 #define g_AiWobbleRoll  RE_GLOBAL(0x00645A10, f32)
 
-// 0x004019be: wander parameters. The cones are stored as cosines, the rates quartered; +0x124
+// 0x004019be: wander parameters. The cones are stored as cosines, the rates quartered; the timer
 // gets a random start delay of 0..29 frames at 30 Hz.
 void __cdecl Ai_InitWander(void* ai, f32 coneA, f32 rateA, f32 coneB, f32 rateB)
 {
-    u8* p = (u8*)ai;
-    *(f32*)(p + 0x114) = (f32)crt_cos((double)(coneA * k_aiDegToRad));
-    *(f32*)(p + 0x118) = rateA * k_aiQuarter;
-    *(f32*)(p + 0x11c) = (f32)crt_cos((double)(coneB * k_aiDegToRad));
-    *(f32*)(p + 0x120) = rateB * k_aiQuarter;
+    AiTarget* t = &((AiRec*)ai)->target;
+    t->cosLimit = (f32)crt_cos((double)(coneA * k_aiDegToRad));
+    t->range = rateA * k_aiQuarter;
+    t->playerCosLimit = (f32)crt_cos((double)(coneB * k_aiDegToRad));
+    t->playerRange = rateB * k_aiQuarter;
     s32 r = crt_rand() % 30;
-    *(f32*)(p + 0x124) = (f32)r * k_aiThirtieth;
-    p[0x135] = 1;
-    p[0x136] = 0;
-    p[0x137] = 0;
+    t->timer = (f32)r * k_aiThirtieth;
+    t->enabled = 1;
+    t->idleOnly = 0;
+    t->playerLock = 0;
 }
 RE_HOOK(0x004019BE, Ai_InitWander);
 
 // 0x00402b49: steer towards the target's position (limited by AiMove_SteerToward to
-// maxDist) and turn the frame's axes (+0xc, +0x18) by the angle, clamped to +-rate degrees.
+// maxDist) and turn the frame's axes by the angle, clamped to +-rate degrees.
 // Turns under 0.1 degrees are skipped.
 void __cdecl Ai_TurnToLeader(void* ai, ObjFrame* frame, f32 maxDist, f32 rate)
 {
@@ -404,22 +400,22 @@ void __cdecl Ai_TurnToLeader(void* ai, ObjFrame* frame, f32 maxDist, f32 rate)
         angle = -rate;
     HalQuat q;
     hal_QuatFromAxisAngle(&q, &axis, angle);
-    HalVec3* a1 = (HalVec3*)((u8*)frame + 0xc);
-    HalVec3* a2 = (HalVec3*)((u8*)frame + 0x18);
+    HalVec3* a1 = &frame->fwd;
+    HalVec3* a2 = &frame->up;
     hal_QuatRotateVector(&q, a1, a1);
     hal_QuatRotateVector(&q, a2, a2);
 }
 RE_HOOK(0x00402B49, Ai_TurnToLeader);
 
-// 0x00402c27: random jitter of amplitude ai+0x162 * 45/127 degrees about (axis2 x axis1) and
+// 0x00402c27: random jitter of amplitude guns[0].cone * 45/127 degrees about (axis2 x axis1) and
 // axis2. The two angles are globals: with (u8)mode != 0 the last angles (of any AI) are reused.
 void __cdecl Ai_Wobble(void* ai, ObjFrame* frame, s32 mode)
 {
-    s8 amount = *((s8*)ai + 0x162);
+    s8 amount = (s8)((AiRec*)ai)->guns[0].cone;
     if (amount == 0)
         return;
-    HalVec3* a1 = (HalVec3*)((u8*)frame + 0xc);
-    HalVec3* a2 = (HalVec3*)((u8*)frame + 0x18);
+    HalVec3* a1 = &frame->fwd;
+    HalVec3* a2 = &frame->up;
     HalVec3 side;
     hal_VecCross(&side, a2, a1);
     if ((u8)mode == 0) {
@@ -482,7 +478,7 @@ static u16 Ai_NextRayHit(AiRayQuery* q, u16 id)
         GameObj* obj = Obj_Get(id);
         WorldHit hit;
         if (Model_RayTest(obj->inst, &q->origin, &q->delta, &hit) != 0) {
-            q->hitDist = hit.unk_18;
+            q->hitDist = hit.frac;
             return id;
         }
     }
@@ -563,7 +559,7 @@ s32 __cdecl Ai_FindBestTarget(AiConeQuery* q)
             if (id == q->ignoreId)
                 continue;
             GameObj* obj = Obj_Get(id);
-            if (q->skipFlag100 != 0 && (obj->flags & 0x100) != 0)
+            if (q->skipFlag100 != 0 && (obj->flags & OBJF_NO_TARGET) != 0)
                 continue;
             HalVec3 d;
             f32* p;
@@ -635,7 +631,7 @@ static u16 Ai_FindNearest(AiRec* ai, const u16* lists, s32 count, bool idleOnly,
         u16 id = List_First(g_ObjListIds[lists[i]], &it);
         if (id == ai->objId)
             Assert_Fail("TargetID != AI->Common.MyID", k_aiFile, 0x2d3);
-        while (id != 0xffff && !(Obj_Get(id)->flags & 0x10)) {
+        while (id != 0xffff && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
             if (!idleOnly || Obj_GetAiMode(id) == 0) {
                 f32 dist;
                 f32* tf = (f32*)Obj_GetFrame(id);
@@ -663,7 +659,7 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
 {
     AiRec* ai = (AiRec*)aiRec;
     AiTarget* t = &ai->target;
-    AiLink* link = (AiLink*)t;
+    AiLink* link = t;
     if (t->enabled == 0)
         return 0;
     t->timer = t->timer - dt;
@@ -672,10 +668,10 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
     t->timer = 1.0f;
 
     if (t->actorName != NULL) {
-        u8* actor = (u8*)Actor_Find(t->actorName);
+        LevelActor* actor = Actor_Find(t->actorName);
         if (actor != NULL) {
-            u16 id = *(u16*)(actor + 6);
-            if (id != 0xffff && !(Obj_Get(id)->flags & 0x10)) {
+            u16 id = actor->objId;
+            if (id != 0xffff && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
                 AiLink_Clear(link);
                 if ((u8)AiLink_Set(link, id) == 1)
                     return 1;
@@ -771,7 +767,7 @@ u8 __cdecl Ai_SelectTarget(void* aiRec, s32 mode1, s32 mode2, f32 dt)
         if (roll) {
             ObjListIter it;
             u16 id = List_First(g_ObjListIds[1], &it);
-            while (id != 0xffff && !(Obj_Get(id)->flags & 0x10)) {
+            while (id != 0xffff && !(Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
                 f32 dist;
                 f32* tf = (f32*)Obj_GetFrame(id);
                 if (Ai_InRangeXZEx((f32*)Obj_GetFrame(ai->objId), range, cosLimit, tf, &dist) == 1) {
@@ -810,8 +806,8 @@ static u16 Ai_LiveTarget(AiTarget* t)
     if (t->enabled == 0 || t->active == 0 || t->list == 0xffff || t->node == 0xffff || t->id == 0xffff)
         return 0xffff;
     u16 id = List_First(t->list, NULL);
-    if (id == 0xffff || (Obj_Get(id)->flags & 0x10)) {
-        AiLink_Clear((AiLink*)t);
+    if (id == 0xffff || (Obj_Get(id)->flags & OBJF_AI_IGNORE)) {
+        AiLink_Clear(t);
         return 0xffff;
     }
     return id;
@@ -893,27 +889,27 @@ RE_HOOK(0x004025E1, Ai_GetTargetId);
 // 0x00402644 / 0x0040265a: object flag 0x10 (skipped by target selection and the link checks).
 void __cdecl Obj_SetFlag10(GameObj* obj)
 {
-    obj->flags |= 0x10;
+    obj->flags |= OBJF_AI_IGNORE;
 }
 RE_HOOK(0x00402644, Obj_SetFlag10);
 
 void __cdecl Obj_ClearFlag10(GameObj* obj)
 {
-    obj->flags &= ~0x10;
+    obj->flags &= ~OBJF_AI_IGNORE;
 }
 RE_HOOK(0x0040265A, Obj_ClearFlag10);
 
 // 0x00402b28
 f32 __cdecl Ai_GetDamageScale(void* ai)
 {
-    return *(f32*)((u8*)ai + 0x14c);
+    return ((AiRec*)ai)->guns[0].damageScale;
 }
 RE_HOOK(0x00402B28, Ai_GetDamageScale);
 
 // 0x00402b36
 u8 __cdecl Ai_SetDamageScale(void* ai, u32 rawFloat)
 {
-    *(u32*)((u8*)ai + 0x14c) = rawFloat;
+    memcpy(&((AiRec*)ai)->guns[0].damageScale, &rawFloat, sizeof(rawFloat));
     return 1;
 }
 RE_HOOK(0x00402B36, Ai_SetDamageScale);
@@ -936,17 +932,17 @@ u16 __cdecl Ai_FireWeapon(void* aiRec, s32 type, ObjFrame* frame, const f32* spr
 RE_HOOK(0x00402A26, Ai_FireWeapon);
 
 // 0x00402ac6: gun burst delay, only for an armed gun with a callback.
-static void __cdecl AiGun_SetTarget(u8* gun, f32 delay)
+static void __cdecl AiGun_SetTarget(AiGun* gun, f32 delay)
 {
-    if (*(void**)(gun + 0x18) != NULL && gun[0x2b] != 0)
-        *(f32*)(gun + 0x10) = delay;
+    if (gun->callback != NULL && gun->armed != 0)
+        gun->delay = delay;
 }
 RE_HOOK(0x00402AC6, AiGun_SetTarget);
 
 // 0x00402ae9
 void __cdecl Ai_SetGunTarget(void* ai, f32 delay, s32 which)
 {
-    AiGun_SetTarget((u8*)ai + (which == 0 ? 0x138 : 0x164), delay);
+    AiGun_SetTarget(&((AiRec*)ai)->guns[which == 0 ? 0 : 1], delay);
 }
 RE_HOOK(0x00402AE9, Ai_SetGunTarget);
 

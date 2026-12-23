@@ -16,12 +16,12 @@ RE_FUNC(0x00503288, InsaneRect *, __cdecl, FettDirty_Get_s, (s32 index));
 
 #define RGBA(r, g, b, a) ((u32)((r) & 0xff) | ((u32)((g) & 0xff) << 8) | ((u32)((b) & 0xff) << 16) | ((u32)((a) & 0xff) << 24))
 
-// 004f09a7: fill (x, y, w, h) with the object's shade colour (obj+0x74). Style bits of flags & 0xe00:
+// 004f09a7: fill (x, y, w, h) with the object's shade colour (backColor). Style bits of flags & 0xe00:
 // 0x800 (editor, selected) lightens the alpha, 0x600 tints the colour (dark when flag 0x1000, light when
 // selected). `alpha` <= 3 draws nothing, >= 254 is opaque.
 void __cdecl FettObject_DrawShade(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h, u32 alpha)
 {
-    u32 c = (u32)obj->unk_074;
+    u32 c = (u32)obj->backColor;
     s32 filled = 0;
     u32 mode = obj->flags & 0xe00;
     if (mode == 0x800) {
@@ -53,12 +53,12 @@ void __cdecl FettObject_DrawShade(FettObject *obj, InsaneBitmap *dst, InsaneRect
 }
 RE_HOOK(0x004F09A7, FettObject_DrawShade);
 
-// 004f0c44: frame of obj->unk_064 pixels (starting obj->unk_068 outside the rectangle) around (x, y, w, h),
-// colours from obj+0x6c: top/left in colour A, bottom/right in colour B (light and dark swap by style).
+// 004f0c44: frame of obj->borderWidth pixels (starting obj->borderGap outside the rectangle) around (x, y, w, h),
+// colours from borderColor: top/left in colour A, bottom/right in colour B (light and dark swap by style).
 void __cdecl FettObject_DrawEditorFrame(FettObject *obj, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, s32 w, s32 h,
                                         u32 alpha)
 {
-    s32 r = obj->unk_06c & 0xff, g = (obj->unk_06c >> 8) & 0xff, b = (obj->unk_06c >> 16) & 0xff;
+    s32 r = obj->borderColor & 0xff, g = (obj->borderColor >> 8) & 0xff, b = (obj->borderColor >> 16) & 0xff;
     u32 light = RGBA(255 - (255 - r) / 2, 255 - (255 - g) / 2, 255 - (255 - b) / 2, alpha);
     u32 dark = RGBA(r / 2, g / 2, b / 2, alpha);
     u32 plain = RGBA(r, g, b, alpha);
@@ -82,11 +82,11 @@ void __cdecl FettObject_DrawEditorFrame(FettObject *obj, InsaneBitmap *dst, Insa
         }
         break;
     default:
-        A = B = (u32)obj->unk_06c;
+        A = B = (u32)obj->borderColor;
         break;
     }
-    s32 end = obj->unk_064 + obj->unk_068;
-    for (s32 i = obj->unk_068; i < end; i++) {
+    s32 end = obj->borderWidth + obj->borderGap;
+    for (s32 i = obj->borderGap; i < end; i++) {
         if ((s32)alpha < 254) {
             Bitmap_FillRectBlend_s(dst, clip, x - 1 - i, y - 1 - i, w + 2 + i + i, 1, A, alpha);
             Bitmap_FillRectBlend_s(dst, clip, x + w + i, y - 1 - i, 1, h + 2 + i + i, B, alpha);
@@ -102,7 +102,7 @@ void __cdecl FettObject_DrawEditorFrame(FettObject *obj, InsaneBitmap *dst, Insa
 }
 RE_HOOK(0x004F0C44, FettObject_DrawEditorFrame);
 
-#define g_fettGuiSvc RE_GLOBAL(0x00708640, void **)   // [3] returns the current font
+#define g_fettGuiSvc RE_VIEW(void* *, g_fettGui)   // [3] returns the current font
 typedef void *(__cdecl *FettFontFn)(void);
 typedef void(__cdecl *FettDrawText10)(void *font, InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, u32 a, s32 b, s32 c,
                                       InsaneRect *d, const char *text);

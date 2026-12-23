@@ -11,11 +11,16 @@
 #include "main/sim.h"
 
 #define g_nodeFreeHead      RE_GLOBAL(0x0064B228, u16)
-#define g_objFreeStack      RE_GLOBAL(0x0064B22C, GameObj**)
-#define g_objMemPagesLarge  RE_GLOBAL(0x0064B230, ObjMemPage*)
-#define g_nodesPool         RE_GLOBAL(0x0064B234, ObjNode*)
-#define g_objPool           RE_GLOBAL(0x0064B238, GameObj*)
-#define g_objMemPagesSmall  RE_GLOBAL(0x0064B23C, ObjMemPage*)
+RE_VAR(0x0064B22C, GameObj**, g_objFreeStack);
+RE_VAR_DEF(0x0064B22C, 0x4, GameObj**, g_objFreeStack);
+RE_VAR(0x0064B230, ObjMemPage *, g_objMemPagesLarge);
+RE_VAR_DEF(0x0064B230, 0x4, ObjMemPage *, g_objMemPagesLarge);
+RE_VAR(0x0064B234, ObjNode *, g_nodesPool);
+RE_VAR_DEF(0x0064B234, 0x4, ObjNode *, g_nodesPool);
+RE_VAR(0x0064B238, GameObj *, g_objPool);
+RE_VAR_DEF(0x0064B238, 0x4, GameObj *, g_objPool);
+RE_VAR(0x0064B23C, ObjMemPage *, g_objMemPagesSmall);
+RE_VAR_DEF(0x0064B23C, 0x4, ObjMemPage *, g_objMemPagesSmall);
 #define g_objFreeTop        RE_GLOBAL(0x00704CD0, s32)
 #define g_ObjLists          RE_ARRAY(0x007071A0, u16)
 
@@ -272,7 +277,7 @@ static u16 Obj_CreateWith(void* handler, void* params, u16 flags, s8 priority, s
     obj->frame = NULL;
     obj->inst = NULL;
     obj->handler = handler;
-    obj->unk_10 = 0;
+    obj->ai = NULL;
     obj->flags = flags;
     obj->numGroups = 0;
     obj->lock = 0;
@@ -308,7 +313,7 @@ static inline ObjMemPage** Obj_PageList(const GameObj* obj)
 
 static inline int Obj_BlockSize(const GameObj* obj)
 {
-    return (obj->flags & OBJF_SMALL_MEM) ? 0x80 : 0x100;
+    return (obj->flags & OBJF_SMALL_MEM) ? OBJMEM_SMALL : OBJMEM_LARGE;
 }
 
 // 0046dccb: takes a memory block from the first page of the matching list. The list is kept
@@ -401,7 +406,7 @@ void __cdecl Obj_FreeMem(GameObj* obj)
         return;
     }
     ObjMemPage** head = Obj_PageList(obj);
-    ObjMemPage* page = (ObjMemPage*)((u8*)obj->mem - (obj->memSlot * Obj_BlockSize(obj) + 0x4c));
+    ObjMemPage* page = (ObjMemPage*)((u8*)obj->mem - (obj->memSlot * Obj_BlockSize(obj) + offsetof(ObjMemPage, data)));
     page->freeCount++;
     page->freeSlots[page->freeCount] = obj->memSlot;
     if (page->next == NULL && page->prev == NULL && page->freeCount == 0) {

@@ -57,7 +57,7 @@ RE_HOOK(0x005644BE, Win_RadioGroupClick);
 
 // 00563f3b: class proc of the radio group. Message 4 (reshape) recomputes the row layout for the new rectangle p2
 // (the same as Win_CreateRadioGroup; returns the owner callback's value, not 2); message 0xb code 0x15 sets the selection (p1) and the row count (p2).
-s32 __cdecl Win_RadioGroupProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_RadioGroupProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiRadioGroupCtl *ctl = win->classData;
     s32 res = 0;

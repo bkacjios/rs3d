@@ -1,24 +1,14 @@
 // main/sfx_jens.c (funcmap name): water spray, smoke, dust, fire and impact effects, 00482082-00486c6f. Visual only.
 #include "sfx_local.h"
+#include "sfx_vars.h"
+RE_VAR(0x00704070, void *, g_LightPalette);
+RE_VAR_DEF(0x00704070, 0x4, void *, g_LightPalette);
 
 #define SFX_WATERSPRAY_HANDLER ((void*)RE_CODE(0x004826C4))
 #define SFX_WRECKSMOKE_HANDLER ((void*)RE_CODE(0x00484534))
 #define SFX_SPRITE_HANDLER     ((void*)RE_CODE(0x0048505F))
 #define SFX_EMBER_HANDLER      ((void*)RE_CODE(0x00483DEC))
 
-// Creation block of Sfx_WaterSprayHandler (0x20 bytes). type 0 = attached spray, 1 = ring, 2 = splash, 3 = column.
-typedef struct SfxSprayParams {
-    f32* dims;       // +0x00 three floats (radius, a, radius)
-    void* pos;       // +0x04
-    void* dir;       // +0x08 Sfx_SpawnWaterColumn only
-    f32 grow;        // +0x0c radius growth (r1 - r0)
-    f32 invLife;     // +0x10
-    u32 unk14;
-    f32 extra;       // +0x18
-    u16 parentObj;   // +0x1c 0xffff = none
-    u16 type;        // +0x1e
-} SfxSprayParams;
-_Static_assert(sizeof(SfxSprayParams) == 0x20, "SfxSprayParams");
 
 // Emitter parameter block with the defaults every smoke/dust/fire spawner sets: radius 5, dir +Z, side +X.
 static void Sfx_InitEmitter(SfxEmitterParams* p, HalVec3* pos)
@@ -66,7 +56,7 @@ void __cdecl Sfx_SpawnWaterSplash(HalVec3* pos, f32 size, f32 height, f32 a, f32
     p.extra = life;
     p.invLife = 1.0f / b;
     p.grow = height - size;
-    Obj_Create(SFX_WATERSPRAY_HANDLER, &p, 1, 0xf);
+    Obj_Create(SFX_WATERSPRAY_HANDLER, &p, OBJF_SMALL_MEM, 0xf);
     Sfx_SpawnDustPuff(pos, height * 0.75f, life * 0.4f);
     HalVec3 fp = {pos->x, pos->y - g_waterLevelOffs - 0.05f, pos->z};
     Sfx_SpawnFlash(&fp, NULL, NULL, size * 0.3f, height * 0.6f, b * 2.2f);
@@ -88,13 +78,13 @@ u16 __cdecl Sfx_SpawnSmokeEmitter(HalVec3* pos, s16 parentObj, f32 size, f32 a, 
     p.drag = 0.8f;
     p.unk58 = 1.0f;
     p.frames = g_ParticleSprites + 0x18 / 2;
-    p.colors = g_ParticleColors;
+    p.colors = (u32*)g_ParticleColors;
     p.numFrames = 2;
     p.numColors = 0x10;
     p.sizeStart = (u16)(s32)(256.0f * s0 + 1.0f);
     p.sizeEnd = (u16)(s32)(256.0f * s1 + 1.0f);
     p.maxParticles = (s16)(s32)(p.rate * count);
-    p.flags = 3;
+    p.flags = PF_TRANSLUCENT | PF_FOLLOW_ORIENT;
     u16 id = Particle_CreateEmitter(&p);
     if ((u16)parentObj != 0xffff) Particle_AttachEmitter(id, (u16)parentObj, NULL, 0.0f);
     return id;
@@ -124,7 +114,7 @@ u16 __cdecl Sfx_SpawnDustPuff(HalVec3* pos, f32 size, f32 life)
     p.sizeStart = (u16)(s32)(256.0f * s0 + 1.0f);
     p.sizeEnd = (u16)(s32)(256.0f * s1 + 1.0f);
     p.maxParticles = 0x14;
-    p.flags = 3;
+    p.flags = PF_TRANSLUCENT | PF_FOLLOW_ORIENT;
     u16 id = Particle_CreateEmitter(&p);
     Particle_AddForce(id, g_sfxForceDust);
     return id;
@@ -154,7 +144,7 @@ u16 __cdecl Sfx_SpawnFireEmitter(HalVec3* pos, s16 parentObj, f32 size, f32 a, f
     p.sizeStart = (u16)(s32)(256.0f * s0 + 1.0f);
     p.sizeEnd = (u16)(s32)(256.0f * s1 + 1.0f);
     p.maxParticles = (s16)(s32)(p.rate * count);
-    p.flags = 0x1b;
+    p.flags = PF_TRANSLUCENT | PF_FOLLOW_ORIENT | PF_RANDOM_FLIP | PF_CLAMP_ANIM;
     u16 id = Particle_CreateEmitter(&p);
     Particle_AttachEmitter(id, (u16)parentObj, NULL, 0.0f);
     return id;
@@ -190,7 +180,7 @@ u16 __cdecl Sfx_SpawnSmokePuff(HalVec3* pos, f32 size, f32 life)
     p.sizeStart = (u16)(s32)(256.0f * s1 + 1.0f);
     p.sizeEnd = (u16)(s32)(256.0f * s2 + 1.0f);
     p.maxParticles = (s16)maxP;
-    p.flags = 0xb;
+    p.flags = PF_TRANSLUCENT | PF_FOLLOW_ORIENT | PF_RANDOM_FLIP;
     u16 id = Particle_CreateEmitter(&p);
     Particle_AddForce(id, g_sfxForceSmoke);
     return id;
@@ -210,7 +200,7 @@ void __cdecl Sfx_SpawnWaterRing(HalVec3* pos, f32 r0, f32 r1, f32 a, f32 life)
     p.extra = a;
     p.invLife = 1.0f / life;
     p.grow = r1 - r0;
-    Obj_Create(SFX_WATERSPRAY_HANDLER, &p, 1, 0xf);
+    Obj_Create(SFX_WATERSPRAY_HANDLER, &p, OBJF_SMALL_MEM, 0xf);
 }
 RE_HOOK(0x00483C0F, Sfx_SpawnWaterRing);
 
@@ -228,23 +218,20 @@ void __cdecl Sfx_SpawnWaterColumn(HalVec3* pos, HalVec3* dir, f32 r0, f32 r1, f3
     p.invLife = 1.0f / life;
     p.grow = r1 - r0;
     p.dir = dir;
-    Obj_Create(SFX_WATERSPRAY_HANDLER, &p, 1, 0xf);
+    Obj_Create(SFX_WATERSPRAY_HANDLER, &p, OBJF_SMALL_MEM, 0xf);
 }
 RE_HOOK(0x00484243, Sfx_SpawnWaterColumn);
 
-// 004839d9: bullet hits the ground (type 0) or water (type 1); returns 1 for water. On land: scorch flash, decal for
-// the player's own shots, rare debris or smoke; level 0xd adds embers high up. On water: dust, flash and ring.
+// 004839d9: bullet hits the ground (type 0) or water (type 1); returns 1 for water. On land: scorch flash; the player's
+// own shots also leave a decal, rare debris or smoke, and embers high up in level 0xd. On water: dust, flash and ring.
 u8 __cdecl Sfx_SpawnGroundImpact(HalVec3* pos, HalVec3* vel, u16 objId)
 {
     s32 type = World_GetSurfaceType(pos->x, pos->z, g_HeightCache);
     if (type == 0) {
         Flash_Spawn(&pos->x, 0.5f, g_sfxHitColor);
-#ifdef RE_N64
-        // N64 0x8007483C: the decal, debris, smoke and embers only for the player's own shots
         if (objId != Player_GetObjId(0))
             return 0;
-#endif
-        if (objId == Player_GetObjId(0) && g_lastDecalTime + 0.1f < g_missionTime) {
+        if (g_lastDecalTime + 0.1f < g_missionTime) {
             g_lastDecalTime = g_missionTime;
             Shadow_CreateDecal(pos->x, pos->z, 0.08f, 0.08f, 0xc);
         }
@@ -278,7 +265,7 @@ void __cdecl Sfx_SpawnBurningWreck(HalVec3* pos, u16 objId, f32 size, u8 persist
     if (pos) Fireball_SpawnEx(&pos->x, size, size * 2.0f, NULL);
     if (persistent) {
         struct { f32 a; f32 size; u16 objId; u16 pad; } p = {0.6f, size, objId, 0};
-        Obj_Create(SFX_WRECKSMOKE_HANDLER, &p, 4, 0xa);
+        Obj_Create(SFX_WRECKSMOKE_HANDLER, &p, OBJF_NO_MEM, 0xa);
     }
 }
 RE_HOOK(0x004844CE, Sfx_SpawnBurningWreck);
@@ -298,7 +285,7 @@ s16 __cdecl Sfx_SpawnSprite(HalVec3* pos, u16 objId, f32 a, f32 b, f32 s0, f32 s
     p.s2 = s2;
     p.s3 = s3;
     p.s4 = s4;
-    return (s16)Obj_Create(SFX_SPRITE_HANDLER, &p, 1, 0x64);
+    return (s16)Obj_Create(SFX_SPRITE_HANDLER, &p, OBJF_SMALL_MEM, 0x64);
 }
 RE_HOOK(0x00484FD5, Sfx_SpawnSprite);
 
@@ -345,7 +332,7 @@ void __cdecl Sfx_SpawnEmbers(HalVec3* pos, f32 size)
     for (s32 i = 0; i < n; i++) {
         prm.size = ((f32)(crt_rand() & 0x7f) - 64.0f) / 1280.0f + size;
         if (prm.size <= 0.0f) prm.size = 0.001f;
-        Obj_Create(SFX_EMBER_HANDLER, &prm, 1, 0xa);
+        Obj_Create(SFX_EMBER_HANDLER, &prm, OBJF_SMALL_MEM, 0xa);
     }
     Sfx_SpawnExplosionFlash(0x8002, &p, NULL, colA, 0.05f, 0.18f, 0.4f, 0.5f);
     Sfx_SpawnSmokePuff(&p, 0.1f, 0.4f);
@@ -357,10 +344,10 @@ RE_HOOK(0x00483C7E, Sfx_SpawnEmbers);
 void __cdecl Sfx_GetObjectExtents(u16 objId, f32* halfSize, f32* center)
 {
     GameObj* obj = Obj_Get(objId);
-    u8* inst = (u8*)obj->inst;
-    HalMatrix* mtx = (HalMatrix*)(inst + 0x28);
-    HalVec3* bmin = (HalVec3*)(*(u8**)inst + 0x5c);
-    HalVec3* bmax = (HalVec3*)(*(u8**)inst + 0x68);
+    ModelInst* inst = obj->inst;
+    HalMatrix* mtx = ModelInst_Matrix(inst);
+    HalVec3* bmin = &inst->def->boxMin;
+    HalVec3* bmax = &inst->def->boxMax;
     HalVec3 p0, p1;
     hal_MtxTransformPoint(mtx, bmin, &p0);
     hal_MtxTransformPoint(mtx, bmax, &p1);
@@ -483,16 +470,17 @@ void __cdecl Sfx_GetObjectFace(u16 objId, f32* origin, f32* edgeX, f32* edgeZ, f
 }
 RE_HOOK(0x004858E7, Sfx_GetObjectFace);
 
-// 00485a4a: effect for a hit record {?, u16 type at +4, HalVec3* pos at +8}. Types 10, 11, 13 and 14 explode, 12 burns
+// 00485a4a: effect for a hit (ObjHitMsg). Types 10, 11, 13 and 14 explode, 12 burns
 // and everything but 8 and 9 below 8 / above 14 makes a smoke puff plus a small explosion.
-void __cdecl Sfx_SpawnImpactByType(u8* rec)
+void __cdecl Sfx_SpawnImpactByType(void* hit)
 {
-    HalVec3* src = *(HalVec3**)(rec + 8);
+    ObjHitMsg* rec = hit;
+    HalVec3* src = (HalVec3*)rec->pos;
     if (!src) return;
     HalVec3 pos;
     if (RE_GLOBAL(0x00704D28, u32) == 0) Sfx_BacktrackPos((f32*)src, NULL, (f32*)&pos, 0.2f);
     else pos = *src;
-    switch ((u32)*(u16*)(rec + 4) - 8) {
+    switch ((u32)rec->type - 8) {
     case 0:
     case 1:
         break;
@@ -521,17 +509,17 @@ void __cdecl Sfx_SpawnBigExplosion(HalVec3* pos, f32 scale)
     Sfx_SpawnExplosionFlash(1, pos, NULL, col, 0.15f * scale, 1.5f * scale, 0.5f * scale, 0.7f * scale);
     f32 h = World_GetHeight(pos->x, pos->z, g_HeightCache, NULL);
     if (h - 2.0f < pos->y) {
-        struct { f32 x, y, z, size; u16 type; u16 pad; u32 color; u8 a, b; u16 pad2; f32 life; } d;
+        struct { f32 x, y, z, size; u16 type; u16 pad; const void* color; u8 a, b; u16 pad2; f32 life; } d;
         d.x = pos->x;
         d.y = h - 2.0f;
         d.z = pos->z;
         d.size = 4.0f;
-        d.color = RE_GLOBAL(0x00704070, u32);
+        d.color = g_LightPalette;
         d.a = 0x30;
         d.b = 0x40;
         d.life = 30.0f;
         d.type = 0x300;
-        Obj_Create((void*)RE_CODE(0x004D40E1), &d, 2, 0xf);
+        Obj_Create((void*)RE_CODE(0x004D40E1), &d, OBJF_EXT_MEM, 0xf);
     }
 }
 RE_HOOK(0x00484EA2, Sfx_SpawnBigExplosion);
@@ -545,36 +533,19 @@ u16 __cdecl Sfx_AttachWaterSpray(u16 objId, f32* dims)
     p.parentObj = objId;
     p.dims = dims;
     p.type = 0;
-    return Obj_Create(SFX_WATERSPRAY_HANDLER, &p, 1, Obj_Get(objId)->priority + 1);
+    return Obj_Create(SFX_WATERSPRAY_HANDLER, &p, OBJF_SMALL_MEM, Obj_Get(objId)->priority + 1);
 }
 RE_HOOK(0x0048266D, Sfx_AttachWaterSpray);
 
-// Creation block of the wake / surface impact spray handler (0x00486107, 0x30 bytes).
-typedef struct SfxWakeParams {
-    HalVec3* pos;     // +0x00
-    HalVec3* vel;     // +0x04 velocity of the object
-    void* colA;       // +0x08
-    void* colB;       // +0x0c
-    f32 halfSize;     // +0x10
-    f32 c;            // +0x14
-    f32 a;            // +0x18
-    f32 b;            // +0x1c
-    f32 invLife;      // +0x20
-    f32 scale;        // +0x24
-    f32 k;            // +0x28 always 0.3
-    u16 objId;        // +0x2c
-    u16 pad;
-} SfxWakeParams;
-_Static_assert(sizeof(SfxWakeParams) == 0x30, "SfxWakeParams");
 
 #define SFX_WAKE_HANDLER ((void*)RE_CODE(0x00486107))
 
-// 00486054: wake spray behind a moving frame (needs a velocity at +0x24 of the record). pos is really an ObjBody*.
+// 00486054: wake spray behind a moving frame (needs a velocity). pos is really an ObjBody*.
 void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale)
 {
     if (!g_sfxWaterSpray) return;
     if (c <= 0.0f) return;
-    if (hal_VecLength((HalVec3*)((u8*)pos + 0x24)) <= 0.0f) return;
+    if (hal_VecLength(&((ObjBody*)pos)->vel) <= 0.0f) return;
     SfxWakeParams p;
     p.pos = pos;
     p.halfSize = size / 2.0f;
@@ -588,7 +559,7 @@ void __cdecl Sfx_SpawnWake(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 
     p.k = 0.3f;
     p.colA = (void*)RE_ADDR(0x005FAED4);
     p.colB = NULL;
-    Obj_Create(SFX_WAKE_HANDLER, &p, 2, 0xf);
+    Obj_Create(SFX_WAKE_HANDLER, &p, OBJF_EXT_MEM, 0xf);
 }
 RE_HOOK(0x00486054, Sfx_SpawnWake);
 
@@ -616,7 +587,7 @@ u16 __cdecl Sfx_AttachEmitterToNode(u16 parentObj, HalVec3* pos, f32* offset, f3
     p.sizeStart = (u16)(s32)(256.0f * s0 + 1.0f);
     p.sizeEnd = (u16)(s32)(256.0f * s1 + 1.0f);
     p.maxParticles = 5;
-    p.flags = 3;
+    p.flags = PF_TRANSLUCENT | PF_FOLLOW_ORIENT;
     u16 id = Particle_CreateEmitter(&p);
     Particle_AddForce(id, g_sfxForceDust);
     Particle_AttachEmitter(id, parentObj, offset, 0.0f);
@@ -625,13 +596,13 @@ u16 __cdecl Sfx_AttachEmitterToNode(u16 parentObj, HalVec3* pos, f32* offset, f3
 RE_HOOK(0x004867F3, Sfx_AttachEmitterToNode);
 
 // 004869eb: spray where an object touches the ground or water (rate limited to every 4/8 frames of 1/30 s), plus on
-// level 13 a few embers and a smoke puff. pos is really an ObjBody* (velocity at +0x24).
+// level 13 a few embers and a smoke puff. pos is really an ObjBody*.
 void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f32 b, f32 c, f32 d, HalVec3* vel, f32 scale)
 {
     if (!g_sfxWaterSpray) return;
     if (g_missionTime < RE_GLOBAL(0x0064BCE0, f32)) return;
     RE_GLOBAL(0x0064BCE0, f32) = (1.0f / 30.0f) * (g_sfxReduced ? 8.0f : 4.0f) + g_missionTime;
-    if (!(c <= 0.0f) && !(hal_VecLength((HalVec3*)((u8*)pos + 0x24)) <= 0.0f)) {
+    if (!(c <= 0.0f) && !(hal_VecLength(&((ObjBody*)pos)->vel) <= 0.0f)) {
         SfxWakeParams p;
         if (World_GetSurfaceType(pos->x, pos->z, g_HeightCache) == 0) {
             p.colB = g_sfxHitColor;
@@ -650,7 +621,7 @@ void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f3
         p.vel = vel;
         p.scale = scale;
         p.k = 0.3f;
-        Obj_Create(SFX_WAKE_HANDLER, &p, 2, 0xf);
+        Obj_Create(SFX_WAKE_HANDLER, &p, OBJF_EXT_MEM, 0xf);
     }
     if (g_CurrentLevel != 13) return;
     u8 colA[4] = {0xc4, 0x60, 0x60, 0xff};
@@ -669,7 +640,7 @@ void __cdecl Sfx_SpawnSurfaceImpact(u16 objId, HalVec3* pos, f32 size, f32 a, f3
     for (s32 i = 0; i < n; i++) {
         prm.size = ((f32)(crt_rand() & 0x7f) - 64.0f) / 1280.0f + sz;
         if (prm.size <= 0.0f) prm.size = 0.001f;
-        Obj_Create(SFX_EMBER_HANDLER, &prm, 1, 0xa);
+        Obj_Create(SFX_EMBER_HANDLER, &prm, OBJF_SMALL_MEM, 0xa);
     }
     Sfx_SpawnSmokePuff(&p3, 0.1f, 0.5f);
 }

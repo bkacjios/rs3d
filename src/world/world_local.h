@@ -8,12 +8,12 @@ typedef struct MapNode {
     u16  prev;              // +0 0xffff none
     u16  next;              // +2
     u16  kind;              // +4 3 = spawn trigger (L3d_UpdateTriggersAt)
-    u16  unk_06;            // light nodes: their cell
+    u16  cell;              // +6 the cell whose list it is in
     void* data;             // +8 actor record (first u16 = actor type); lights: TileLightRec
 } MapNode;
-_Static_assert(sizeof(MapNode) == 0xc, "MapNode");
+RE_LAYOUT32(MapNode, 0xc);
 
-#define g_MapNodes       RE_GLOBAL(0x00703F8C, MapNode*) // map_nodes_pool
+RE_VAR(0x00703F8C, MapNode*, g_MapNodes);  // map_nodes_pool
 #define g_MapNodeFree    RE_GLOBAL(0x00703DCC, u16)      // first free node
 #define g_MapNodeUsed    RE_GLOBAL(0x00703DCE, u16)      // first used node, 0xffff none [I]
 

@@ -9,19 +9,21 @@
 
 #define g_ArenaSize          RE_GLOBAL(0x006E03D4, u32)
 #define g_ArenaFree          RE_GLOBAL(0x006E03D8, u32)
-#define g_ArenaEnd           RE_GLOBAL(0x006E03DC, GsysArenaBlock*)
-#define g_ArenaHead          RE_GLOBAL(0x006E03E0, GsysArenaBlock*)
+RE_VAR(0x006E03DC, GsysArenaBlock *, g_ArenaEnd);
+RE_VAR_DEF(0x006E03DC, 0x4, GsysArenaBlock *, g_ArenaEnd);
+RE_VAR(0x006E03E0, GsysArenaBlock *, g_ArenaHead);
+RE_VAR_DEF(0x006E03E0, 0x4, GsysArenaBlock *, g_ArenaHead);
 #define g_ThreadsInitialized RE_GLOBAL(0x006DFBC8, u8)
 #define g_ErrorToLog         RE_GLOBAL(0x006E03D0, u32)
 #define g_FileSysInitialized RE_GLOBAL(0x006E0D90, u8)
-#define g_hAppQuitEvent      RE_GLOBAL(0x006DF408, HANDLE)
-#define g_hAppDoneEvent      RE_GLOBAL(0x006DF400, HANDLE)
-#define g_hMainWnd           RE_GLOBAL(0x00796628, HWND)
+RE_VAR(0x006DF408, HANDLE, g_hAppQuitEvent);
+RE_VAR(0x006DF400, HANDLE, g_hAppDoneEvent);
+RE_VAR(0x00796628, void *, g_hMainWnd);
 
 // Assertion reporter (file, line, message...) of the Factor 5 library.
 RE_FUNC(0x0059DCF0, void, __cdecl, gsys_AssertFail, (const char* msg, const char* file, int line));
 
-// The arena is one block of memory cut into 16 byte-header blocks; the list
+// The arena is one block of memory cut into blocks with a header each (GsysArenaBlock); the list
 // ends in a zero-size sentinel (next == NULL). owner is the address of the
 // caller's pointer variable, cleared when the block is freed.
 
@@ -31,7 +33,7 @@ void __cdecl gsys_ArenaReset(GsysArenaBlock* mem, u32 size)
     g_ArenaSize = size;
     g_ArenaHead = mem;
     g_ArenaEnd = ((GsysArenaBlock*)(((u8*)(mem)) + size));
-    g_ArenaFree = size - 0x20;
+    g_ArenaFree = size - 2 * (u32)sizeof(GsysArenaBlock);
     mem->next = g_ArenaEnd;
     g_ArenaHead->prev = NULL;
     g_ArenaHead->size = g_ArenaSize;
@@ -50,7 +52,7 @@ u8 __cdecl gsys_InitArena(void* mem, u32 size)
         g_ArenaHead = NULL;
         return 0;
     }
-    gsys_ArenaReset(((GsysArenaBlock*)(mem)), size - 0x10);
+    gsys_ArenaReset(((GsysArenaBlock*)(mem)), size - (u32)sizeof(GsysArenaBlock));
     return 1;
 }
 RE_HOOK(0x00588FC0, gsys_InitArena);
@@ -61,7 +63,7 @@ RE_HOOK(0x00588FC0, gsys_InitArena);
 void* __cdecl gsys_ArenaAllocBlock(u32 size, void* owner)
 {
     u32 payload = (size + 0xf) & 0xfffffff0;
-    u32 total = payload + 0x10;
+    u32 total = payload + (u32)sizeof(GsysArenaBlock);
     GsysArenaBlock* blk = g_ArenaHead;
     if (blk->next == NULL)
         return NULL;
@@ -102,7 +104,7 @@ void __cdecl gsys_ArenaFreeBlock(void* ptr)
         return;
     GsysArenaBlock* blk = ((GsysArenaBlock*)(ptr)) - 1;
     g_ArenaFree += blk->size;
-    *((u32*)(blk->owner)) = 0;
+    *((void**)(blk->owner)) = NULL;
     GsysArenaBlock* next = blk->next;
     blk->owner = NULL;
     if (next->owner == NULL) {
@@ -176,10 +178,10 @@ RE_HOOK(0x00588040, gsys_QuitApp);
 
 // ---- gsys_thread.c leaves -------------------------------------------------
 
-#define g_ThreadCS      RE_GLOBAL(0x006DFBB0, CRITICAL_SECTION)
+RE_VAR(0x006DFBB0, CRITICAL_SECTION, g_ThreadCS);
 #define g_MsgSerial     RE_GLOBAL(0x006DFBA0, u16)
 #define g_LastThreadId  RE_GLOBAL(0x006DFBA4, u32)
-#define g_ThreadList    RE_GLOBAL(0x006DFBA8, GsysThread*)
+RE_VAR(0x006DFBA8, GsysThread*, g_ThreadList);
 #define g_FpuControlWord RE_GLOBAL(0x006DF50C, u16)
 
 // 00588b80: always succeeds.

@@ -96,6 +96,7 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Fog | by the depth (Direct3D 6's fog): the same over a plane across the view, so turning the view uncovers at the edges of the picture what was in the fog straight ahead | "Distance fog" on the video page: by the distance from the eye, per pixel, so it does not change as the view turns. Off (the default) keeps the depth. The sky and 2D keep theirs, and so do the opening logos, which fade into the fog on purpose |
 | Hangar shadows | craft-shaped patches on the floor; the hangar has no lights | lighting "dynamic" or "ray traced": a light from above of our own, the crafts' real shadows on the floor in place of the patches |
 | Clipping 3D polygons | done on the CPU; colors along a cut edge rounded to whole steps | done on the GPU; a polygon through the near plane is cut at a slightly different spot. 2D and sky stay as before |
+| Close to the camera | what is nearer than 0.117 units is cut away. The depth of a polygon goes in a straight line from corner to corner on the screen, so inside one that reaches from the camera into the distance it is wrong, and things behind can show through | cut at a quarter of that (0.03) in the world's views, not in the cockpit's own, which hides parts of itself that way. The depth is right all over a polygon |
 
 Settings are stored in `HKEY_CURRENT_USER\Software\Rogue Squadron RE` (or `rogue_re.ini` with `RE_SDL`), for all pilots.
 

@@ -1,9 +1,12 @@
 // Camera system (src/main/camera.c, 0x0045d6ff..0x004659d7). Decompiled from ROGUE SQUADRON.EXE
 // v1.0. Only the per-camera follow update is decompiled so far; see docs/sim.md "Camera".
 #include "main/camera.h"
+RE_VAR_DEF(0x00705000, 0x12c, Viewport[1], g_Viewports);
 #include "craft/craft_fn.h"
 #include "main/sim.h"
 #include <math.h>   // pow (FIX only; the EXE has no pow)
+#include "main/game.h"
+RE_VAR_DEF(0x00704D40, 0x2a0, PlayerState[1], g_Players);
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -301,7 +304,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
         if (!(cam->respawnTimer > 0.0f)) {
             if (g_CameraTracking != 0 && cam->slot == 3) {
                 g_CameraTracking = 0;
-                Camera_Respawn(cam->viewport, 0);
+                Camera_Respawn(cam->viewport, NULL);
             } else {
                 Camera_Respawn(cam->viewport, cam->respawnRef);
             }
@@ -471,7 +474,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
             // Blend done: the viewport switches to the destination camera.
             cam->flags &= ~CAMF_ENABLED;
             Camera_ReleaseTarget(cam);
-            ((Camera**)(vp))[1] = cam->blendB;
+            ((Viewport*)vp)->camera = cam->blendB;
             cam->blendA->flags &= ~CAMF_ENABLED;
             Camera_ReleaseTarget(cam->blendA);
         }
@@ -485,7 +488,7 @@ void __cdecl Camera_Update(void* vp, Camera* cam, f32 dt)
     Mtx_ToEuler(&cam->view, &cam->pos, cam->euler);
     // Roll locked to 0 by flag 2, or by player option 0x40 outside the cockpit view.
     if ((cam->flags & CAMF_NO_ROLL) ||
-        ((g_PlayerCtrlFlags[cam->viewport] & 0x40) && cam->mode != 3 && cam->slot <= 4)) {
+        ((g_PlayerCtrlFlags[cam->viewport] & CTRLF_NO_FREE_CAMERA) && cam->mode != 3 && cam->slot <= 4)) {
         cam->euler[2] = 0.0f;
         Cam_MtxSetEulerRot(&cam->view, cam->euler[0], cam->euler[1], cam->euler[2]);
     }

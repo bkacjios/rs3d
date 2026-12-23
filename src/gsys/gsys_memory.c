@@ -1,7 +1,7 @@
 // GSYS memory manager (Factor 5 GSYS library). File name provisional: the function map
 // lists these functions as gsys/?gsys_memory.c. Decompiled from ROGUE SQUADRON.EXE v1.0.
 //
-// Every block is a separate GlobalAlloc. A block starts with a 16-byte header
+// Every block is a separate GlobalAlloc. A block starts with a 16-byte header (32 in a 64-bit build)
 // (page, record, two 0xCDCDCDCD guards); the user area is rounded up to 16 bytes and
 // the slack plus 8 more bytes are filled with 0xCD so gsys_free can check both guards.
 // Bookkeeping records live in 256-entry pages chained into two lists: the temporary
@@ -12,7 +12,9 @@
 #include <windows.h>
 #include <string.h>
 
-#define g_GsysMem RE_GLOBAL(0x006DE578, GsysMemState)
+RE_VAR(0x006DE578, GsysMemState, g_GsysMem);
+RE_VAR_DEF(0x006DE578, 0x34, GsysMemState, g_GsysMem);
+_Static_assert(sizeof(g_GsysMem.cs) >= sizeof(CRITICAL_SECTION), "lock");
 #define g_GsysCS  (((CRITICAL_SECTION*)(&g_GsysMem.cs)))
 
 // Processor count / CPU type / MHz detected at boot (boot.c).
@@ -129,7 +131,7 @@ RE_HOOK(0x00584910, gsys_AllocMemPage);
 
 void* __cdecl gsys_AllocBlock(GsysMemPage** list, u32 size, u32 flags, void* caller)
 {
-    u32 bytes = ((size + 15) & ~15u) + 0x18;
+    u32 bytes = ((size + 15) & ~15u) + (u32)sizeof(GsysMemBlockHeader) + 8;
 
     GsysMemPage* page = *list;
     while (page != NULL && page->freeCount == 0)
@@ -151,7 +153,7 @@ void* __cdecl gsys_AllocBlock(GsysMemPage** list, u32 size, u32 flags, void* cal
         // Quirk: on failure the original keeps the flags value as the "block" pointer; it
         // is never used because of the check below.
         block = hMem ? ((GsysMemBlockHeader*)(GlobalLock(hMem)))
-                     : ((GsysMemBlockHeader*)(flags));
+                     : ((GsysMemBlockHeader*)(uintptr_t)(flags));
     } else {
         hMem = GlobalAlloc(GMEM_NODISCARD | GMEM_NOCOMPACT, bytes);
         block = ((GsysMemBlockHeader*)(hMem));
@@ -180,11 +182,11 @@ void* __cdecl gsys_AllocBlock(GsysMemPage** list, u32 size, u32 flags, void* cal
     block->page = page;
     block->guard0 = kGuard;
     block->guard1 = kGuard;
-    memset(((u8*)(block)) + 0x10 + size, 0xCD, bytes - size - 0x10);
+    memset(((u8*)(block)) + sizeof(*block) + size, 0xCD, bytes - size - (u32)sizeof(*block));
 
     g_GsysMem.freeBytes -= size;
     g_GsysMem.availBytes -= size;
-    return ((u8*)(block)) + 0x10;
+    return block + 1;
 }
 RE_HOOK(0x00584790, gsys_AllocBlock);
 
@@ -218,7 +220,7 @@ void __cdecl gsys_FreeBlock(GsysMemBlockHeader* block)
     GsysMemPage** list = (rec->flags & GSYS_MEM_PERM) ? &g_GsysMem.permList : &g_GsysMem.tempList;
 
     if (g_GsysMem.debugFill) {
-        u32* p = ((u32*)(((u8*)(rec->block)) + 0x10));
+        u32* p = ((u32*)(((u8*)(rec->block)) + sizeof(GsysMemBlockHeader)));
         for (u32 n = ((rec->size + 15) & ~15u) >> 2; n != 0; n--)
             *p++ = kGuard;
     }
@@ -256,7 +258,7 @@ void __stdcall gsys_free(void* ptr)
 {
     if (ptr == NULL)
         return;
-    GsysMemBlockHeader* block = ((GsysMemBlockHeader*)(((u8*)(ptr)) - 0x10));
+    GsysMemBlockHeader* block = ((GsysMemBlockHeader*)(ptr)) - 1;
     if (block->guard0 != kGuard || block->guard1 != kGuard) {
         gsys_ErrorPrintf("gsys_free(): Memory prologue has been damaged at address 0x%08x!\n", ptr);
         return;

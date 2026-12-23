@@ -10,7 +10,7 @@
 #include "Fett/source/fett_dbs.c"
 
 // functions of other files that fett_dbs.c uses: the originals
-s32 __cdecl dbs_RecordSize(s32 rec) { return ((s32(__cdecl *)(s32))0x504BCC)(rec); }
+s32 __cdecl dbs_RecordSize(void *rec) { return ((s32(__cdecl *)(void *))0x504BCC)(rec); }
 
 static uint64_t acc; static uint64_t trb[2][400000]; static int trn[2], trsel = -1;
 static void mix(uint64_t v) { acc = (acc ^ v) * 0x100000001b3ull + 0x9e37; if (trsel >= 0 && trn[trsel] < 400000) trb[trsel][trn[trsel]++] = v; }

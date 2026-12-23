@@ -116,7 +116,7 @@ static int RecFind(const u8* r)
 void ter_Free(void)
 {
     if (T.level >= 0 && g_MapFile && g_WorldMap.recs == (TileRec*)T.recs)   // the game's map: its own records again
-        g_WorldMap.recs = g_MapFile->recs;
+        g_WorldMap.recs = MapFile_Recs(g_MapFile);
     free(T.orig);
     free(T.grid);
     free(T.code);

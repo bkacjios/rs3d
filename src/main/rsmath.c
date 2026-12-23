@@ -1,6 +1,7 @@
 // Small vector / Euler helpers (src/main/rsmath.c, 0x00477a20..0x00478010).
 // Decompiled from ROGUE SQUADRON.EXE v1.0. Angles are degrees; see docs/sim.md.
 #include "main/object.h"
+#include "main/viewport.h"
 #include "main/extern.h"
 #include "main/camera.h"   // Camera_UpdateCraft
 #include "craft/craft.h"
@@ -12,6 +13,7 @@
 #include "weapons/weapons.h"      // Object_GetCenter, Explosion_Spawn, Shockwave_Spawn
 #include "main/sfx.h"
 #include "main/renderfx.h"   // Shadow
+#include "world/world_map.h"
 
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
@@ -206,7 +208,7 @@ RE_HOOK(0x00477F1A, Euler_Lerp);
 void __cdecl PlayerAtst_UpdateCamera(void* vars, f32 dt)
 {
     (void)vars;
-    CraftVars* cv = (CraftVars*)RE_ADDR(0x00704D44);   // player 0
+    CraftVars* cv = &g_Players[0].craftVars;   // player 0
     Camera_UpdateCraft(0, 0.046875f, 0.046875f, &cv->orient, 1.0f, dt);
 }
 RE_HOOK(0x00478330, PlayerAtst_UpdateCamera);
@@ -254,7 +256,7 @@ typedef struct AtstVars {
     u8 savedCheat100;       // +0xaf cheatFlags[0] bit 0x100, cleared while the walker lives
     f32 health;             // +0xb0 300
 } AtstVars;
-_Static_assert(sizeof(AtstVars) == 0xb4, "AtstVars size");
+RE_LAYOUT32(AtstVars, 0xb4);
 
 // Params of SfxObj_Detach (0x30 bytes; SfxObj_DetachHandler).
 typedef struct AtstDetachParams {
@@ -284,10 +286,10 @@ RE_FUNC(0x00583F70, void, __fastcall, atst_AnimApply, (s32 handle));
 #define g_Joy0Valid      RE_GLOBAL(0x007048DA, u8)   // g_JoystickStates[0] +0x1a
 #define g_ObjListIds     RE_ARRAY(0x007071A0, u16)
 #define g_LoopEvents     RE_GLOBAL(0x00704D38, u32)
-#define g_LevelBoxMinX   RE_GLOBAL(0x00703FC0, f32)
-#define g_LevelBoxMaxX   RE_GLOBAL(0x00703FC4, f32)
-#define g_LevelBoxMinZ   RE_GLOBAL(0x00703FCC, f32)
-#define g_LevelBoxMaxZ   RE_GLOBAL(0x00703FD0, f32)
+#define g_LevelBoxMinX   g_WorldMap.boxMinX
+#define g_LevelBoxMaxX   g_WorldMap.boxMaxX
+#define g_LevelBoxMinZ   g_WorldMap.boxMinZ
+#define g_LevelBoxMaxZ   g_WorldMap.boxMaxZ
 
 static const char kRsmathFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\rsmath.c";
 
@@ -345,7 +347,7 @@ void __cdecl PlayerAtst_Reset(void* vars, u16 status)
     cv->refireTimer = 0.0f;
     cv->unk_170 = 0.0f;
     cv->refireDelay = 0.0f;
-    cv->unk_168 = 0.0f;
+    cv->refireDelayMulti = 0.0f;
     cv->unk_174 = 0.0f;
     g_PlayerCtrlFlags[0] &= ~CTRLF_ROLL_BUTTON;
     *(u32*)cv->unk_194 = 4;
@@ -669,7 +671,7 @@ RE_HOOK(0x00478FC4, PlayerAtst_Control);
 s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
 {
     AtstVars* v = obj->mem;
-    if (msg != MSG_DESTROY && (g_LoopFlags & 4))
+    if (msg != MSG_DESTROY && (g_LoopFlags & LOOP_CUTSCENE_CAM))
         return 1;
     CraftVars* cv = Player_Craft(0);
     switch ((u16)msg) {
@@ -681,8 +683,8 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
             Assert_Fail("foo->CamCopy", kRsmathFile, 0x559);
         hal_MemCopy(v->camCopy, g_AtstCamTable, 0x3c0);
         hal_MemCopy(g_AtstCamTable, g_AtstCamValues, 0x3c0);
-        v->savedCheat100 = (g_PlayerCtrlFlags[0] & 0x100) != 0;
-        g_PlayerCtrlFlags[0] &= ~0x100u;
+        v->savedCheat100 = (g_PlayerCtrlFlags[0] & CTRLF_CROSSHAIRS) != 0;
+        g_PlayerCtrlFlags[0] &= ~CTRLF_CROSSHAIRS;
         cv = Player_Craft(0);
         cv->inst = Model_CreateInst("atst");
         v->inst = cv->inst;
@@ -692,14 +694,14 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         cv->objId = obj->id;
         obj->inst = cv->inst;
         obj->frame = &cv->body;
-        *((u16*)cv - 1) = obj->id;   // PlayerState+2 (Player_GetObjId)
+        g_Players[0].objId = obj->id;
         cv->player = 0;
         u16 status = CRAFTST_PLAYER;
         Craft_PlaceAtStart(cv, NULL);
         PlayerAtst_Reset(v, status);
         List_Insert(g_ObjListIds[1], obj);
         List_Insert(g_ObjListIds[14], obj);
-        v->scale = 1.0f / *(f32*)((u8*)v->inst->def + 0x34) * 0.2f;
+        v->scale = 1.0f / v->inst->def->radius * 0.2f;
         Shadow* sh = Shadow_Create(0.18f, 0.18f, 10);
         sh->fadeHeight = 1.0f;
         sh->offsFwd = -0.08f;
@@ -738,7 +740,7 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
             Assert_Fail("foo->AnimationData[ANIM_TYPE_WALK] != NULL", kRsmathFile, 0x5ad);
         v->animData[1] = NULL;
         v->animData[2] = NULL;
-        v->animObj = atst_AnimCreate(*(void**)((u8*)v->inst + 0x18), v->animData[v->animIdx]);
+        v->animObj = atst_AnimCreate(v->inst->nodes[0].child, v->animData[v->animIdx]);
         if (v->animObj == 0)
             Assert_Fail("foo->AnimationObjectHandle != 0", kRsmathFile, 0x5b1);
         v->animTrack = atst_AnimEnableTrack(v->animObj, 0);
@@ -749,8 +751,8 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         atst_AnimSetLength(v->animObj, v->animLen);
         atst_AnimSetTime(v->animObj, 0.0f);
         Obj_ClearFlag10(obj);
-        obj->flags &= 0xff3f;
-        obj->flags |= 0xc0;
+        obj->flags &= (u16)~OBJF_MODE_MASK;
+        obj->flags |= OBJF_MODE_MASK;
         v->body = cv->body;
         break;
     }
@@ -758,7 +760,7 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         hal_MemCopy(g_AtstCamTable, v->camCopy, 0x3c0);
         gsys_free(v->camCopy);
         if (v->savedCheat100)
-            g_PlayerCtrlFlags[0] |= 0x100;
+            g_PlayerCtrlFlags[0] |= CTRLF_CROSSHAIRS;
         gsys_free(cv->shadow);
         Model_FreeInst(cv->inst);
         Secondary_Free();
@@ -772,7 +774,7 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case MSG_DRAW: {
-        void** args = data;
+        DrawMsgArgs* args = data;
         if (v->health > 0.0f) {
             atst_AnimApply(v->animObj);
             // Head: the free-look turn on top of the walk animation.
@@ -792,17 +794,17 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
             hal_MtxAddTranslation(m, 0.0f, 0.0f, v->recoil * 8.0f);
             NodeAnim_End(m, info);
         }
-        Frame_ToMatrix((HalMatrix*)((u8*)cv->inst + 0x28), &cv->body.frame, 0.2f);
+        Frame_ToMatrix(ModelInst_Matrix(cv->inst), &cv->body.frame, 0.2f);
         Frame_ToMatrix(&Player_Craft(0)->orient, &cv->body.frame, 1.0f);
         Model_ReleaseSphereSlot(cv->inst);
         if (cv->statusFlags & CRAFTST_HIDDEN)
             break;
-        if (Viewport_Camera(cv->player)[2] != 3) {
-            Model_Draw(args[0], cv->inst, &cv->body.frame, 1.0f);
+        if (Viewport_Camera(cv->player)->mode != 3) {
+            Model_Draw(args->view, cv->inst, &cv->body.frame, 1.0f);
             if (v->headObj != 0xffff)
                 msg_SendToList(v->headObj, MSG_DRAW_CHILD, data);
             if (!(cv->statusFlags & CRAFTST_NO_SHADOW))
-                Shadow_Draw(args[2], args[0], &cv->body.frame, cv->shadow);
+                Shadow_Draw(args->drawList[VPLIST_SECOND], args->view, &cv->body.frame, cv->shadow);
         }
         Craft_DrawHud(0, args, &cv->body.frame);
         break;
@@ -848,7 +850,7 @@ s32 __cdecl PlayerAtst_Handler(GameObj* obj, s16 msg, void* data)
         break;
     case MSG_QUERY_0F:
         *(u16*)data = 0xffff;
-        g_LoopEvents |= 4;
+        g_LoopEvents |= LOOPEV_LOST;
         break;
     }
     return 1;

@@ -18,23 +18,23 @@
 #include "sdl/input.h"
 #endif
 
-// ---- COM helpers (all stdcall, 32 bit arguments) -------------------------
+// ---- COM helpers (all stdcall; every argument has the size of a pointer) -------------------------
 #define VT(o) (*(void***)(o))
 static inline s32 com0(void* o, int slot) { return ((s32(__stdcall*)(void*))VT(o)[slot])(o); }
-static inline s32 com1(void* o, int slot, u32 a) { return ((s32(__stdcall*)(void*, u32))VT(o)[slot])(o, a); }
-static inline s32 com2(void* o, int slot, u32 a, u32 b)
+static inline s32 com1(void* o, int slot, uintptr_t a) { return ((s32(__stdcall*)(void*, uintptr_t))VT(o)[slot])(o, a); }
+static inline s32 com2(void* o, int slot, uintptr_t a, uintptr_t b)
 {
-    return ((s32(__stdcall*)(void*, u32, u32))VT(o)[slot])(o, a, b);
+    return ((s32(__stdcall*)(void*, uintptr_t, uintptr_t))VT(o)[slot])(o, a, b);
 }
-static inline s32 com3(void* o, int slot, u32 a, u32 b, u32 c)
+static inline s32 com3(void* o, int slot, uintptr_t a, uintptr_t b, uintptr_t c)
 {
-    return ((s32(__stdcall*)(void*, u32, u32, u32))VT(o)[slot])(o, a, b, c);
+    return ((s32(__stdcall*)(void*, uintptr_t, uintptr_t, uintptr_t))VT(o)[slot])(o, a, b, c);
 }
-static inline s32 com4(void* o, int slot, u32 a, u32 b, u32 c, u32 d)
+static inline s32 com4(void* o, int slot, uintptr_t a, uintptr_t b, uintptr_t c, uintptr_t d)
 {
-    return ((s32(__stdcall*)(void*, u32, u32, u32, u32))VT(o)[slot])(o, a, b, c, d);
+    return ((s32(__stdcall*)(void*, uintptr_t, uintptr_t, uintptr_t, uintptr_t))VT(o)[slot])(o, a, b, c, d);
 }
-#define ADDR(a) ((u32)(a))
+#define ADDR(a) ((uintptr_t)(a))
 // Vtable slots (offset / 4). IDirectInput: 2 Release, 3 CreateDevice, 4 EnumDevices.
 // IDirectInputDevice: 0 QueryInterface, 2 Release, 3 GetCapabilities, 6 SetProperty, 7 Acquire,
 // 9 GetDeviceState, 11 SetDataFormat, 13 SetCooperativeLevel, 15 GetDeviceInfo, 19 EnumObjects;
@@ -44,31 +44,40 @@ enum { DEV_QI = 0, DEV_RELEASE = 2, DEV_GETCAPS = 3, DEV_SETPROP = 6, DEV_ACQUIR
        DEV_SETFORMAT = 11, DEV_SETCOOP = 13, DEV_GETINFO = 15, DEV_ENUMOBJECTS = 0x4c / 4, DEV2_POLL = 0x64 / 4 };
 
 // ---- globals --------------------------------------------------------------
-#define g_hMainWnd          RE_GLOBAL(0x00796628, void*)
-#define g_hInstance         RE_GLOBAL(0x00796620, void*)
+RE_VAR(0x00796628, void *, g_hMainWnd);
+RE_VAR(0x00796620, HINSTANCE, g_hInstance);
 #define g_OsType            RE_GLOBAL(0x0079664C, u8)
-#define g_AppDescRaw        RE_GLOBAL(0x007905C8, u8*)
-#define g_DirectInput       RE_GLOBAL(0x007ACFA0, void*)
+RE_VAR(0x007905C8, AppDescriptor *, g_AppDesc);
+RE_VAR(0x007ACFA0, void *, g_DirectInput);
+RE_VAR_DEF(0x007ACFA0, 0x4, void *, g_DirectInput);
 #define g_DirectInputVersion RE_GLOBAL(0x007ACFA4, u32)
 #define g_FFDisabled        RE_GLOBAL(0x007ACFA8, u8)
 #define g_JoystickCount     RE_GLOBAL(0x007ACFA9, u8)
-#define g_Joysticks         RE_ARRAY(0x007ACFAC, GsysJoystick)
-#define g_EnumJoystickObjects RE_GLOBAL(0x006DEBD0, u8*)
-#define g_JoystickStateBuf  RE_GLOBAL(0x006DEDD8, GsysJoystickState*)
-#define g_MouseStateBuf     RE_GLOBAL(0x006DEDDC, GsysMouseState*)
-#define g_KeyboardStateBuf  RE_GLOBAL(0x006DEDE4, GsysKeyboardState*)
-#define g_KeyCharCS         RE_GLOBAL(0x006DE5B0, CRITICAL_SECTION)
+RE_VAR(0x007ACFAC, GsysJoystick[4], g_Joysticks);
+RE_VAR_DEF(0x007ACFAC, 0x11dd0, GsysJoystick[4], g_Joysticks);
+RE_VAR(0x006DEBD0, GsysJoystickObjects *, g_EnumJoystickObjects);
+RE_VAR_DEF(0x006DEBD0, 0x4, GsysJoystickObjects *, g_EnumJoystickObjects);
+RE_VAR(0x006DEDD8, GsysJoystickState *, g_JoystickStateBuf);
+RE_VAR_DEF(0x006DEDD8, 0x4, GsysJoystickState *, g_JoystickStateBuf);
+RE_VAR(0x006DEDDC, GsysMouseState *, g_MouseStateBuf);
+RE_VAR_DEF(0x006DEDDC, 0x4, GsysMouseState *, g_MouseStateBuf);
+RE_VAR(0x006DEDE4, GsysKeyboardState *, g_KeyboardStateBuf);
+RE_VAR_DEF(0x006DEDE4, 0x4, GsysKeyboardState *, g_KeyboardStateBuf);
+RE_VAR(0x006DE5B0, CRITICAL_SECTION, g_KeyCharCS);
+RE_VAR_DEF(0x006DE5B0, 0x18, CRITICAL_SECTION, g_KeyCharCS);
 #define g_KeyCharQueue      RE_ARRAY(0x006DEBD8, GsysKeyChar)
 #define g_KeyCharCount      RE_GLOBAL(0x006DEDE0, u8)
 #define g_KeyCharQueueEnabled RE_GLOBAL(0x006DEDE8, u8)
 
-#define g_MouseDevice       RE_GLOBAL(0x007BEFB4, void*)
-#define g_MouseInstance     RE_ARRAY(0x007BEFB8, u8)
+RE_VAR(0x007BEFB4, void *, g_MouseDevice);
+RE_VAR_DEF(0x007BEFB4, 0x4, void *, g_MouseDevice);
+#define g_MouseInstance     RE_ARRAY(0x007BEFB8, DiDeviceInstance)
 #define g_MouseAcquired     RE_GLOBAL(0x007BF1E8, u8)
 #define g_MouseLost         RE_GLOBAL(0x007BF1E9, u8)
-#define g_MouseCaps         RE_ARRAY(0x007BF1EC, u8)
-#define g_KeyboardDevice    RE_GLOBAL(0x007BED7C, void*)
-#define g_KeyboardInstance  RE_ARRAY(0x007BED80, u8)
+#define g_MouseCaps         RE_ARRAY(0x007BF1EC, DiDevCaps)
+RE_VAR(0x007BED7C, void *, g_KeyboardDevice);
+RE_VAR_DEF(0x007BED7C, 0x4, void *, g_KeyboardDevice);
+#define g_KeyboardInstance  RE_ARRAY(0x007BED80, DiDeviceInstance)
 #define g_KeyboardAcquired  RE_GLOBAL(0x007BEFB0, u8)
 #define g_KeyboardLost      RE_GLOBAL(0x007BEFB1, u8)
 
@@ -90,7 +99,7 @@ extern const char c_dfDIMouse[], c_dfDIKeyboard[], c_dfDIJoystick[];   // dinput
 RE_FUNC(0x00587A10, void, __fastcall, gsys_LogLine, (const char* text));
 RE_FUNC(0x00587A50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
 RE_FUNC(0x00584BA0, u8, __fastcall, gsys_FFCreateDefaultEffect, (void* device2, void** outEffect));
-RE_FUNC(0x005852A0, void, __fastcall, gsys_FFReleaseDefaultEffect, (void* device2, u32* objects));
+RE_FUNC(0x005852A0, void, __fastcall, gsys_FFReleaseDefaultEffect, (void* device2, GsysJoystickObjects* objects));
 RE_FUNC(0x005852C0, void, __cdecl, gsys_InitFFEffects, (void));
 RE_FUNC(0x005852F0, void, __cdecl, gsys_FFShutdown, (void));
 RE_FUNC(0x005BC438, s32, __stdcall, DirectInputCreateA_, (void* hinst, u32 version, void** out, void* outer));
@@ -134,10 +143,10 @@ void __cdecl gsys_InitMouse(void)   // 00585ac0
         return;
     if (com2(g_MouseDevice, DEV_SETCOOP, ADDR(g_hMainWnd), 6) < 0)
         return;
-    *(u32*)g_MouseInstance = 0x230;
+    g_MouseInstance->size = 0x230;
     if (com1(g_MouseDevice, DEV_GETINFO, ADDR(g_MouseInstance)) < 0)
         return;
-    *(u32*)g_MouseCaps = 0x2c;
+    g_MouseCaps->size = 0x2c;
     if (com1(g_MouseDevice, DEV_GETCAPS, ADDR(g_MouseCaps)) < 0)
         return;
     g_MouseAcquired = 1;
@@ -209,7 +218,7 @@ void __fastcall gsys_GetMouseInfo(GsysMouseInfo* out)   // 00585c60
         out->present = 0;
         return;
     }
-    s32 v = (s8)(*(s32*)(g_MouseInstance + 0x24) >> 8);
+    s32 v = (s8)(g_MouseInstance->devType >> 8);
     switch (v) {
     case 1: out->subType = 0xff; break;
     case 2: out->subType = 0; break;
@@ -218,9 +227,9 @@ void __fastcall gsys_GetMouseInfo(GsysMouseInfo* out)   // 00585c60
     case 5: out->subType = 3; break;
     default: break;
     }
-    strncpy(out->name, (const char*)g_MouseInstance + 0x12c, 0xff);
+    strncpy(out->name, g_MouseInstance->productName, 0xff);
     out->nul = 0;
-    out->buttons = g_MouseCaps[0x10];
+    out->buttons = (u8)g_MouseCaps->buttons;
     out->present = 1;
 }
 RE_HOOK(0x00585C60, gsys_GetMouseInfo);
@@ -236,7 +245,7 @@ void __cdecl gsys_InitKeyboard(void)   // 00585cf0
         return;
     if (com2(g_KeyboardDevice, DEV_SETCOOP, ADDR(g_hMainWnd), 6) < 0)
         return;
-    *(u32*)g_KeyboardInstance = 0x230;
+    g_KeyboardInstance->size = 0x230;
     if (com1(g_KeyboardDevice, DEV_GETINFO, ADDR(g_KeyboardInstance)) < 0)
         return;
     g_KeyboardAcquired = 1;
@@ -319,10 +328,10 @@ void __fastcall gsys_GetKeyboardInfo(GsysKeyboardInfo* out)   // 00585f80
         out->present = 0;
         return;
     }
-    u32 v = (u32)(s32)(s8)(*(s32*)(g_KeyboardInstance + 0x24) >> 8);
+    u32 v = (u32)(s32)(s8)(g_KeyboardInstance->devType >> 8);
     if (v <= 12)
         out->subType = (v == 0) ? 0xff : (u8)(v - 1);
-    strncpy(out->name, (const char*)g_KeyboardInstance + 0x12c, 0xff);
+    strncpy(out->name, g_KeyboardInstance->productName, 0xff);
     out->nul = 0;
     out->present = 1;
 }
@@ -356,7 +365,7 @@ RE_HOOK(0x00585700, gsys_InitJoysticks);
 void __cdecl gsys_ShutdownJoysticks(void)   // 00585730
 {
     for (s32 i = 0; i < (s32)g_JoystickCount; i++) {
-        gsys_FFReleaseDefaultEffect(g_Joysticks[i].device2, &g_Joysticks[i].objectCount);
+        gsys_FFReleaseDefaultEffect(g_Joysticks[i].device2, &g_Joysticks[i].objects);
         com0(g_Joysticks[i].device, DEV_RELEASE);
     }
 }
@@ -463,7 +472,7 @@ void __fastcall gsys_GetJoystickInfo(GsysJoystickInfo* out)   // 00585990
     u8 n = 0;
     while (n < g_JoystickCount) {
         GsysJoystick* j = &g_Joysticks[n];
-        s32 v = (s8)(*(u16*)(j->instance + 0x24) >> 8);
+        s32 v = (s8)((u16)j->instance.devType >> 8);
         switch (v) {
         case 1: out->subType = 0xff; break;
         case 2: out->subType = 0; break;
@@ -474,15 +483,15 @@ void __fastcall gsys_GetJoystickInfo(GsysJoystickInfo* out)   // 00585990
         case 7: out->subType = 5; break;
         default: break;
         }
-        strncpy(out->name, (const char*)j->instance + 0x12c, 0xff);
+        strncpy(out->name, j->instance.productName, 0xff);
         out->nul = 0;
         out->axisMask = j->axisMask;
-        out->buttons = *(u32*)(j->caps + 0x10);
-        out->povs = *(u32*)(j->caps + 0x14);
+        out->buttons = j->caps.buttons;
+        out->povs = j->caps.povs;
         if (out->povs > 4)
             out->povs = 4;
         out->present = 1;
-        out->forceFeedback = (*(u32*)(j->caps + 4) >> 8) & 1;
+        out->forceFeedback = (j->caps.flags >> 8) & 1;
         n++;
         out++;
     }
@@ -492,16 +501,15 @@ void __fastcall gsys_GetJoystickInfo(GsysJoystickInfo* out)   // 00585990
 RE_HOOK(0x00585990, gsys_GetJoystickInfo);
 
 // 00584f30: DIDEVICEOBJECTINSTANCE callback; fills the per-joystick object table
-// (count at +0, entries of 0x114 bytes at +4: kind, flags, GUID, name). No bounds check on the copy,
+// (GsysJoystickObjects). No bounds check on the copy,
 // as in the original.
-s32 __stdcall gsys_EnumJoystickObjectsCb(u8* inst, void* ref)
+s32 __stdcall gsys_EnumJoystickObjectsCb(const DiObjectInstance* inst, void* ref)
 {
     (void)ref;
-    u32* table = (u32*)g_EnumJoystickObjects;
-    u32 n = table[0];
-    u8* base = (u8*)table;
+    GsysJoystickObjects* table = g_EnumJoystickObjects;
+    u32 n = table->count;
     if (n < 0x40) {
-        s32 ofs = (s8)inst[0x14];
+        s32 ofs = (s8)inst->ofs;
         u8 kind;
         switch (ofs) {
         case 1: kind = 1; break;
@@ -511,38 +519,38 @@ s32 __stdcall gsys_EnumJoystickObjectsCb(u8* inst, void* ref)
         case 5: kind = 3; break;
         default: kind = 7; break;
         }
-        base[4 + n * 0x114] = kind;
+        table->list[n].kind = kind;
     }
-    u8* e = base + 4 + n * 0x114;
-    memcpy(e + 4, inst + 4, 16);
-    u32 type = *(u32*)(inst + 0x14);
-    if (type & 0x4000) e[2] |= 1;
-    if (type & 0x0200) e[2] |= 2;
-    if (type & 0x0400) e[2] |= 4;
-    if (type & 0x1000) e[2] |= 8;
-    if (type & 0x2000) e[2] |= 0x10;
-    if (type & 0x0800) e[2] |= 0x20;
-    crt_strcpy((char*)e + 0x14, (const char*)inst + 0x20);
-    table[0] = n + 1;
+    GsysJoystickObject* e = &table->list[n];
+    memcpy(e->guidType, inst->guidType, 16);
+    u32 type = inst->ofs;
+    if (type & 0x4000) e->flags |= 1;
+    if (type & 0x0200) e->flags |= 2;
+    if (type & 0x0400) e->flags |= 4;
+    if (type & 0x1000) e->flags |= 8;
+    if (type & 0x2000) e->flags |= 0x10;
+    if (type & 0x0800) e->flags |= 0x20;
+    crt_strcpy(e->name, inst->name);
+    table->count = n + 1;
     return 1;
 }
 RE_HOOK(0x00584F30, gsys_EnumJoystickObjectsCb);
 
 // 00585230: enumerates the objects of a joystick and creates the default force feedback effect.
-void __fastcall gsys_EnumJoystickObjects(void* device2, u32* objects)
+void __fastcall gsys_EnumJoystickObjects(void* device2, GsysJoystickObjects* objects)
 {
-    objects[0] = 0;
-    ((u8*)objects)[0x4504] = 0;
-    if (*(u32*)(g_AppDescRaw + 0x30) & 1)
+    objects->count = 0;
+    objects->ffAvailable = 0;
+    if (g_AppDesc->hal.flags & 1)
         return;
-    g_EnumJoystickObjects = (u8*)objects;
+    g_EnumJoystickObjects = objects;
     if (com3(device2, DEV_ENUMOBJECTS, RE_CODE(0x00584F30), ADDR(device2), 0) != 0)
         return;
-    if (objects[0] == 0)
+    if (objects->count == 0)
         return;
     gsys_LogLine("Initializing force feedback...");
     g_FFDisabled = 0;
-    ((u8*)objects)[0x4504] = gsys_FFCreateDefaultEffect(device2, (void**)((u8*)objects + 0x4508));
+    objects->ffAvailable = gsys_FFCreateDefaultEffect(device2, &objects->ffEffect);
 }
 RE_HOOK(0x00585230, gsys_EnumJoystickObjects);
 
@@ -576,11 +584,11 @@ s32 __stdcall gsys_EnumJoysticksCb(u8* devInst, void* ref)
         goto fail;
     if (com2(dev2 ? dev2 : dev, DEV_SETCOOP, ADDR(g_hMainWnd), 9) != 0)
         goto fail;
-    *(u32*)j->instance = 0x230;
-    if (com1(dev, DEV_GETINFO, ADDR(j->instance)) < 0)
+    j->instance.size = 0x230;
+    if (com1(dev, DEV_GETINFO, ADDR(&j->instance)) < 0)
         goto fail;
-    *(u32*)j->caps = 0x2c;
-    if (com1(dev, DEV_GETCAPS, ADDR(j->caps)) < 0)
+    j->caps.size = 0x2c;
+    if (com1(dev, DEV_GETCAPS, ADDR(&j->caps)) < 0)
         goto fail;
     if (!SetAxis(dev, 0))   // x, y must succeed
         goto fail;
@@ -595,14 +603,14 @@ s32 __stdcall gsys_EnumJoysticksCb(u8* devInst, void* ref)
         mask |= 0x10;
     if (SetAxis(dev, 0x14))
         mask |= 0x20;
-    DiPropDword ac = {0x14, 0x10, 0, 0, (*(u32*)(g_AppDescRaw + 0x30) >> 1) & 1};   // DIPROP_AUTOCENTER
+    DiPropDword ac = {0x14, 0x10, 0, 0, (g_AppDesc->hal.flags >> 1) & 1};   // DIPROP_AUTOCENTER
     com2(dev, DEV_SETPROP, 9, ADDR(&ac));
     gsys_LogPrintf("Joystick #%d detected and initialized.\n", (u32)g_JoystickCount);
     j->device = dev;
     j->device2 = dev2;
     j->axisMask = (u16)mask;
     j->lost = 1;
-    gsys_EnumJoystickObjects(dev2, &j->objectCount);
+    gsys_EnumJoystickObjects(dev2, &j->objects);
     g_JoystickCount++;
     return 1;
 fail:

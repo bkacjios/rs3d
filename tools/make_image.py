@@ -1,19 +1,20 @@
 #!/usr/bin/env python3
 """Make the standalone build's data object from an original ROGUE SQUADRON.EXE.
 
-    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf]
+    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf|elf64]
 
 OUT.S defines `re_image` (src/re/hook.h): the original .rdata, .data and the zeroed variables behind it, in one piece,
-as long as they are not C variables yet. Every pointer in it (found through the original's relocation table) is
+as long as they are not C variables yet (RE_VAR_DEF, RE_VAR_DATA: nothing may use those here). Every pointer in it (found through the original's relocation table) is
 written as a symbol, so the linker can put it anywhere:
 
     to data        re_image + offset
     to a function  re_fn_0xADDR, our function (RE_HOOK, RE_LIB)
     to the original C library's internals  0xC0000000 + address: nothing uses them; following one is an access violation
 
-The import slots that the source reads by address hold the imported functions. The resources (icon, dialog, version)
+The import slots are zero: the source calls those functions by name (RE_IMPORT). The resources (icon, dialog, version)
 go into .rsrc. With "elf" the object is for the native Linux build: plain symbol names, and instead of the
-resources only the icon, as `re_icon` (32x32 RGBA). The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
+resources only the icon, as `re_icon` (32x32 RGBA). "elf64" is the same for RE_64: each pointer is the distance
+from re_image, in 32 bits (RE_IMAGE_PTR). The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
 Requires: python3 -m pip install pefile.
 """
 import glob
@@ -28,17 +29,11 @@ import exe_icon
 
 TIMESTAMP = 0x3777F753   # v1.0 CD, update 1.2, GOG and Steam
 BASE, START, END = 0x400000, 0x5BF000, 0x7E0274
-# import slots read by address: the symbol of each function (cmake/iforce2.def names those of IFORCE2.dll)
-IMPORTS = {
-    "StringFromGUID2": "_StringFromGUID2@12", "timeKillEvent": "_timeKillEvent@4", "timeSetEvent": "_timeSetEvent@20",
-    "timeGetTime": "_timeGetTime@0", "timeEndPeriod": "_timeEndPeriod@4", "timeBeginPeriod": "_timeBeginPeriod@4",
-    "_IFCreateEffects@12": "__IFCreateEffects@12", "_IFReleaseEffects@8": "__IFReleaseEffects@8",
-    "_IFReleaseProject@4": "__IFReleaseProject@4", "_IFLoadProjectFile@8": "__IFLoadProjectFile@8",
-}
 
 
 def main():
-    elf = sys.argv[4:] == ["elf"]
+    elf = sys.argv[4:] in (["elf"], ["elf64"])
+    base = "-re_image" if sys.argv[4:] == ["elf64"] else ""
     if len(sys.argv) != (5 if elf else 4):
         sys.exit(__doc__)
     original, src, out = sys.argv[1:4]
@@ -48,9 +43,20 @@ def main():
     if pe.FILE_HEADER.TimeDateStamp != TIMESTAMP or pe.OPTIONAL_HEADER.ImageBase != BASE:
         sys.exit("%s is not the supported ROGUE SQUADRON.EXE (1.2, timestamp %#x)" % (original, TIMESTAMP))
     functions = set()
+    moved, uses = [], []                        # C variables of their own (RE_VAR_DEF); addresses the source reads here
     for f in glob.glob(os.path.join(src, "**", "*.[ch]"), recursive=True):
         with open(f, encoding="utf-8", errors="replace") as h:
-            functions.update(int(a, 16) for a in re.findall(r"\bRE_(?:HOOK|LIB)\(0x([0-9A-F]{8}),", re.sub(r"//.*", "", h.read())))
+            text = re.sub(r"//.*", "", h.read())
+        functions.update(int(a, 16) for a in re.findall(r"\bRE_(?:HOOK|LIB)\(0x([0-9A-F]{8}),", text))
+        moved += [(int(a, 16), int(a, 16) + int(n, 0), v) for a, n, v in
+                  re.findall(r"^RE_VAR_(?:DEF|DATA)\(0x([0-9A-F]{8}), (\w+), .*, (\w+)(?:\);|,$)", text, re.M)]
+        # any number that is such an address, however it is written, but for RE_VAR's own lines and RE_IMAGE
+        rest = re.sub(r"^RE_VAR(?:_DEF|_DATA)?\([^\n]*|\bRE_IMAGE\(0x\w+|/\*.*?\*/", "", text, flags=re.M | re.S)
+        uses += [(int(a, 16), f) for a in re.findall(r"\b0x0*([5-7][0-9A-Fa-f]{5})\b", rest)]
+    for start, end, name in moved:
+        for a, f in uses:
+            if start <= a < end:
+                sys.exit("%s uses %#x, which is part of the variable %s (RE_VAR_DEF)" % (f, a, name))
 
     image = bytearray(pe.get_memory_mapped_image())
     sec = {s.Name.rstrip(b"\0").decode(): s for s in pe.sections}
@@ -67,25 +73,26 @@ def main():
                 sys.exit("relocation at %#x outside the data" % at)
             to = struct.unpack_from("<I", image, e.rva)[0]
             if START <= to <= END:
-                words[at] = "re_image+%#x" % (to - START)
+                words[at] = "re_image+%#x%s" % (to - START, base)
+                for start, end, name in moved:
+                    if start <= to < end:           # a table of the original's leads to a C variable
+                        if any(a <= at < b for a, b, _ in moved):   # a link inside the variables' old places: dead data
+                            break
+                        if to != start:
+                            sys.exit("pointer at %#x to %#x, inside the variable %s (RE_VAR_DEF)" % (at, to, name))
+                        words[at] = ("" if elf else "_") + name + base
                 count["data"] += 1
             elif to in functions:
-                words[at] = "re_fn_0x%08X" % to
+                words[at] = "re_fn_0x%08X%s" % (to, base)
                 count["function"] += 1
             elif BASE + 0x1000 <= to < START:
                 words[at] = "%#x" % (0xC0000000 + to)
                 count["C library"] += 1
             else:
                 sys.exit("pointer at %#x to %#x: not data, not code" % (at, to))
-    used = set()
-    for dll in pe.DIRECTORY_ENTRY_IMPORT:
+    for dll in pe.DIRECTORY_ENTRY_IMPORT:       # the source calls these by name (RE_IMPORT)
         for i in dll.imports:
-            name = (i.name or b"").decode()
-            symbol = IMPORTS.get(name, "0")
-            words[i.address] = symbol[1:].split("@")[0] if elf and name in IMPORTS else symbol
-            used.add(name)
-    if set(IMPORTS) - used:
-        sys.exit("no import of %s" % ", ".join(sorted(set(IMPORTS) - used)))
+            words[i.address] = "0"
 
     rwords = {}                                 # .rsrc: the resources' addresses are relative to the image base
 

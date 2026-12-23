@@ -10,13 +10,17 @@
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\RESOURCE\\Resource.c";
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_resMemory         RE_GLOBAL(0x006CF640, MemoryVtbl *)
-#define g_resFile           RE_GLOBAL(0x006CF644, FilioVtbl *)     // "FILE.io"
-#define g_resHost           RE_GLOBAL(0x006CF648, LecShareHost *)
-#define g_resHostParam      RE_GLOBAL(0x006CF64C, void *)
+RE_VAR(0x006CF640, MemoryVtbl *, g_resMemory);
+RE_VAR_DEF(0x006CF640, 0x4, MemoryVtbl *, g_resMemory);
+RE_VAR(0x006CF644, FilioVtbl *, g_resFile);  // "FILE.io"
+RE_VAR_DEF(0x006CF644, 0x4, FilioVtbl *, g_resFile);
+RE_VAR(0x006CF648, LecShareHost *, g_resHost);
+RE_VAR_DEF(0x006CF648, 0x4, LecShareHost *, g_resHost);
+RE_VAR(0x006CF64C, void *, g_resHostParam);
+RE_VAR_DEF(0x006CF64C, 0x4, void *, g_resHostParam);
 
-#define g_resModuleTable    RE_ARRAY(0x006394C8, void *)           // LECMODULE=insane_resource
-#define g_resTable          RE_ARRAY(0x006394D8, void *)           // RESOURCE=insane (ResourceVtbl)
+RE_VAR(0x006394C8, void *[4], g_resModuleTable);  // LECMODULE=insane_resource
+RE_VAR(0x006394D8, void *[2], g_resTable);  // RESOURCE=insane (ResourceVtbl)
 #define kNameModule         RE_ARRAY(0x006394E0, char)             // "LECMODULE=insane_resource"
 #define kNameResource       RE_ARRAY(0x006394FC, char)             // "RESOURCE=insane"
 
@@ -96,3 +100,13 @@ void __cdecl Resource_Free(void **buf)
     *buf = 0;
 }
 RE_HOOK(0x00551598, Resource_Free);
+
+RE_VAR_DATA(0x006394C8, 0x10, void *[4], g_resModuleTable,
+{
+    (void*)Resource_Register, (void*)Resource_Unregister, (void*)Resource_Startup, (void*)Resource_Shutdown,
+});
+
+RE_VAR_DATA(0x006394D8, 0x8, void *[2], g_resTable,
+{
+    (void*)Resource_Load, (void*)Resource_Free,
+});

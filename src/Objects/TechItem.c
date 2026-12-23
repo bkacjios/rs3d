@@ -5,6 +5,7 @@
 // the player's craft comes within the cull radius. The pickup sets an upgrade bit in the player control flags
 // (one of eight kinds), then the model shrinks away and the object deletes itself.
 #include "Objects/objects.h"
+#include "main/viewport.h"
 #include "main/frame_step.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\TechnologyItem.c";
@@ -44,8 +45,8 @@ struct TechItemVars {
     ModelInst* inst;     // +0x00
     TechItemActor* actor;// +0x04
     ObjBody body;        // +0x08 frame + velocity (velocity is only used as the sound direction)
-    void* node;          // +0x38 model node "rot_a" (the spinning part)
-    u8* nodeInfo;        // +0x3c its transform info (flags at +0x4c, see Draw)
+    ModelNode* node;     // +0x38 model node "rot_a" (the spinning part)
+    ModelNodeInfo* nodeInfo; // +0x3c its transform info
     f32 cullRadius;      // +0x40 pickup and draw radius
     f32 scale;           // +0x44 model scale, shrinks to 0 after pickup
     f32 amplitude;       // +0x48 rise height (actor +0x70 * 0.25)
@@ -60,10 +61,13 @@ struct TechItemVars {
     s8  unseen;          // +0x6c
     u8  collected;       // +0x6d
 };
-_Static_assert(__builtin_offsetof(TechItemVars, node) == 0x38, "TechItemVars");
-_Static_assert(__builtin_offsetof(TechItemVars, collected) == 0x6d, "TechItemVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(TechItemVars, node) == 0x38), "TechItemVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(TechItemVars, collected) == 0x6d), "TechItemVars");
 
-static const u32 kUpgradeBits[8] = { 0x400, 0x1000, 0x4000, 0x8000, 0x20000, 0x800, 0x2000, 0x10000 };
+static const u32 kUpgradeBits[8] = {
+    CTRLF_ADV_BLASTERS, CTRLF_SEEKER_MISSILES, CTRLF_SEEKER_TORPEDOES, CTRLF_SEEKER_CLUSTER,
+    CTRLF_ADV_SHIELD, CTRLF_ADV_MISSILES, CTRLF_ADV_TORPEDOES, CTRLF_ADV_BOMBS,
+};
 
 static const double kPi = 3.1415927410125732;   // the EXE's float pi, widened
 
@@ -74,7 +78,7 @@ s32 __cdecl TechItem_Handler(GameObj* obj, s16 msg, void* data)
     switch ((u16)msg) {
     case MSG_CREATE: {
         TechItemActor* a = ((TechItemActor*)(data));
-        obj->flags |= 0x110;
+        obj->flags |= OBJF_AI_IGNORE | OBJF_NO_TARGET;
         obj->frame = &v->body.frame;
         Frame_SetRotation(&v->body.frame, a->rot[0], a->rot[1], a->rot[2]);
         v->body.frame.pos.x = a->pos[0];
@@ -98,20 +102,20 @@ s32 __cdecl TechItem_Handler(GameObj* obj, s16 msg, void* data)
         v->spin = 0.0f;
         v->hoverT = 0.0f;
         v->collected = 0;
-        Frame_ToMatrix(((HalMatrix*)(((u8*)(v->inst)) + 0x28)), &v->body.frame, v->scale);
+        Frame_ToMatrix(ModelInst_Matrix(v->inst), &v->body.frame, v->scale);
         obj->inst = v->inst;
 
         f32 largest;
         if (a->scale[0] < a->scale[1]) {
             if (a->scale[2] < a->scale[1]) {
-                v->inst->flags |= 0x400;
+                v->inst->flags |= INSTF_SCALE_Y;
                 largest = a->scale[1];
             } else {
-                v->inst->flags |= 0x800;
+                v->inst->flags |= INSTF_SCALE_Z;
                 largest = a->scale[2];
             }
         } else if (a->scale[0] < a->scale[2]) {
-            v->inst->flags |= 0x800;
+            v->inst->flags |= INSTF_SCALE_Z;
             largest = a->scale[2];
         } else {
             largest = a->scale[0];
@@ -126,7 +130,7 @@ s32 __cdecl TechItem_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_DESTROY:
         v->actor->objId = 0xffff;
         if (v->collected == 0)
-            Map_AllocNode(v->actor, ((ObjFrame*)(((u8*)(v->actor)) + 0x10)));
+            Map_AllocNode(v->actor, (ObjFrame*)&((LevelActor*)v->actor)->pos);
         Model_FreeInst(v->inst);
         break;
     case MSG_UPDATE: {
@@ -183,29 +187,28 @@ s32 __cdecl TechItem_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case MSG_DRAW: {
-        void** args = ((void**)(data));
-        HalMatrix* m = ((HalMatrix*)(((u8*)(v->node)) + 0x1c));
-        u8* info = v->nodeInfo;
-        u32 nodeFlags = *((u32*)(info + 0x4c));
-        f32* f = ((f32*)(info));   // transform parameters, see the offsets below
+        DrawMsgArgs* args = data;
+        HalMatrix* m = &v->node->local;
+        ModelNodeInfo* info = v->nodeInfo;
+        u32 nodeFlags = info->flags;
         hal_MtxIdentity(m);
-        if (nodeFlags & 1)
-            hal_MtxAddTranslation(m, -f[0x50 / 4], -f[0x54 / 4], -f[0x58 / 4]);
-        if (nodeFlags & 2)
-            hal_MtxPreScale(m, f[0x5c / 4], f[0x60 / 4], f[0x64 / 4]);
-        if (nodeFlags & 4)
-            hal_MtxMulQuat(m, ((HalQuat*)(info + 0x68)));
+        if (nodeFlags & NODE_PIVOT)
+            hal_MtxAddTranslation(m, -info->pivot.x, -info->pivot.y, -info->pivot.z);
+        if (nodeFlags & NODE_SCALE)
+            hal_MtxPreScale(m, info->scale.x, info->scale.y, info->scale.z);
+        if (nodeFlags & NODE_ROT)
+            hal_MtxMulQuat(m, &info->rot);
         hal_MtxRotateY(m, v->spin);
         f32 hover = ((f32)(crt_sin(v->hoverT * 2.0f * kPi) * 0.5));
         hal_MtxAddTranslation(m, 0.0f, hover, 0.0f);
-        if ((nodeFlags & 8) && (nodeFlags & 1))
-            hal_MtxAddTranslation(m, f[0x78 / 4] + f[0x50 / 4], f[0x7c / 4] + f[0x54 / 4], f[0x80 / 4] + f[0x58 / 4]);
-        else if ((nodeFlags & 8) && !(nodeFlags & 1))
-            hal_MtxAddTranslation(m, f[0x78 / 4], f[0x7c / 4], f[0x80 / 4]);
-        else if (nodeFlags & 1)
-            hal_MtxAddTranslation(m, f[0x50 / 4], f[0x54 / 4], f[0x58 / 4]);
-        Frame_ToMatrix(((HalMatrix*)(((u8*)(v->inst)) + 0x28)), &v->body.frame, v->scale);
-        Model_Draw(args[0], v->inst, &v->body.frame, v->cullRadius);
+        if ((nodeFlags & NODE_OFFSET) && (nodeFlags & NODE_PIVOT))
+            hal_MtxAddTranslation(m, info->offset.x + info->pivot.x, info->offset.y + info->pivot.y, info->offset.z + info->pivot.z);
+        else if ((nodeFlags & NODE_OFFSET) && !(nodeFlags & NODE_PIVOT))
+            hal_MtxAddTranslation(m, info->offset.x, info->offset.y, info->offset.z);
+        else if (nodeFlags & NODE_PIVOT)
+            hal_MtxAddTranslation(m, info->pivot.x, info->pivot.y, info->pivot.z);
+        Frame_ToMatrix(ModelInst_Matrix(v->inst), &v->body.frame, v->scale);
+        Model_Draw(args->view, v->inst, &v->body.frame, v->cullRadius);
         break;
     }
     }

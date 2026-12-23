@@ -2,6 +2,7 @@
 // file list control and the scroll bar control, and the helpers they share. Names after the role the code shows; a name
 // marked "(guess)" in a comment is not certain.
 #pragma once
+#include <stdarg.h>
 #include "Libs/insane/source/FILE/file.h"
 #include "Libs/insane/source/window/window.h"
 
@@ -12,7 +13,7 @@ RE_FUNC(0x0059ED00, s32, __cdecl, Dlg_Strlen, (const char *s));
 RE_FUNC(0x0059E470, s32, __cdecl, Dlg_Sprintf, (char *dst, const char *fmt, ...));
 RE_FUNC(0x005A24A0, s32, __cdecl, Dlg_Sscanf, (const char *src, const char *fmt, ...));
 
-RE_FUNC(0x005A2DD0, s32, __cdecl, Dlg_Vsprintf, (char *dst, const char *fmt, void *args));
+RE_FUNC(0x005A2DD0, s32, __cdecl, Dlg_Vsprintf, (char *dst, const char *fmt, va_list args));
 
 // Original procs and owner callbacks that are stored by their original addresses (the hooks redirect the calls)
 #define DLG_NOTIFY_ACCEPT_ENTER ((GuiNotifyFn)RE_CODE(0x00568002))   // Gui_ProcAcceptEnter
@@ -23,10 +24,14 @@ s32 __cdecl Gui_MaxTextHeight(s32 current, const char *text);
 s32 __cdecl Gui_PostEvent(s32 x, s32 y, s32 buttons, s32 key);
 
 // Directory service (0x72b544): list directories / files, parent directory, joined paths, drives.
-#define g_svcDirectory RE_GLOBAL(0x0072B544, DirectoryVtbl *)
+RE_VAR(0x0072B544, DirectoryVtbl *, g_svcDirectory);
 
 s32 __cdecl Dlg_GetString(void *parent, const char *title, s32 maxLen, char *buf, char *initial);
+s32 __cdecl Dlg_GetStringUpper(void *parent, const char *title, s32 maxLen, char *buf, char *initial);
 s32 __cdecl Dlg_GetStringNumber(void *parent, const char *title, s32 maxLen, char *buf, char *initial);
+void **__cdecl Dlg_ProgressOpen(const char *colors, const char *title, const char *a, s32 b);
+s32 __cdecl Dlg_ProgressUpdate(void **dlg, s32 cur, s32 max, const char *fmt, ...);
+void __cdecl Dlg_ProgressClose(void **progress);
 
 // 1/40 of the screen width, at least 16: the unit of every control size in these dialogs
 static inline s32 Dlg_Unit(void)
@@ -61,7 +66,7 @@ struct DlgItem {
     const GuiColors *colors; // +0x54
     s32 pad58;
 };
-_Static_assert(sizeof(DlgItem) == 0x5c, "DlgItem is 0x5c bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(DlgItem) == 0x5c), "DlgItem is 0x5c bytes");
 
 struct DlgTemplate {
     s32 pad0, pad4;
@@ -86,7 +91,7 @@ typedef struct DlgValueRow {
     s32 rowH;               // +0x20 height of the row
     GuiWindow *next;        // +0x24 window that gets the focus on Tab
 } DlgValueRow;
-_Static_assert(sizeof(DlgValueRow) == 0x28, "DlgValueRow is 0x28 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(DlgValueRow) == 0x28), "DlgValueRow is 0x28 bytes");
 
 void __cdecl Dlg_ValueApply(DlgValueRow *row);
 
@@ -110,7 +115,7 @@ typedef struct DlgScrollCtl {
     GuiNotifyFn notify;     // +0x04
     u32 flags;              // +0x08 control flags
     const GuiColors *colors; // +0x0c
-    s32 cookie;             // +0x10
+    intptr_t cookie;             // +0x10
     s32 value;              // +0x14 position, 0 .. range
     s32 range;              // +0x18
     s32 pageNum, pageDen;   // +0x1c, +0x20
@@ -123,7 +128,7 @@ typedef struct DlgScrollCtl {
     s32 arrow2Pressed;      // +0x6c
     s32 arrow1Pressed;      // +0x70
 } DlgScrollCtl;
-_Static_assert(sizeof(DlgScrollCtl) == 0x74, "DlgScrollCtl is 0x74 bytes");
+_Static_assert(sizeof(void*) != 4 || (sizeof(DlgScrollCtl) == 0x74), "DlgScrollCtl is 0x74 bytes");
 
 // ---- file list control (class proc 0055c2c4, created by 0055ba90); 0x8144 bytes ----
 enum { FILELIST_MAX_ENTRIES = 500, FILELIST_NAME = 64, FILELIST_PATH = 200 };
@@ -138,7 +143,7 @@ typedef struct DlgFileList {
     u8 pad1[3];
     GuiNotifyFn notify;     // +0x004
     u32 flags;              // +0x008 control flags (1 = activate on creation, 0x10 = send GMSG_PAINTED)
-    s32 cookie;             // +0x00c
+    intptr_t cookie;             // +0x00c
     const GuiColors *colors; // +0x010
     GuiWindow *vscroll;     // +0x014 vertical scroll bar
     GuiWindow *drivesButton; // +0x018
@@ -163,17 +168,17 @@ typedef struct DlgFileList {
     s32 cellH, cellW;       // +0x8138, +0x813c
     s32 started;            // +0x8140 the first message filled the list
 } DlgFileList;
-_Static_assert(sizeof(DlgFileList) == 0x8144, "DlgFileList is 0x8144 bytes");
-_Static_assert(__builtin_offsetof(DlgFileList, names) == 0x41c, "names");
-_Static_assert(__builtin_offsetof(DlgFileList, path) == 0x354, "path");
-_Static_assert(__builtin_offsetof(DlgFileList, cellW) == 0x813c, "cellW");
+_Static_assert(sizeof(void*) != 4 || (sizeof(DlgFileList) == 0x8144), "DlgFileList is 0x8144 bytes");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(DlgFileList, names) == 0x41c), "names");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(DlgFileList, path) == 0x354), "path");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(DlgFileList, cellW) == 0x813c), "cellW");
 
 // ---- control creators (win_create.c) ----
 s32 __cdecl Win_CreateScrollBar(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                                s32 cookie, u32 flags, const GuiColors *colors, s32 value, s32 max, s32 pageNum, s32 pageDen,
+                                intptr_t cookie, u32 flags, const GuiColors *colors, s32 value, s32 max, s32 pageNum, s32 pageDen,
                                 s32 step);
 s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                               s32 cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter);
+                               intptr_t cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter);
 
 // ---- multi line text editor control (Dlg_TextEditor 0055eb00, class proc 0055f150; wobedit.c); 0x5c bytes + rows ----
 // The text is `maxRows` rows of 256 bytes each (NUL terminated, so at most 255 characters); `usedRows` of them are in
@@ -185,7 +190,7 @@ typedef struct WobEditCtl {
     GuiNotifyFn notify;      // +0x04
     u32 flags;               // +0x08 control flags (1 = activate on creation, 0x10 = send GMSG_PAINTED)
     const GuiColors *colors; // +0x0c
-    s32 cookie;              // +0x10
+    intptr_t cookie;              // +0x10
     GuiWindow *vscroll;      // +0x14 scroll bar
     GuiWindow *menu;         // +0x18 "Edit" menu (choice control)
     s32 maxRows;             // +0x1c
@@ -199,8 +204,20 @@ typedef struct WobEditCtl {
     s32 textX, textY, textW, textH; // +0x4c .. +0x58 text area in the window's surface
     char text[][256];        // +0x5c
 } WobEditCtl;
-_Static_assert(__builtin_offsetof(WobEditCtl, text) == 0x5c, "WobEditCtl text");
-_Static_assert(__builtin_offsetof(WobEditCtl, textX) == 0x4c, "WobEditCtl textX");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(WobEditCtl, text) == 0x5c), "WobEditCtl text");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(WobEditCtl, textX) == 0x4c), "WobEditCtl textX");
 
-s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie,
+s32 __cdecl Dlg_TextEditor(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie,
                            u32 flags, const GuiColors *colors, const char *text, s32 maxRows);
+
+// ---- modal dialogs (dlg_main.c); `colors` 0 = GUI_DEFAULT_COLORS ----
+s32 __cdecl Dlg_MessageBox(const GuiColors *colors, const char *title, const char *btn1, const char *btn2, const char *btn3,
+                           s32 key1, s32 key2, s32 key3, const char *fmt, ...);
+s32 __cdecl Dlg_ChooseFromList(const GuiColors *colors, const char *title, s32 count, const char **names, const s32 *hotkeys);
+s32 __cdecl Dlg_ChooseFromListEx(const GuiColors *colors, const char *title, s32 count, s32 linesPerRow, s32 *selection,
+                                 const char *(__cdecl *getText)(s32 index));
+s32 __cdecl Dlg_EditText(const GuiColors *colors, const char *title, s32 maxLen, char **textPtr, char *text);
+s32 __cdecl Dlg_Run(const GuiColors *colors, DlgTemplate *t);
+s32 __cdecl Dlg_ValueDialog(const GuiColors *colors, const char *title, s32 count, ...);
+s32 __cdecl Dlg_FileDialog(const GuiColors *colors, const char *title, char *dirOut, char *nameOut, DlgFileFilter *filter,
+                           const char *dirIn, const char *nameIn);

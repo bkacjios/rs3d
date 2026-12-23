@@ -6,7 +6,9 @@
 // outcome when the player rams it (hit type 0xd). The object deletes itself after it has been out of view of
 // the camera for 21 updates in a row.
 #include "Objects/objects.h"
+#include "main/viewport.h"
 #include "main/frame_step.h"
+#include "main/renderfx.h"
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\NonDestructibles.c";
 
@@ -22,7 +24,7 @@ struct NonDestructibleActor {
     f32 rot[3];          // +0x1c yaw/pitch/roll for Frame_SetRotation
     f32 scale[3];        // +0x28
     u8  pad_34[0x28];
-    const char* model;   // +0x5c model name
+    RecordRef model;        // +0x5c model name
     s32 flag;            // +0x60 spawn gate (Actor_CheckSpawnCondition)
     s32 counter;         // +0x64
     s32 counterMin;      // +0x68
@@ -49,10 +51,10 @@ struct NonDestructibleVars {
     u8  spoke;           // +0x3d the "ramming" speech was queued
     u8  isRammable;      // +0x3e type 0x4f
     u8  visible;         // +0x3f the last Model_Draw drew the model
-    u8  glows[1];        // +0x40 glow records (Sfx_AttachCraftGlows), 0xff first byte = none
+    SfxGlow glows;       // +0x40 (Sfx_AttachCraftGlows)
 };
-_Static_assert(__builtin_offsetof(NonDestructibleVars, actor) == 0x34, "NonDestructibleVars");
-_Static_assert(__builtin_offsetof(NonDestructibleVars, glows) == 0x40, "NonDestructibleVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(NonDestructibleVars, actor) == 0x34), "NonDestructibleVars");
+_Static_assert(sizeof(void*) != 4 || (__builtin_offsetof(NonDestructibleVars, glows) == 0x40), "NonDestructibleVars");
 
 // Hit types (ObjHitMsg.type) this object cares about.
 enum { HIT_TYPE_SPECIAL = 7, HIT_TYPE_RAM = 0xd };
@@ -67,7 +69,7 @@ RE_HOOK(0x004A0B21, NonDestructible_PlaySfx);
 // 0x004A0B4F: when the player's own shot/ram hits a type 0x33 object for the first time, queue a comment.
 void __cdecl NonDestructible_OnPlayerHit(NonDestructibleVars* v, ObjHitMsg* hit)
 {
-    if (v->actor->type == 0x33 && hit->unk_02 == Player_GetObjId(0) && v->spoke == 0) {
+    if (v->actor->type == 0x33 && hit->shooterId == Player_GetObjId(0) && v->spoke == 0) {
         v->spoke = 1;
         Speech_Queue(0x15b, 0x73, 0.0f, 8);
     }
@@ -91,11 +93,11 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
         v->body.vel.x = 0.0f;
         v->unseen = 0;
         v->actor = a;
-        v->inst = Model_CreateInst(a->model);
+        v->inst = Model_CreateInst(Record_At(a, a->model));
         if (v->inst == NULL)
             Assert_Fail("obstacle->inst != NULL", kFile, 0x96);
-        v->inst->flags |= 0x20;   // keep the sphere cache slot
-        Frame_ToMatrixScaled(((HalMatrix*)(((u8*)(v->inst)) + 0x28)),
+        v->inst->flags |= INSTF_KEEP_SPHERE;   // keep the sphere cache slot
+        Frame_ToMatrixScaled(ModelInst_Matrix(v->inst),
                              &v->body.frame, ((HalVec3*)(a->scale)));
         obj->inst = v->inst;
 
@@ -104,14 +106,14 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
         f32 largest;
         if (a->scale[0] < a->scale[1]) {
             if (a->scale[2] < a->scale[1]) {
-                v->inst->flags |= 0x400;
+                v->inst->flags |= INSTF_SCALE_Y;
                 largest = a->scale[1];
             } else {
-                v->inst->flags |= 0x800;
+                v->inst->flags |= INSTF_SCALE_Z;
                 largest = a->scale[2];
             }
         } else if (a->scale[0] < a->scale[2]) {
-            v->inst->flags |= 0x800;
+            v->inst->flags |= INSTF_SCALE_Z;
             largest = a->scale[2];
         } else {
             largest = a->scale[0];
@@ -125,13 +127,13 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
                 List_Insert(g_ObjLists[0x13], obj);
             List_Insert(g_ObjLists[6], obj);
         } else {
-            obj->flags |= 0x100;
+            obj->flags |= OBJF_NO_TARGET;
             v->isRammable = 0;
             if (a->skipTargetList == 0)
                 List_Insert(g_ObjLists[0x15], obj);
             List_Insert(g_ObjLists[10], obj);
         }
-        Sfx_AttachCraftGlows(v->glows, v->inst);
+        Sfx_AttachCraftGlows(&v->glows, v->inst);
         v->visible = 1;
         v->spoke = 0;
         break;
@@ -139,7 +141,7 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_DESTROY:
         v->actor->objId = 0xffff;
         Map_AllocNode(v->actor, &v->body.frame);
-        Sfx_FreeGlows(v->glows);
+        Sfx_FreeGlows(&v->glows);
         Model_FreeInst(v->inst);
         break;
     case MSG_UPDATE:
@@ -152,14 +154,14 @@ s32 __cdecl NonDestructible_Handler(GameObj* obj, s16 msg, void* data)
         } else {
             v->unseen = 0;
         }
-        if (v->visible != 0 && v->glows[0] != 0xff)
-            Sfx_AnimateGlows(v->glows, v->inst, *((f32*)(data)));
+        if (v->visible != 0 && v->glows.type != SFXGLOW_NONE)
+            Sfx_AnimateGlows(&v->glows, v->inst, *((f32*)(data)));
         break;
     case MSG_DRAW: {
-        void** args = ((void**)(data));
-        v->visible = Model_Draw(args[0], v->inst, &v->body.frame, v->cullRadius);
-        if (v->visible != 0 && v->glows[0] != 0xff)
-            Sfx_DrawGlows(v->glows, v->inst, data);
+        DrawMsgArgs* args = data;
+        v->visible = Model_Draw(args->view, v->inst, &v->body.frame, v->cullRadius);
+        if (v->visible != 0 && v->glows.type != SFXGLOW_NONE)
+            Sfx_DrawGlows(&v->glows, v->inst, data);
         break;
     }
     case MSG_HIT: {

@@ -7,7 +7,8 @@
 #include "main/object.h"
 #include "main/extern.h"
 
-#define g_DeferredCalls  RE_ARRAY(0x0064AF20, DeferredCall)  // [48]
+RE_VAR(0x0064AF20, DeferredCall[48], g_DeferredCalls);  // [48]
+RE_VAR_DEF(0x0064AF20, 0x300, DeferredCall[48], g_DeferredCalls);
 #define g_GameFlags      RE_ARRAY(0x0070547F, u8)            // [MAX_GAME_FLAGS + 1], index 0 unused
 #define g_GameCounters   RE_ARRAY(0x0070525C, s32)           // [MAX_GAME_COUNTERS + 1], index 0 unused
 #define k_zero           RE_GLOBAL(0x005C037C, f32)

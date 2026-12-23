@@ -23,18 +23,24 @@
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Symbol.c";
 
 // ---- original globals ------------------------------------------------------------------------
-#define g_symHost            RE_GLOBAL(0x006B4940, LecShareHost *)
-#define g_symHostParam       RE_GLOBAL(0x006B4948, void *)
+RE_VAR(0x006B4940, LecShareHost *, g_symHost);
+RE_VAR_DEF(0x006B4940, 0x4, LecShareHost *, g_symHost);
+RE_VAR(0x006B4948, void *, g_symHostParam);
+RE_VAR_DEF(0x006B4948, 0x4, void *, g_symHostParam);
 #define g_symMaxTablesConfig RE_GLOBAL(0x006B493C, s32)      // Symtab_Config tag 1, default 256
 #define g_symMaxTables       RE_GLOBAL(0x0063364C, s32)
-#define g_symTables          RE_GLOBAL(0x006B4950, ClamiSymTable *)
+RE_VAR(0x006B4950, ClamiSymTable *, g_symTables);
+RE_VAR_DEF(0x006B4950, 0x4, ClamiSymTable *, g_symTables);
 #define g_symTableCount      RE_GLOBAL(0x006B494C, s32)
-#define g_symMemory          RE_GLOBAL(0x006B4934, MemoryVtbl *)
-#define g_symFile            RE_GLOBAL(0x006B4938, ClamiFileVtbl *)
-#define g_symDebugOut        RE_GLOBAL(0x006B4944, ClamiDebugOut *)
+RE_VAR(0x006B4934, MemoryVtbl *, g_symMemory);
+RE_VAR_DEF(0x006B4934, 0x4, MemoryVtbl *, g_symMemory);
+RE_VAR(0x006B4938, ClamiFileVtbl *, g_symFile);
+RE_VAR_DEF(0x006B4938, 0x4, ClamiFileVtbl *, g_symFile);
+RE_VAR(0x006B4944, ClamiDebugOut *, g_symDebugOut);
+RE_VAR_DEF(0x006B4944, 0x4, ClamiDebugOut *, g_symDebugOut);
 #define g_symTypeSize        RE_ARRAY(0x00633650, u8)        // [16] element size per ClamiVarType
-#define g_symLecModule       RE_ARRAY(0x00633600, void *)    // LECMODULE=insane_clami_symtable
-#define g_symInterface       RE_ARRAY(0x00633610, void *)    // SYMTABLE=insane_clami
+RE_VAR(0x00633600, void *[4], g_symLecModule);  // LECMODULE=insane_clami_symtable
+RE_VAR(0x00633610, void *[15], g_symInterface);  // SYMTABLE=insane_clami
 
 // Interface names: LecShare Publish edits the name in place, so use the EXE's strings.
 #define kStrSymModule   RE_ARRAY(0x0063371C, char)   // "LECMODULE=insane_clami_symtable"
@@ -46,13 +52,15 @@ static const char kSrcFile[] = "F:\\btm\\insane\\source\\clami\\Symbol.c";
 #define kStrVirtherc    RE_ARRAY(0x006337A8, char)   // "VIRTHERC.debug"
 
 // Interpreter globals (set by Clami_Init / Clami_Compile).
-#define g_clamiFunctions      RE_GLOBAL(0x006B4958, ClamiFunction *)
+RE_VAR(0x006B4958, ClamiFunction *, g_clamiFunctions);
+RE_VAR_DEF(0x006B4958, 0x4, ClamiFunction *, g_clamiFunctions);
 #define g_clamiFunctionCount  RE_GLOBAL(0x006B4978, s32)
-#define g_clamiConstants      RE_GLOBAL(0x006B495C, ClamiConstant *)
+RE_VAR(0x006B495C, ClamiConstant *, g_clamiConstants);
 #define g_clamiConstantCount  RE_GLOBAL(0x006B497C, s32)
-#define g_clamiSymtab         RE_GLOBAL(0x006B4970, ClamiSymtabVtbl *)
-#define g_clamiCompileOut     RE_GLOBAL(0x006B4960, char *)
-#define g_clamiCompilePos     RE_GLOBAL(0x006B4964, s32 *)
+RE_VAR(0x006B4970, ClamiSymtabVtbl *, g_clamiSymtab);
+RE_VAR_DEF(0x006B4970, 0x4, ClamiSymtabVtbl *, g_clamiSymtab);
+RE_VAR(0x006B4960, char *, g_clamiCompileOut);
+RE_VAR(0x006B4964, s32 *, g_clamiCompilePos);
 #define g_clamiCompileMax     RE_GLOBAL(0x006B4968, s32)
 #define g_clamiCompiling      RE_GLOBAL(0x006B4974, s32)
 #define g_clamiStmtState      RE_GLOBAL(0x006B496C, s32)
@@ -85,7 +93,9 @@ RE_FUNC(0x0051ADF5, s32, __cdecl, Clami_ReadOperand, (ClamiExec *x, s32 *value, 
 RE_FUNC(0x0051BC84, s32, __cdecl, Clami_ReadOperator, (ClamiExec *x, s32 unary));
 RE_FUNC(0x0051C12C, s32, __cdecl, Clami_ReadTerminator, (ClamiExec *x, s32 inCall));
 
-static inline ClamiVariable *VarHeader(void *var) { return (ClamiVariable *)((u8 *)var - 0x3c); }
+enum { kVarHeader = offsetof(ClamiVariable, data) };   // 0x3c with 4-byte pointers
+
+static inline ClamiVariable *VarHeader(void *var) { return (ClamiVariable *)((u8 *)var - kVarHeader); }
 static inline void *VarEndOfList(ClamiSymTable *t) { return &t->vars.last; } // tail sentinel
 
 // Copies at most 40 characters of a counted name for messages.
@@ -214,6 +224,54 @@ static u32 GetBE32(void *f)
     return a << 24 | b << 16 | c << 8 | d;
 }
 
+// The file holds the records as they are in memory with 4-byte pointers; the list pointers in them mean nothing there and
+// are written as 0 where pointers have 8 bytes.
+enum { kFileVarHeader = 0x3c, kFileNode = 8, kFileList = 0x10 };
+
+static inline void WriteTable(void *f, ClamiSymTable *t)
+{
+    if (sizeof(void *) == 4) {
+        g_symFile->Write(f, t, sizeof(ClamiSymTable));
+        return;
+    }
+    static const u8 list[kFileList];
+    g_symFile->Write(f, t, offsetof(ClamiSymTable, vars));
+    g_symFile->Write(f, list, sizeof list);
+}
+
+static inline void ReadTable(void *f, ClamiSymTable *t)
+{
+    if (sizeof(void *) == 4) {
+        g_symFile->Read(f, t, sizeof(ClamiSymTable));
+        return;
+    }
+    u8 list[kFileList];
+    g_symFile->Read(f, t, offsetof(ClamiSymTable, vars));
+    g_symFile->Read(f, list, sizeof list);
+}
+
+static inline void WriteVariable(void *f, ClamiVariable *v, u32 size)
+{
+    if (sizeof(void *) == 4) {
+        g_symFile->Write(f, v, size);
+        return;
+    }
+    static const u8 node[kFileNode];
+    g_symFile->Write(f, node, sizeof node);
+    g_symFile->Write(f, v->name, size - kFileNode);
+}
+
+static inline void ReadVariable(void *f, ClamiVariable *v, u32 size)
+{
+    if (sizeof(void *) == 4) {
+        g_symFile->Read(f, v, size);
+        return;
+    }
+    u8 node[kFileNode];
+    g_symFile->Read(f, node, sizeof node);
+    g_symFile->Read(f, v->name, size - kFileNode);
+}
+
 // @ 0x00511ad0  Symtab_Save   (SYMTABLE+0x0c)
 // "SYMS" chunk {"SYHD" len 8: u32 version 0x1001, u32 table count}, then per used table an
 // "SLST" chunk {"SLHD" len 0x20: u32 index, raw ClamiSymTable (24 bytes), u32 variable count},
@@ -243,15 +301,15 @@ s32 __cdecl Symtab_Save(void *f)
         g_symFile->Write(f, "SLSTxxxxSLHD", 0xc);
         PutBE(f, 0x20, 4);
         PutBE(f, i, 4);
-        g_symFile->Write(f, t, sizeof(ClamiSymTable));
+        WriteTable(f, t);
         PutBE(f, nvars, 4);
         if (nvars != 0) {
             for (LecNode *n = t->vars.first; n != VarEndOfList(t); n = n->succ) {
                 ClamiVariable *v = (ClamiVariable *)n;
-                u32 size = v->count * g_symTypeSize[v->type] + 0x3c;
+                u32 size = v->count * g_symTypeSize[v->type] + kFileVarHeader;
                 g_symFile->Write(f, (const void *)RE_ADDR(0x00633884), 4);   // record tag string in the EXE
                 PutBE(f, size, 4);
-                g_symFile->Write(f, v, size);
+                WriteVariable(f, v, size);
             }
         }
         s32 here = g_symFile->Tell(f);
@@ -282,17 +340,17 @@ s32 __cdecl Symtab_Load(void *f)
     for (s32 t = 0; t < tables; t++) {
         g_symFile->Read(f, tag, 0x10);
         s32 index = GetBE32(f);
-        g_symFile->Read(f, &g_symTables[index], sizeof(ClamiSymTable));
+        ReadTable(f, &g_symTables[index]);
         s32 nvars = GetBE32(f);
         LecList_Init(&g_symTables[index].vars);
         for (s32 v = 0; v < nvars; v++) {
             g_symFile->Read(f, tag, 4);
             u32 size = GetBE32(f);
-            void *rec = g_symMemory->Alloc(size, kSrcFile, 0x1e9);
+            void *rec = g_symMemory->Alloc(size - kFileVarHeader + kVarHeader, kSrcFile, 0x1e9);
             if (rec == 0)
                 return -1;
             g_symTableCount++;   // quirk: counts variables, not tables
-            g_symFile->Read(f, rec, size);
+            ReadVariable(f, rec, size);
             LecList_Insert(rec, &g_symTables[index].vars.last, 1);
         }
     }
@@ -363,13 +421,13 @@ void *__cdecl Symtab_AllocN(s32 table, const char *name, s32 type, s32 count, s3
         return 0;
     }
     s32 size = count * g_symTypeSize[type];
-    ClamiVariable *v = (ClamiVariable *)g_symMemory->Alloc(size + 0x40, kSrcFile, 0x263);
+    ClamiVariable *v = (ClamiVariable *)g_symMemory->Alloc(size + kVarHeader + 4, kSrcFile, 0x263);
     if (v == 0) {
         CopyName40(msg, name, nameLen);
         g_symHost->Error("variable_alloc() - Cannot allocate memory for %s", msg);
         return 0;
     }
-    memset(v, 0, size + 0x3c);
+    memset(v, 0, size + kVarHeader);
     LecList_Insert(v, &t->vars, 0);            // insert at the head
     s32 n = nameLen < 41 ? nameLen : 40;
     strncpy(v->name, name, n);
@@ -1179,9 +1237,9 @@ s32 __cdecl Clami_StepDeclaration(ClamiExec *x, s32 token, const char *text, s32
             void *var = g_clamiSymtab->FindN(x->native.locals, x->base + n->pos1, 0, &count, n->pos2);
             if (var == 0)
                 return CLAMI_ERR_VAR_UNKNOWN;
-            if ((u32)count < strlen((const char *)x->result) + 1)
+            if ((u32)count < strlen((const char *)Clami_PointerOfValue(x->result)) + 1)
                 return CLAMI_ERR_INDEX;
-            strcpy((char *)var, (const char *)x->result);
+            strcpy((char *)var, (const char *)Clami_PointerOfValue(x->result));
         }
         if (token == 2) {
             n->state = CLAMI_ST_DECL_NAME;
@@ -1327,7 +1385,7 @@ s32 __cdecl Clami_StepExpression(ClamiExec *x)
                 return r;
             break;
         case 8:
-            value = (s32)(x->base + x->tokValue);
+            value = Clami_ValueOfPointer(x->base + x->tokValue);
             break;
         case 11: case 12:
             n->mode |= 1;               // next operator is read as unary
@@ -1423,10 +1481,10 @@ s32 __cdecl Clami_StepExpression(ClamiExec *x)
                         g_clamiSymtab->SetValue(var, index, v + delta);
                     } else {                    // p[i]++ through a pointer variable
                         switch (type) {
-                        case CLAMI_PCHAR:  ((s8 *)*var)[index] += (s8)delta; break;
-                        case CLAMI_PSHORT: ((s16 *)*var)[index] += (s16)delta; break;
+                        case CLAMI_PCHAR:  ((s8 *)Clami_PointerOfValue(*var))[index] += (s8)delta; break;
+                        case CLAMI_PSHORT: ((s16 *)Clami_PointerOfValue(*var))[index] += (s16)delta; break;
                         case CLAMI_PLONG:
-                        case CLAMI_PINT:   ((s32 *)*var)[index] += delta; break;
+                        case CLAMI_PINT:   ((s32 *)Clami_PointerOfValue(*var))[index] += delta; break;
                         default:           return CLAMI_ERR_POINTER_EXPECTED;
                         }
                     }
@@ -1552,7 +1610,7 @@ s32 __cdecl Clami_InternString(ClamiExec *x, const char *str, s32 len, s32 *out)
             j++;
         }
         if (i >= len) {
-            *out = (s32)(rec + 2);
+            *out = Clami_ValueOfPointer(rec + 2);
             return 0;
         }
         break;   // same hash and length, other text: falls into Alloc with this name
@@ -1570,14 +1628,39 @@ s32 __cdecl Clami_InternString(ClamiExec *x, const char *str, s32 len, s32 *out)
         ((u8 *)rec)[8 + k++] = c;
     }
     ((u8 *)rec)[8 + k] = 0;
-    *out = (s32)(rec + 2);
+    *out = Clami_ValueOfPointer(rec + 2);
     return 0;
 }
 
-typedef s32(__cdecl *NativeFn)(s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32,
-                               s32, s32);
-typedef s32(__cdecl *NativeCtxFn)(ClamiNativeCtx *, s32, s32, s32, s32, s32, s32, s32, s32, s32, s32,
-                                  s32, s32, s32, s32, s32, s32);
+typedef uintptr_t NativeArg;   // a number or an address: full width, so that nothing is left above an address
+typedef uintptr_t(__cdecl *NativeFn)(NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg,
+                               NativeArg, NativeArg);
+typedef uintptr_t(__cdecl *NativeCtxFn)(ClamiNativeCtx *, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg,
+                                  NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg);
+
+enum { RESULT_IS_POINTER = 1 << 16 };   // ClamiFunction.pointerArgs
+
+#if UINTPTR_MAX > 0xffffffffu
+// Makes addresses of the arguments that `format` prints with %s; `a` are the arguments behind it, `n` of them.
+static void ConvertFormatArgs(const char *f, NativeArg *a, s32 n)
+{
+    s32 i = 0;
+    for (; f != 0 && *f != 0 && i < n; f++) {
+        if (*f != '%')
+            continue;
+        for (f++; *f != 0 && strchr("-+ #0123456789.*lhL", *f) != 0; f++)
+            if (*f == '*')
+                i++;
+        if (*f == 0)
+            break;
+        if (*f == '%')
+            continue;
+        if (*f == 's' && i < n)
+            a[i] = (NativeArg)Clami_PointerOfValue((s32)a[i]);
+        i++;
+    }
+}
+#endif
 
 // @ 0x00518651  Clami_CallFunction
 // kind 3: native g_clamiFunctions[fn], always called with all 16 argument slots (unused
@@ -1591,13 +1674,24 @@ s32 __cdecl Clami_CallFunction(ClamiExec *x, s32 fn, s32 len, s32 *out)
         if (f->argc < -nf->argc || (nf->argc >= 0 && nf->argc != f->argc))
             return CLAMI_ERR_WRONG_ARGS;
         if (n->skip == 0) {
-            const s32 *a = f->args;
+#if UINTPTR_MAX > 0xffffffffu
+            NativeArg a[16];
+            for (s32 i = 0; i < 16; i++)
+                a[i] = nf->pointerArgs & 1u << i ? (NativeArg)Clami_PointerOfValue(((const s32 *)f->args)[i])
+                                                 : ((const u32 *)f->args)[i];
+            if (nf->formatArg != 0)
+                ConvertFormatArgs((const char *)a[nf->formatArg - 1], a + nf->formatArg, 16 - nf->formatArg);
+#else
+            const u32 *a = (const u32 *)f->args;
+#endif
+            uintptr_t result;
             if ((nf->flags & CLAMI_FN_PASSCTX) == 0)
-                *out = ((NativeFn)nf->fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9],
+                result = ((NativeFn)nf->fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9],
                                           a[10], a[11], a[12], a[13], a[14], a[15]);
             else
-                *out = ((NativeCtxFn)nf->fn)(&x->native, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7],
+                result = ((NativeCtxFn)nf->fn)(&x->native, a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7],
                                              a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]);
+            *out = nf->pointerArgs & RESULT_IS_POINTER ? Clami_ValueOfPointer((const void *)result) : (s32)result;
         }
         if (nf->flags & CLAMI_FN_RETSHORT)
             *out = (s16)*out;
@@ -1642,26 +1736,26 @@ s32 __cdecl Clami_FetchOperand(ClamiExec *x, const char *name, s32 len, s32 inde
     if (isArray && indexed == 0) {
         if (n->mode & 0x18)
             return CLAMI_ERR_POINTER_EXPECTED;
-        *out = (s32)var;
+        *out = Clami_ValueOfPointer(var);
         return 0;
     }
     if (!isArray && indexed != 0) {         // p[i] through a pointer variable
         switch (type) {
         case CLAMI_PCHAR:
-            *out = ((s8 *)*var)[index] + delta;
+            *out = ((s8 *)Clami_PointerOfValue(*var))[index] + delta;
             if (delta != 0)
-                ((s8 *)*var)[index] = (s8)*out;
+                ((s8 *)Clami_PointerOfValue(*var))[index] = (s8)*out;
             break;
         case CLAMI_PSHORT:
-            *out = ((s16 *)*var)[index] + delta;
+            *out = ((s16 *)Clami_PointerOfValue(*var))[index] + delta;
             if (delta != 0)
-                ((s16 *)*var)[index] = (s16)*out;
+                ((s16 *)Clami_PointerOfValue(*var))[index] = (s16)*out;
             break;
         case CLAMI_PLONG:
         case CLAMI_PINT:
-            *out = ((s32 *)*var)[index] + delta;
+            *out = ((s32 *)Clami_PointerOfValue(*var))[index] + delta;
             if (delta != 0)
-                ((s32 *)*var)[index] = *out;
+                ((s32 *)Clami_PointerOfValue(*var))[index] = *out;
             break;
         default:
             return CLAMI_ERR_POINTER_EXPECTED;
@@ -1721,3 +1815,16 @@ RE_HOOK(0x00518207, Clami_InternString);
 RE_HOOK(0x00518651, Clami_CallFunction);
 RE_HOOK(0x00518BCB, Clami_FetchOperand);
 RE_HOOK(0x00518E5D, Clami_ReduceOperators);
+
+RE_VAR_DATA(0x00633600, 0x10, void *[4], g_symLecModule,
+{
+    (void*)Symtab_Register, (void*)Symtab_Unregister, (void*)Symtab_Startup, (void*)Symtab_Shutdown,
+});
+
+RE_VAR_DATA(0x00633610, 0x3c, void *[15], g_symInterface,
+{
+    (void*)Symtab_Reset, (void*)Symtab_CreateTable, (void*)Symtab_DestroyTable, (void*)Symtab_Save,
+    (void*)Symtab_Load, (void*)Symtab_Alloc, (void*)Symtab_AllocN, (void*)Symtab_Free, (void*)Symtab_Find,
+    (void*)Symtab_FindN, (void*)Symtab_GetValue, (void*)Symtab_SetValue, (void*)Symtab_Rename, (void*)Symtab_Resize,
+    (void*)Symtab_Dump,
+});

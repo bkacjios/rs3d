@@ -68,7 +68,7 @@ static s32 run(int which, u32 seed) {
     case 8: obj->flags |= 0x20; data = (void*)alt_at; break;
     case 3: dt = frnd(0.001f, 0.2f); data = &dt; break;
     case 4: for (int i = 0; i < 4; i++) dargs[i] = blk(0x40); data = dargs; break;
-    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; h->unk_02 = rnd() % 3 == 0 ? 0xffff : 5 + rnd() % 3; want_player = rnd() % 3 == 0 ? h->unk_02 : 5; h->type = rnd() % 3 == 0 ? 0xc : rnd() % 3 == 0 ? 0 : 10 + rnd() % 4; h->damage = rnd() % 5; h->pos = 0; data = h; break; }
+    case 5: { ObjHitMsg* h = blk(sizeof *h); h->sourceId = rnd() & 1 ? -1 : rnd() % 100; h->shooterId = rnd() % 3 == 0 ? 0xffff : 5 + rnd() % 3; want_player = rnd() % 3 == 0 ? h->shooterId : 5; h->type = rnd() % 3 == 0 ? 0xc : rnd() % 3 == 0 ? 0 : 10 + rnd() % 4; h->damage = rnd() % 5; h->pos = 0; data = h; break; }
     case 6: sid[0] = rnd() % 4 ? rnd() % 0x7ff : 0xffff; data = sid; break;
     case 9: { u8* d = blk(0x30); d[0x18] = (u8[]){0, 0, 6, 7, 7, 8, 8, 1, 3, 0xff, 0x80}[rnd() % 11];
       if (d[0x18] == 0) { *(u32*)d = rnd() % 3 ? 0 : 1; *(f32*)(d + 4) = frnd(0, 5); *(f32*)(d + 0xc) = rnd() % 3 ? 0.0f : frnd(-1, 1); if (rnd() % 2) vars[0x8a] = 2; }

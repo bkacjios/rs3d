@@ -8,14 +8,14 @@
 typedef struct FontLayer {          /* 0x30 bytes */
     struct FontLayer *next;         /* +0x00 set by LayerPool_BuildDrawList */
     struct FontLayer *prev;         /* +0x04 */
-    u16  numChars;                  /* +0x08 glyphs in the layer */
-    u16  unk_0a;                    /* +0x0a 1 */
-    u16 *materials;                 /* +0x0c material id per glyph */
-    s16 *offsets;                   /* +0x10 (x,y) s16 pair per glyph */
+    u16  cols;                      /* +0x08 glyphs in the layer */
+    u16  rows;                      /* +0x0a 1 */
+    u16 *tiles;                     /* +0x0c material id per glyph */
+    s16 *positions;                 /* +0x10 (x,y) s16 pair per glyph */
     u32  flags;                     /* +0x14 bit0 hidden/solid mode, default 0x12 */
     f32  x;                         /* +0x18 */
     f32  y;                         /* +0x1c */
-    u32  unk_20;
+    f32  fog;
     f32  scaleX;                    /* +0x24 */
     f32  scaleY;                    /* +0x28 */
     u8   rgba[4];                   /* +0x2c colour; [3] (+0x2f) is the alpha, 0 = hidden */
@@ -112,7 +112,7 @@ typedef struct FontGlow {           /* 0x458 bytes: typewriter text with a glow 
     FontLayer *glowLayer;           /* +0x44c */
     LayerPool *pool;                /* +0x450 */
     u8   erasing;                   /* +0x454 */
-    u8   unk_455;
+    u8   endReported;               /* +0x455 the update has returned its "all text shown" event */
     u8   started;                   /* +0x456 */
     u8   unk_457;
 } FontGlow;
@@ -124,7 +124,7 @@ typedef struct BackdropInfo {       /* 0x10 bytes */
     u16  unk_02;
     u16  tileW;                     /* +0x04 */
     u16  tileH;                     /* +0x06 */
-    u32  unk_08[2];
+    u32  unk_08[2];                 /* +0x08 the image data begins in the second word */
 } BackdropInfo;
 
 typedef struct Backdrop {           /* 0x38 bytes */
@@ -140,8 +140,8 @@ typedef struct Backdrop {           /* 0x38 bytes */
     u8   unk_19[3];
     u32  flags;                     /* +0x1c bit1/2: second image (alpha) */
     u8   unk_20[0x14];
-    u16  unk_34;
-    u16  unk_36;
+    u16  offX;                      /* +0x34 Backdrop_CreateSub: origin of the sub-rectangle in the image (JpegInfo.offX) */
+    u16  offY;                      /* +0x36 */
 } Backdrop;
 
 typedef struct BackdropLoadState {  /* stack state of Backdrop_Load, 0x74 bytes */

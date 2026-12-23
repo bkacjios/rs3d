@@ -6,9 +6,12 @@
 #include "re/hook.h"
 #include "Fett/source/fett.h"
 
-#define g_svcFileOpen RE_GLOBAL(0x00708644, void **)  // FILE service: slot 0 open(name, mode)
-#define g_svcDir RE_GLOBAL(0x0070863C, void **)       // DIRECTORY service: 0 open(name, mode), 1 close, 2 read(f, buf, n), 5 seek(f, pos, whence)
-#define g_fettShellSvc RE_GLOBAL(0x00708608, void **) // TIMER service: slot 5 (+0x14) delays by n PIT counts
+typedef struct FettFileSvc FettFileSvc;
+RE_VAR(0x00708644, FettFileSvc *, g_fettFile);  // FILE service: slot 0 open(name, mode)
+#define g_fettFile_slots RE_VIEW(void* *, g_fettFile)
+RE_VAR(0x0070863C, void* *, g_svcDir);  // DIRECTORY service: 0 open(name, mode), 1 close, 2 read(f, buf, n), 5 seek(f, pos, whence)
+RE_VAR_DEF(0x0070863C, 0x4, void* *, g_svcDir);
+RE_VAR(0x00708608, void* *, g_fettShell);  // TIMER service: slot 5 (+0x14) delays by n PIT counts
 
 RE_FUNC(0x0050404F, void, __cdecl, FettDb_Reset_s, (void));
 RE_FUNC(0x00507178, s32, __cdecl, FettGui_SetCursor_s, (s32 cursor));
@@ -29,8 +32,8 @@ s32 __cdecl wor_GetCurrentDisk(void)
     s32 disk = -1;
     u8 header[0x10];
     char name[0x38];
-    ((OpenFn)g_svcFileOpen[0])("$PRE_DISK_SWAP$", "rb");
-    ((OpenFn)g_svcFileOpen[0])("$CACHE_PRE_DISK_SWAP$", "rb");
+    ((OpenFn)g_fettFile_slots[0])("$PRE_DISK_SWAP$", "rb");
+    ((OpenFn)g_fettFile_slots[0])("$CACHE_PRE_DISK_SWAP$", "rb");
     FettDb_Reset_s();
     for (s32 i = 0; i < 10; i++) {
         sprintf(name, "BUNDLE.%03d", i);
@@ -46,7 +49,7 @@ s32 __cdecl wor_GetCurrentDisk(void)
         }
     }
     s32 prev = FettGui_SetCursor_s(2);
-    ((DelayFn)g_fettShellSvc[0x14 / 4])(0x1234dc);
+    ((DelayFn)g_fettShell[0x14 / 4])(0x1234dc);
     FettGui_SetCursor_s(prev);
     return disk;
 }

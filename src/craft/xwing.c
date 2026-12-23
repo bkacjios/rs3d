@@ -1,6 +1,7 @@
 // X-wing handler (funcmap xwing.c, 0x0042445a..0x00425a7f).
 #ifdef RE_EDITOR
 #include "editor/editor.h"
+#include "main/viewport.h"
 #endif
 #include "craft/craft_fire.h"
 #include "craft/craft_tuning.h"
@@ -141,7 +142,7 @@ void __cdecl Xwing_FireLasers(XwingVars* vars, u32 gun, f32* outPos);
 
 // 0x00425170: lasers only with the S-foils open (closed: one "S-foils" speech warning per trigger
 // press once they are 95% closed). Modes: 0 one gun at a time (sound 2 at the shot), 1 pairs
-// (unk_168, sound 3), 2 all four (unk_168 * 1.5, sound 4); action 0xf cycles them. The
+// (refireDelayMulti, sound 3), 2 all four (refireDelayMulti * 1.5, sound 4); action 0xf cycles them. The
 // secondary alternates two launchers. Auto-aim reaches 16 in the cockpit, 9 outside.
 void __cdecl Xwing_Update(XwingVars* vars, f32 dt)
 {
@@ -159,13 +160,13 @@ void __cdecl Xwing_Update(XwingVars* vars, f32 dt)
                         Craft_SayOnce((g_GameLevel != 0xf ? (s32)0xFFFFFEA8 : 0) + 0x28c, 9);
                 }
             } else if (cv->fireMode == 1) {
-                cv->refireTimer += cv->unk_168;
+                cv->refireTimer += cv->refireDelayMulti;
                 Xwing_FireLasers(vars, cv->gunIndex, NULL);
                 Xwing_FireLasers(vars, cv->gunIndex + 1, NULL);
                 cv->gunIndex ^= 2;
                 sndAddEmitter(NULL, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.2f, 0, 3, 0x5a, 0x28);
             } else if (cv->fireMode == 2) {
-                cv->refireTimer = (f32)(cv->refireTimer + cv->unk_168 * 1.5);
+                cv->refireTimer = (f32)(cv->refireTimer + cv->refireDelayMulti * 1.5);
                 Xwing_FireLasers(vars, 0, NULL);
                 Xwing_FireLasers(vars, 1, NULL);
                 Xwing_FireLasers(vars, 2, NULL);
@@ -206,7 +207,7 @@ void __cdecl Xwing_Init(XwingVars* vars, s32 player, u16 status);
 s32 __cdecl Xwing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x28, "xwing", "xv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 668, 677,
+        sizeof(XwingVars), "xwing", "xv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\xwing.c", 668, 677,
         ((void*)(RE_ADDR(0x005EA5C8))), 0.25f, 0.25f, 2, FREE_CIFR_FIRST_WEAPONS_EARLY,
         ((void (__cdecl*)(void*, s32, u16))(Xwing_Init)), ((void (__cdecl*)(void*, f32))(Xwing_Control)), ((void (__cdecl*)(void*, f32))(Xwing_Update)), NULL,
     };
@@ -257,7 +258,7 @@ static const CraftTuning kXwingTuning = {
     .deadzoneY = 0.1f,
     .refireTimer = 0.0f,
     .refireDelay = 0.1f,
-    .unk_168 = 0.5f,
+    .refireDelayMulti = 0.5f,
     .unk_170 = 0.0f,
     .unk_174 = 0.1f,
 };
@@ -595,7 +596,7 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
     u8 down = (u8)held;
     bool fire = false;
     bool offline;
-    s->cheat100 = (g_PlayerCtrlFlags[0] & 0x100) != 0;
+    s->cheat100 = (g_PlayerCtrlFlags[0] & CTRLF_CROSSHAIRS) != 0;
     if (Player_GetCraftType(0) == 0 && !Craft_IsBoosting(0)) {
         if (s->power > 0.0f) {
             s->power = s->power - 4.0f * dt;
@@ -621,8 +622,8 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
                 if (s->ammo != 0 && !offline) {
                     s->state = 1;
                     s->charge = 0.0f;
-                    sndAddEmitter(s->emitter, &body->frame.pos, &body->vel, 18.0f, 0.2f, 7, SFX_CHARGE, 100, 60);
-                    sndFXPitchBend(sndCheckEmitter(s->emitter), 0);
+                    sndAddEmitter(&s->emitter, &body->frame.pos, &body->vel, 18.0f, 0.2f, 7, SFX_CHARGE, 100, 60);
+                    sndFXPitchBend(sndCheckEmitter(&s->emitter), 0);
                     s->emitterActive = 1;
                 } else {
                     Secondary_PlayEmpty();
@@ -636,7 +637,7 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
             if (level > 1.0f)
                 level = 1.0f;
             if (!down || offline) {
-                sndRemoveEmitter(s->emitter);
+                sndRemoveEmitter(&s->emitter);
                 s->emitterActive = 0;
                 if (offline) {
                     s->state = 2;
@@ -646,9 +647,9 @@ u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s3
                         fire = true;
                 }
             } else {
-                snd3d_SetEmitter(s->emitter, &body->frame.pos, &body->vel, 100);
+                snd3d_SetEmitter(&s->emitter, &body->frame.pos, &body->vel, 100);
                 u16 pitch = (u16)(s32)(16383.0f * level);
-                sndFXPitchBend(sndCheckEmitter(s->emitter), pitch);
+                sndFXPitchBend(sndCheckEmitter(&s->emitter), pitch);
             }
             break;
         }
@@ -706,16 +707,16 @@ RE_HOOK(0x004218B4, Secondary_Update);
 #define g_SecParamsOne       (((const void*)(RE_ADDR(0x005EA428))))   // {1, 1, 1}
 #define g_SecCockpitOffset   (((const void*)(RE_ADDR(0x005EA438))))   // {0, -0.1, -1.2}
 
-// Message 10 to a fresh projectile: homing setup.
+// Message 10 to a fresh projectile: homing setup (MissileModifyMsg of weapons/wpn_missile.c).
 typedef struct HomingMsg HomingMsg;
 struct HomingMsg {
-    u16 unk_00;     // +0x00 0
-    u16 target;     // +0x02 object to home on
-    u32 unk_04;     // +0x04 0
-    f32 unk_08;     // +0x08 10.0
-    f32 turnA;      // +0x0c per-type table [I]
-    f32 turnB;      // +0x10 per-type table [I]
-    u8  unk_14;     // +0x14 0
+    u16 kind;           // +0x00 0 = target
+    u16 target;         // +0x02 object to home on
+    u32 steerInterval;  // +0x04 0
+    f32 maxActiveTime;  // +0x08 10.0
+    f32 maxSpeed;       // +0x0c per-type table
+    f32 turnRate;       // +0x10 per-type table
+    u8  mode;           // +0x14 0: does not avoid the ground
     u8  pad[3];
 };
 
@@ -744,18 +745,18 @@ void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst,
             u16 proj;
             if (type == 3) {
                 proj = (u16)Weapon_Fire(10, objId, &shot.frame, g_SecParamsOne, 1, 4.0f, g_SecDamageType3[s->upgraded]);
-                msg.turnA = g_SecHomingA3[s->upgraded];
-                msg.turnB = g_SecHomingB3[s->upgraded];
+                msg.maxSpeed = g_SecHomingA3[s->upgraded];
+                msg.turnRate = g_SecHomingB3[s->upgraded];
             } else {
                 proj = (u16)Weapon_Fire(0xd, objId, &shot.frame, g_SecParamsOne, 1, 4.0f, g_SecDamageType8[s->upgraded]);
-                msg.turnA = g_SecHomingA8[s->upgraded];
-                msg.turnB = g_SecHomingB8[s->upgraded];
+                msg.maxSpeed = g_SecHomingA8[s->upgraded];
+                msg.turnRate = g_SecHomingB8[s->upgraded];
             }
-            msg.unk_00 = 0;
+            msg.kind = 0;
             msg.target = target;
-            msg.unk_04 = 0;
-            msg.unk_08 = 10.0f;
-            msg.unk_14 = 0;
+            msg.steerInterval = 0;
+            msg.maxActiveTime = 10.0f;
+            msg.mode = 0;
             msg_SendToList(proj, 10, &msg);
             Secondary_LaunchSound(body, 0x46);
             break;
@@ -765,7 +766,7 @@ void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst,
     case 2:
     case 5:
         Model_GetLocator(inst, ((char*)("scnd")), gun, &shot.frame, &locMtx, 0);
-        if (Viewport_Camera(p0->player)[2] == 3) {
+        if (Viewport_Camera(p0->player)->mode == 3) {
             // Cockpit view: aim the rocket a little down (and, on craft type 5, to the side).
             if (p0->craftType == 5) {
                 hal_VecCross(&v, &shot.frame.fwd, &shot.frame.up);
@@ -808,7 +809,7 @@ void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst,
 #else
             HomingMsg msg;
 #endif
-            msg.unk_00 = 0;
+            msg.kind = 0;
             msg_SendToList(proj, 10, &msg);
         }
         Secondary_LaunchSound(body, 0x46);
@@ -817,7 +818,7 @@ void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst,
     case 1: {
         // Charged blast: size and damage grow with the charge time (3 s to full).
         Model_GetLocator(inst, ((char*)("scnd")), gun, &shot.frame, &locMtx, 0);
-        if (Viewport_Camera(p0->player)[2] == 3 && p0->craftType == 1)
+        if (Viewport_Camera(p0->player)->mode == 3 && p0->craftType == 1)
             Craft_LocalToWorld(&shot.frame.pos, g_SecCockpitOffset, p0);
         HalMatrix unused;
         Frame_ToMatrix(&unused, &shot.frame, 1.0f);   // result not used
@@ -879,23 +880,9 @@ u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst
 RE_HOOK(0x0042292C, Secondary_GetLaunchPoint);
 
 // ---- secondary-weapon HUD ------------------------------------------------------------------
-// The view handed to MSG_DRAW (args[0]).
-typedef struct HudView {
-    u8 unk_00[8];
-    HudSprite* sprites;     // +0x08 overlay sprite list, drawn after the scene
-    u32 unk_0c;
-    s32 width;              // +0x10 screen size, pixels
-    s32 height;             // +0x14
-    u8 unk_18[8];
-    f32 fov;                // +0x20 degrees
-    f32 nearZ;              // +0x24
-    f32 farZ;               // +0x28
-    HalMatrix view;         // +0x2c world to camera
-} HudView;
-
 u8 __cdecl TowCable_IsIdle(void);   // speeder.c
 #define g_HudLoopFlags   RE_GLOBAL(0x00704D24, u32)   // g_LoopFlags; bit 0x100: no HUD
-#define g_ViewportActive(vp) RE_GLOBAL(0x00705000 + (vp) * 0x12C, u8)
+#define g_ViewportActive(vp) (g_Viewports[vp].active)
 // Lock marker: offset of each sprite from the target point (* lock scale) and its pixel anchor.
 static const f32 kLockMarkerOfs[5][2] = {{0.0f, 0.0f}, {-11.0f, 0.0f}, {11.0f, 0.0f}, {0.0f, -11.0f}, {0.0f, 11.0f}};   // 0x005ea360
 static const u8 kLockMarkerAnchor[5][2] = {{20, 20}, {10, 14}, {22, 14}, {16, 11}, {16, 11}};   // 0x005ea350
@@ -926,45 +913,45 @@ void __cdecl Hud_SetColor(u8* rgba, u8 gauge, u8 on, u8 armed, u8 bomb, f32 powe
 }
 RE_HOOK(0x00423A32, Hud_SetColor);
 
-static inline void Hud_Push(HudView* v, HudSprite* spr)
+static inline void Hud_Push(HalView* v, HudSprite* spr)
 {
-    spr->next = v->sprites;
+    spr->next = v->bitmaps;
     if (spr->next)
-        v->sprites->prev = spr;
+        v->bitmaps->prev = spr;
     spr->prev = NULL;
-    v->sprites = spr;
+    v->bitmaps = spr;
 }
 
 // cos / sin of half the field of view.
-static inline f32 Hud_Cot(HudView* v)
+static inline f32 Hud_Cot(HalView* v)
 {
-    f32 half = v->fov * 0.008726646f;
+    f32 half = v->fovDeg * 0.008726646f;
     double c = crt_cos(half);
     return (f32)(c / crt_sin(half));
 }
 
-static inline void Hud_Project(HudView* v, HalVec3* p, f32 cot)
+static inline void Hud_Project(HalView* v, HalVec3* p, f32 cot)
 {
     HalVec3 t;
-    hal_MtxTransformPoint(&v->view, p, &t);
+    hal_MtxTransformPoint(&v->matrix, p, &t);
     p->x = t.x * cot / t.z * 0.75f;
     p->y = t.y * cot / t.z;
     p->z = t.z;
 }
 
-static inline void Hud_Place(HudView* v, HudSprite* spr, HalVec3* p, f32 anchor, f32 sx, f32 sy)
+static inline void Hud_Place(HalView* v, HudSprite* spr, HalVec3* p, f32 anchor, f32 sx, f32 sy)
 {
     spr->x = (f32)(v->width / 2) * p->x - anchor * sx;
     spr->y = (f32)(v->height / 2) * p->y - anchor * sy;
-    spr->width = (f32)v->width * 0.003125f;
-    spr->height = (f32)v->height * 0.004166667f;
+    spr->scaleX = (f32)v->width * 0.003125f;
+    spr->scaleY = (f32)v->height * 0.004166667f;
 }
 
 // Points 2 and 6 ahead of the craft (cockpit view: of the cockpit camera, 0.2 higher on the
 // speeder) for the near and far reticle.
 static inline void Hud_ReticlePoints(HalVec3* pt, ObjFrame* frame, HalVec3* up)
 {
-    if (Viewport_Camera(0)[2] == 3) {
+    if (Viewport_Camera(0)->mode == 3) {
 #ifdef RE_FIXES
         HalVec3* eye = NULL;   // RE_FIXES: the original leaves it unset when no viewport is active
 #else
@@ -972,7 +959,7 @@ static inline void Hud_ReticlePoints(HalVec3* pt, ObjFrame* frame, HalVec3* up)
 #endif
         for (u32 vp = 0; vp < 1; vp++) {
             if (g_ViewportActive(vp)) {
-                eye = (HalVec3*)((u8*)Viewport_Camera(vp) + 0x4c);   // Camera.view.t
+                eye = &Viewport_Camera(vp)->view.t;
                 break;
             }
         }
@@ -1018,9 +1005,9 @@ static inline void Hud_ReticlePoints(HalVec3* pt, ObjFrame* frame, HalVec3* up)
 //   (alpha = gauge), if it is between the near and far planes and on screen.
 // Viewport 0's camera decides the cockpit view; quirk: the cockpit eye is read from the first
 // active viewport, and stays unset if there is none.
-void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
+void __cdecl Craft_DrawHud(u32 player, DrawMsgArgs* drawArgs, ObjFrame* frame)
 {
-    if (g_HudLoopFlags & 0x100)
+    if (g_HudLoopFlags & LOOP_NO_HUD)
         return;
 #ifdef RE_EDITOR
     if (editor_Editing())               // no reticle while the level is edited
@@ -1029,7 +1016,7 @@ void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
     SecondarySlot* s = &g_Secondary[(u8)player];
     if (s->cheat100 && Player_GetCraftType(0) == 4 && !TowCable_IsIdle())
         return;
-    HudView* v = (HudView*)drawArgs[0];
+    HalView* v = drawArgs->view;
     f32 sx = (f32)v->width / 640.0f;
     f32 sy = (f32)v->height / 480.0f;
     HalVec3 pt[2];
@@ -1080,7 +1067,7 @@ void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
             HalVec3 p = s->targetPos;
             HalVec3 t;
             cot = Hud_Cot(v);
-            hal_MtxTransformPoint(&v->view, &p, &t);
+            hal_MtxTransformPoint(&v->matrix, &p, &t);
             if (!(t.z < 0.1f)) {
                 p.x = t.x * cot / t.z * 0.75f;
                 p.y = t.y * cot / t.z;
@@ -1099,8 +1086,8 @@ void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
                                  (f32)kLockMarkerAnchor[i][0] * sx;
                         spr->y = (f32)(v->height / 2) * p.y + kLockMarkerOfs[i][1] * ky -
                                  (f32)kLockMarkerAnchor[i][1] * sy;
-                        spr->width = (f32)v->width * 0.003125f;
-                        spr->height = (f32)v->height * 0.004166667f;
+                        spr->scaleX = (f32)v->width * 0.003125f;
+                        spr->scaleY = (f32)v->height * 0.004166667f;
                         Hud_Push(v, spr);
                     }
                     return;
@@ -1117,8 +1104,8 @@ void __cdecl Craft_DrawHud(u32 player, void** drawArgs, ObjFrame* frame)
             return;
         f32 cot = Hud_Cot(v);
         HalVec3 p;
-        hal_MtxTransformPoint(&v->view, &s->targetPos, &p);
-        if (!(p.z > v->nearZ) || !(p.z < v->farZ))
+        hal_MtxTransformPoint(&v->matrix, &s->targetPos, &p);
+        if (!(p.z > v->zNear) || !(p.z < v->zFar))
             return;
         p.x = p.x * cot / p.z * 0.75f;
         p.y = p.y * cot / p.z;
@@ -1148,25 +1135,27 @@ void __cdecl Secondary_Free(void)
         if ((s->type == 3 || s->type == 8) && s->locked)
             List_Free(s->lockRef);
         if (s->emitterActive)
-            sndRemoveEmitter(s->emitter);
+            sndRemoveEmitter(&s->emitter);
     }
 }
 RE_HOOK(0x00423B20, Secondary_Free);
 
 // ---- slot setup (weapons2.c 0x004212a0..0x004218b4, 0x0042437b..) --------------------------
 RE_FUNC(0x0046C343, u16, __cdecl, Texture_LoadResource, (const char* resName, const char* texName, u16 flags));
-#define g_HudTexNames        ((const char* const*)RE_ADDR(0x005EA388))   // [10] "ov/ov_target" .. "ov/ov_mtrack"
+#define Hud_TexName(i)       ((const char*)RE_IMAGE_PTR(RE_IMAGE(0x005EA388, u32)[i]))   // [10] "ov/ov_target" .. "ov/ov_mtrack"
 #define g_ProfileSecondary   RE_GLOBAL(0x00704942, u8)    // GameInfo: secondary weapon type
 #define g_ProfileSecAmmo     RE_GLOBAL(0x00704943, u8)
 #define g_SecUpgradeFlags    RE_GLOBAL(0x0070423C, u32)   // GameInfo cheat/upgrade bits (player 0)
 
+RE_VAR_DEF(0x00707AE0, 0x4F0, SecondarySlot[2], g_Secondary);
+
 static inline void Hud_InitSprite(HudSprite* spr, u16* tex)
 {
-    spr->unk_08 = 1;
-    spr->unk_0a = 1;
-    spr->unk_20 = 0;
-    spr->unk_14 = 3;
-    spr->tex = tex;
+    spr->cols = 1;
+    spr->rows = 1;
+    spr->fog = 0;
+    spr->flags = HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
+    spr->tiles = tex;
 }
 
 // 0x004215a3: back to idle (lock dropped for types 3 and 8); power 0 while player 0 flies the
@@ -1203,42 +1192,42 @@ u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)
     s->ammo = ammo;
     s->initialAmmo = ammo;
     s->upgraded = upgraded;
-    s->cheat100 = (g_SecUpgradeFlags & 0x100) != 0;
-    s->fireOnRelease = (g_HudLoopFlags & 0x400) != 0;
+    s->cheat100 = (g_SecUpgradeFlags & CTRLF_CROSSHAIRS) != 0;
+    s->fireOnRelease = (g_HudLoopFlags & LOOP_FIRE_ON_RELEASE) != 0;
     for (u32 i = 0; i < 10; i++) {
-        s->hudTex[i] = Texture_LoadResource(g_HudTexNames[i], NULL, 0x2000);
+        s->hudTex[i] = Texture_LoadResource(Hud_TexName(i), NULL, 0x2000);
         if (s->hudTex[i] == 0xffff)
             Assert_Fail("l->mid[i]!=HAL_MATERR", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\weapons2.c", 0x1b0);
     }
     Hud_InitSprite(&s->hudSprites[0], &s->hudTex[0]);
     s->hudSprites[1] = s->hudSprites[0];
-    s->hudSprites[1].tex = &s->hudTex[1];
+    s->hudSprites[1].tiles = &s->hudTex[1];
     s->hudSprites[8] = s->hudSprites[0];
-    s->hudSprites[8].tex = &s->hudTex[8];
+    s->hudSprites[8].tiles = &s->hudTex[8];
     s->hudSprites[8].rgba[0] = 0xff;
     s->hudSprites[8].rgba[1] = 0xd2;
     s->hudSprites[8].rgba[2] = 0;
     s->hudSprites[9] = s->hudSprites[8];
-    s->hudSprites[9].tex = &s->hudTex[9];
-    s->hudSprites[2].unk_08 = 1;
-    s->hudSprites[2].unk_0a = 1;
-    s->hudSprites[2].unk_20 = 0;
-    s->hudSprites[2].unk_14 = 3;
+    s->hudSprites[9].tiles = &s->hudTex[9];
+    s->hudSprites[2].cols = 1;
+    s->hudSprites[2].rows = 1;
+    s->hudSprites[2].fog = 0;
+    s->hudSprites[2].flags = HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
     s->hudSprites[2].rgba[0] = 0xff;
     s->hudSprites[2].rgba[1] = 0xd2;
     s->hudSprites[2].rgba[2] = 0;
-    s->hudSprites[2].tex = &s->hudTex[2];
+    s->hudSprites[2].tiles = &s->hudTex[2];
     for (u32 i = 0; i < 5; i++) {
         HudSprite* spr = &s->hudSprites[3 + i];
-        spr->unk_08 = 1;
-        spr->unk_0a = 1;
-        spr->unk_20 = 0;
-        spr->unk_14 = 3;
+        spr->cols = 1;
+        spr->rows = 1;
+        spr->fog = 0;
+        spr->flags = HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
         spr->rgba[0] = 0xff;
         spr->rgba[1] = 0;
         spr->rgba[2] = 0;
         spr->rgba[3] = 0xbe;
-        spr->tex = &s->hudTex[3 + i];
+        spr->tiles = &s->hudTex[3 + i];
     }
     Secondary_ResetSlot(s);
     for (u32 i = 0; i < 2; i++)
@@ -1256,14 +1245,14 @@ u8 __cdecl Secondary_SetupFromProfile(u8 slot)
         switch (g_ProfileSecondary) {
         case 2:
         case 3:
-            upgraded = (g_SecUpgradeFlags & 0x800) != 0;
+            upgraded = (g_SecUpgradeFlags & CTRLF_ADV_MISSILES) != 0;
             break;
         case 4:
-            upgraded = (g_SecUpgradeFlags & 0x10000) != 0;
+            upgraded = (g_SecUpgradeFlags & CTRLF_ADV_BOMBS) != 0;
             break;
         case 5:
         case 8:
-            upgraded = (g_SecUpgradeFlags & 0x2000) != 0;
+            upgraded = (g_SecUpgradeFlags & CTRLF_ADV_TORPEDOES) != 0;
             break;
         default:
             upgraded = 0;
@@ -1284,7 +1273,7 @@ void __cdecl Secondary_FreeAll(void)
         if ((s->type == 3 || s->type == 8) && s->locked)
             List_Free(s->lockRef);
         if (s->emitterActive) {
-            sndRemoveEmitter(s->emitter);
+            sndRemoveEmitter(&s->emitter);
             s->emitterActive = 0;
         }
         Secondary_ResetSlot(s);
@@ -1367,7 +1356,7 @@ u16 __cdecl Secondary_FindTarget(ObjBody* body, u16 curTarget, HalVec3* outPos, 
         ObjListIter it;
         for (u16 id = List_First(g_ObjListIds[(u16)g_LockLists[cls]], &it); id != 0xffff; id = List_Next(&it)) {
             GameObj* obj = Obj_Get(id);
-            if (obj->flags & 0x100)
+            if (obj->flags & OBJF_NO_TARGET)
                 continue;
             HalVec3 c;
             if (obj->inst == NULL)

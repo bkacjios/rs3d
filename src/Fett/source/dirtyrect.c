@@ -16,13 +16,18 @@ RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 
 #define DIRTY_MAX 50
 
-#define g_dirtyHost     RE_GLOBAL(0x006A5F78, LecShareHost *)
-#define g_dirtyVirtherc RE_GLOBAL(0x006A5F7C, void **)       // VIRTHERC "dump_rects" window service
+RE_VAR(0x006A5F78, LecShareHost *, g_dirtyHost);
+RE_VAR_DEF(0x006A5F78, 0x4, LecShareHost *, g_dirtyHost);
+RE_VAR(0x006A5F7C, void* *, g_dirtyVirtherc);  // VIRTHERC "dump_rects" window service
+RE_VAR_DEF(0x006A5F7C, 0x4, void* *, g_dirtyVirtherc);
+RE_VAR(0x006196D8, void *[4], g_dirtyModule);
+RE_VAR(0x006196E8, void *[3], g_dirtyDebugTable);
 #define g_dirtyRects    RE_ARRAY(0x006A5F80, InsaneRect)     // DIRTY_MAX entries
-#define g_dirtyParam    RE_GLOBAL(0x006A62B0, void *)
+RE_VAR(0x006A62B0, void *, g_dirtyParam);
+RE_VAR_DEF(0x006A62B0, 0x4, void *, g_dirtyParam);
 #define g_dirtyCount    RE_GLOBAL(0x006A62B4, s32)
 #define g_fettDirtyFlags RE_GLOBAL(0x006A62B8, u32)          // bits 30/31: dump the rects to a window
-#define g_virtherc      RE_GLOBAL(0x00708618, void **)       // VIRTHERC service of the shell
+RE_VAR(0x00708618, void* *, g_fettDebugSvc);  // VIRTHERC service of the shell
 
 typedef void *(__cdecl * Fn0)(void);
 typedef void *(__cdecl * Fn1)(void *);
@@ -34,8 +39,8 @@ s32 __cdecl FettDirty_Register(LecShareHost *host, void *param)
 {
     g_dirtyHost = host;
     g_dirtyParam = param;
-    host->Publish(RE_ARRAY(0x006196F4, char), RE_ARRAY(0x006196D8, void));
-    g_dirtyHost->Publish(RE_ARRAY(0x0061970C, char), RE_ARRAY(0x006196E8, void));
+    host->Publish(RE_ARRAY(0x006196F4, char), g_dirtyModule);
+    g_dirtyHost->Publish(RE_ARRAY(0x0061970C, char), g_dirtyDebugTable);
     return 0;
 }
 RE_HOOK(0x00502EE0, FettDirty_Register);
@@ -76,7 +81,7 @@ void __cdecl FettDirty_Flush(void *debugBitmap)
         ((void (__cdecl *)(s32, s32))w[0])(0, 0);
         ((Fn1)w[3])(RE_ARRAY(0x00619770, char));
         for (s32 i = 0; i < g_dirtyCount; i++) {
-            ((FnPrintf)g_virtherc[3])(RE_ARRAY(0x00619784, char), g_dirtyRects[i].x, g_dirtyRects[i].y,
+            ((FnPrintf)g_fettDebugSvc[3])(RE_ARRAY(0x00619784, char), g_dirtyRects[i].x, g_dirtyRects[i].y,
                                        g_dirtyRects[i].w, g_dirtyRects[i].h);
         }
     }
@@ -160,3 +165,13 @@ void __cdecl FettDirty_DebugSetFlags(u32 flags) { g_fettDirtyFlags = flags; }   
 RE_HOOK(0x005032FC, FettDirty_DebugSetFlags);
 u32 __cdecl FettDirty_DebugGetFlags(void) { return g_fettDirtyFlags; }          // 00503309
 RE_HOOK(0x00503309, FettDirty_DebugGetFlags);
+
+RE_VAR_DATA(0x006196D8, 0x10, void *[4], g_dirtyModule,
+{
+    (void *)FettDirty_Register, (void *)FettDirty_Unregister, (void *)FettDirty_Startup, (void *)FettDirty_Shutdown,
+});
+
+RE_VAR_DATA(0x006196E8, 0xc, void *[3], g_dirtyDebugTable,
+{
+    (void *)FettDirty_DebugDescribe, (void *)FettDirty_DebugSetFlags, (void *)FettDirty_DebugGetFlags,
+});

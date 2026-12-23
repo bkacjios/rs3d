@@ -147,7 +147,7 @@ static void re_ShortSort(char* lo, char* hi, uint32_t width, re_CompareFn comp)
 
 KEEP void __cdecl re_qsort(void* base, uint32_t num, uint32_t width, re_CompareFn comp)
 {
-    char *loStack[30], *hiStack[30];
+    char *loStack[30], * hiStack[30];
     int sp = 0;
     if (num < 2 || width == 0)
         return;
@@ -207,7 +207,10 @@ KEEP void __cdecl re_qsort(void* base, uint32_t num, uint32_t width, re_CompareF
 KEEP void* __cdecl re_bsearch(const void* key, const void* base, uint32_t num, uint32_t width, re_CompareFn compare)
 {
     char* lo = (char*)base;
-    char* hi = (char*)base + (num - 1) * width;
+    char* hi = (char*)base + ((ptrdiff_t)num - 1) * (ptrdiff_t)width;
+    // a table that was never filled (0xcd bytes) has no end: in the original the address wraps, and the search is over at once
+    if ((uint64_t)num * width > 0x7fffffff)
+        return NULL;
     while (lo <= hi) {
         uint32_t half = num >> 1;
         if (half != 0) {

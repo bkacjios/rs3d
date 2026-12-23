@@ -23,8 +23,9 @@ Ghidra's thiscall/fastcall guesses on these functions are wrong.
 | 0xb | `Ending_Run` |
 | 0xe, 0xf | leave the front end and start a mission |
 
-`Frontend_NextState(result, lastState, index)` (0043d1bd) maps a finished state to the next one,
-with cheatFlags bits 0x1000, 0x4000 and 0x8000 redirecting 2->3, 5->8 and 7->9.
+`Craft_GetSecondaryWeapon(level, craft, player)` (0043d1bd) gives the type of the craft's secondary weapon (-1 none),
+with cheatFlags bits 0x1000, 0x4000 and 0x8000 replacing 2, 5 and 7 by their seeker versions 3, 8 and 9. `Frontend_Run`
+stores it in `GameInfo.secondaryWeapon` when it leaves; `Save_ResetMission` takes the ammo from `Craft_GetSecondaryAmmo`.
 
 Menu input: `Input_PollMenu` builds `g_MenuKeys[4]` (newly pressed) and `g_MenuKeysPrev[4]` (held)
 from keyboard, joystick and mouse. Bits: 0x1 space, 0x4000 cancel, 0x8000 confirm, 0x100000 and
@@ -87,7 +88,9 @@ advance at 005eea57 + c). Word wrap (flag 4) rewrites the space before an overfl
 newline in the caller's text buffer. Centre (flag 2) and right (flag 0x10) alignment are applied per
 line after the pass.
 
-`FontGlow` starts with a `FontLayer`-compatible header. Fields: timer +0x30, trailTimer +0x34 (f32),
+A `FontLayer` is the HAL's `HalBitmap` (hal.h), as is the HUD's `HudSprite`: a list of them hangs on the view.
+
+`FontGlow` starts with a `FontLayer`. Fields (offsets of a 32-bit build): timer +0x30, trailTimer +0x34 (f32),
 scale +0x38 (f32), font +0x3c, layer +0x3d, shown +0x3e, x +0x40, y +0x42, total +0x44, rate +0x46
 (chars per second), glowLen +0x47, alpha +0x48, glowOffsets +0x4a, glowLayer +0x44c, pool +0x450,
 erasing +0x454, all-shown +0x455, started +0x456.

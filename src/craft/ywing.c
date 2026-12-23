@@ -2,6 +2,7 @@
 #include "craft/craft_fire.h"
 #include "craft/craft_anim.h"
 #include "craft/craft_tuning.h"
+#include "craft/cockpit_view.h"
 #include "main/sim.h"
 
 #include <windows.h>
@@ -71,7 +72,7 @@ void __cdecl Ywing_Init(YwingVars* vars, s32 player, u16 status);
 s32 __cdecl Ywing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x18, "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
+        sizeof(YwingVars), "ywing", "yv != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\ywing.c", 541, 551,
         ((void*)(RE_ADDR(0x005EA790))), 0.15f, 0.3f, 3, FREE_CIFR_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Ywing_Init)), ((void (__cdecl*)(void*, f32))(Ywing_Control)), ((void (__cdecl*)(void*, f32))(Ywing_Update)), Ywing_SetupIonCannon,
     };
@@ -117,7 +118,7 @@ static const CraftTuning kYwingTuning = {
     .deadzoneY = 0.15f,
     .refireTimer = 0.0f,
     .refireDelay = 0.25f,
-    .unk_168 = 0.5f,
+    .refireDelayMulti = 0.5f,
     .unk_170 = 0.0f,
     .unk_174 = 0.25f,
 };
@@ -156,7 +157,7 @@ void __cdecl Ywing_AimTurret(CraftVars* cv, YwingVars* vars, f32 dt)
         Frame_ToMatrix(&world, &cv->body.frame, 1.0f);
         hal_MtxInverse(&inv, &world);
         Model_GetLocator(cv->inst, "scnd", 0, &loc, NULL, 0);
-        if (Viewport_Camera(vars->player)[2] == 3)
+        if (Viewport_Camera(vars->player)->mode == 3)
             Craft_LocalToWorld(&loc.pos, &kYwingTurretCockpit, cv);
         hal_MtxTransformPoint(&inv, &aim, &d);
         hal_MtxTransformPoint(&inv, &loc.pos, &l);
@@ -210,12 +211,12 @@ RE_HOOK(0x004263A1, Ywing_AnimTurret);
 void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    u8* fxMem = ((u8*)(Obj_Get(Player_Craft(cv->player)->cockpitId)->mem));
+    CockpitVars* cockpit = Obj_Get(Player_Craft(cv->player)->cockpitId)->mem;
     if (Craft_IsPlayerControlled(cv)) {
         if (Craft_LaserTrigger(cv, vars->player, dt)) {
             HalVec3 shot;
             if (cv->fireMode == 1) {
-                cv->refireTimer += cv->unk_168;
+                cv->refireTimer += cv->refireDelayMulti;
                 Ywing_FireLasers(vars, cv->gunIndex, &shot.x);
                 Ywing_FireLasers(vars, cv->gunIndex + 1, &shot.x);
                 cv->gunIndex ^= 2;
@@ -231,7 +232,7 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
                                cv->objId)) {
             Secondary_Fire(0, cv->objId, &cv->body, cv->inst, cv->secondaryType, cv->gunIndex, target);
             if (Craft_InCockpit(cv->player))
-                *((f32*)(fxMem + 0x14)) = 2.0f;
+                cockpit->hideTimer = 2.0f;
             FF_PlayEffect(9, -1, -1, -1, 0);
         }
         if (Secondary_Update(1, dt, &cv->body, cv->inst, Ctrl_IsActionDown(vars->player, ACT_SPECIAL), &target,

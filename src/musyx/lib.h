@@ -4,7 +4,7 @@
 #include "re/hook.h"
 #include "musyx/types.h"
 
-#define g_synthVoice      ((SYNTH_VOICE*)RE_ADDR(0x007D1F80))
+RE_VAR(0x007D1F80, SYNTH_VOICE[64], g_synthVoice);
 #define g_synthNumVoices  RE_GLOBAL(0x007DA3A0, u8)
 #define g_synthDeltaTime  RE_GLOBAL(0x006E14C8, u32)
 

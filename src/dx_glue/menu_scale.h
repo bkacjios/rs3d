@@ -3,7 +3,7 @@
 #include "re/hook.h"
 #include "dx_glue/d3d.h"
 
-#define g_menuScaleD3D RE_GLOBAL(0x0073a500, D3DState)
+RE_VAR(0x0073A500, D3DState, g_menuScaleD3D);
 
 #ifdef RE_ENHANCEMENTS
 void menuScale_Request(u32 width, u32 height);   // real size for the next mode changes; 0, 0: unscaled (missions)

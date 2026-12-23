@@ -8,17 +8,21 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
 typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
 
-static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
-{
-    void *p;
-    memcpy(&p, (const u8 *)base + off, sizeof p);
-    return p;
-}
+// Writer state (0x1ae bytes with 4-byte pointers); the TGA header at its start makes the rest unaligned.
+typedef struct __attribute__((packed)) WriteTgaState {
+    u8 header[0x12];
+    void *file;           // +0x12
+    s32 frames;           // +0x16 frames written
+    s32 unk1a;
+    char name[200];
+    char nextName[200];   // scratch: name of the next file of the chain
+} WriteTgaState;
 
 RE_FUNC(0x0059EFB0, int, __cdecl, Crt_Stricmp, (const char *a, const char *b));
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
@@ -28,35 +32,39 @@ s32 __cdecl ImgWriteTga_Open(void **handle, const char *name);
 s32 __cdecl ImgWriteTga_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette);
 static inline void wtgaPut16(u8 *p, u16 v) { memcpy(p, &v, 2); }
 
-#define g_wtgaMem RE_GLOBAL(0x006C529C, MemoryVtbl *)      // MEMORY.workspace
-#define g_wtgaFile RE_GLOBAL(0x006C52A0, void **)         // FILE.io: [0] open, [1] close, [3] write(file, buf, n), [12] putc(file, byte)
-#define g_wtgaBitmap RE_GLOBAL(0x006C52A4, BitmapVtbl *)   // BITMAP.workspace
-#define g_wtgaHost RE_GLOBAL(0x006C52A8, LecShareHost *)
+RE_VAR(0x006C529C, MemoryVtbl *, g_wtgaMem);  // MEMORY.workspace
+RE_VAR_DEF(0x006C529C, 0x4, MemoryVtbl *, g_wtgaMem);
+RE_VAR(0x006C52A0, void**, g_wtgaFile);  // FILE.io: [0] open, [1] close, [3] write(file, buf, n), [12] putc(file, byte)
+RE_VAR_DEF(0x006C52A0, 0x4, void**, g_wtgaFile);
+RE_VAR(0x006C52A4, BitmapVtbl *, g_wtgaBitmap);  // BITMAP.workspace
+RE_VAR_DEF(0x006C52A4, 0x4, BitmapVtbl *, g_wtgaBitmap);
+RE_VAR(0x006C52A8, LecShareHost *, g_wtgaHost);
+RE_VAR_DEF(0x006C52A8, 0x4, LecShareHost *, g_wtgaHost);
 
 typedef void *(__cdecl * WtgaOpenFn)(const char *name, const char *mode);
 typedef s32(__cdecl * WtgaWriteFn)(void *file, const void *buf, s32 n);
 typedef s32(__cdecl * WtgaPutcFn)(void *file, s32 byte);
 
 // ---- ImgWriteTga: Startup acquires the services, Shutdown releases them ----
-#define ImgWriteTga_host RE_GLOBAL(0x006C52A8, LecShareHost *)
-#define ImgWriteTga_param RE_GLOBAL(0x006C52AC, void *)
+RE_VAR(0x006C52AC, void *, ImgWriteTga_param);
+RE_VAR_DEF(0x006C52AC, 0x4, void *, ImgWriteTga_param);
 // 005360d7
 s32 __cdecl ImgWriteTga_Startup(void)
 {
-    RE_GLOBAL(0x006C52A4, void *) = ImgWriteTga_host->Acquire(STR(RE_ADDR(0x00635D74)), ImgWriteTga_param);   // "BITMAP.workspace"
-    RE_GLOBAL(0x006C529C, void *) = ImgWriteTga_host->Acquire(STR(RE_ADDR(0x00635D88)), ImgWriteTga_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C52A0, void *) = ImgWriteTga_host->Acquire(STR(RE_ADDR(0x00635D9C)), ImgWriteTga_param);   // "FILE.io"
+    RE_VIEW(void *, g_wtgaBitmap) = g_wtgaHost->Acquire(STR(RE_ADDR(0x00635D74)), ImgWriteTga_param);   // "BITMAP.workspace"
+    RE_VIEW(void *, g_wtgaMem) = g_wtgaHost->Acquire(STR(RE_ADDR(0x00635D88)), ImgWriteTga_param);   // "MEMORY.workspace"
+    RE_VIEW(void *, g_wtgaFile) = g_wtgaHost->Acquire(STR(RE_ADDR(0x00635D9C)), ImgWriteTga_param);   // "FILE.io"
     
-    if (RE_GLOBAL(0x006C52A4, void *) == 0) {
-        ImgWriteTga_host->Error(STR(RE_ADDR(0x00635DA4)));
+    if (RE_VIEW(void *, g_wtgaBitmap) == 0) {
+        g_wtgaHost->Error(STR(RE_ADDR(0x00635DA4)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C529C, void *) == 0) {
-        ImgWriteTga_host->Error(STR(RE_ADDR(0x00635DD8)));
+    else if (RE_VIEW(void *, g_wtgaMem) == 0) {
+        g_wtgaHost->Error(STR(RE_ADDR(0x00635DD8)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C52A0, void *) == 0) {
-        ImgWriteTga_host->Error(STR(RE_ADDR(0x00635E0C)));
+    else if (RE_VIEW(void *, g_wtgaFile) == 0) {
+        g_wtgaHost->Error(STR(RE_ADDR(0x00635E0C)));
         return -1;
     }
     return 0;
@@ -66,9 +74,9 @@ RE_HOOK(0x005360D7, ImgWriteTga_Startup);
 // 0053618f
 void __cdecl ImgWriteTga_Shutdown(void)
 {
-    ImgWriteTga_host->Release(RE_GLOBAL(0x006C52A4, void *));
-    ImgWriteTga_host->Release(RE_GLOBAL(0x006C529C, void *));
-    ImgWriteTga_host->Release(RE_GLOBAL(0x006C52A0, void *));
+    g_wtgaHost->Release(RE_VIEW(void *, g_wtgaBitmap));
+    g_wtgaHost->Release(RE_VIEW(void *, g_wtgaMem));
+    g_wtgaHost->Release(RE_VIEW(void *, g_wtgaFile));
 }
 RE_HOOK(0x0053618F, ImgWriteTga_Shutdown);
 
@@ -76,10 +84,10 @@ RE_HOOK(0x0053618F, ImgWriteTga_Shutdown);
 void __cdecl ImgWriteTga_Close(void **handle)
 {
     if (handle != 0 && *handle != 0) {
-        if (RdPtr(*handle, 0x12) != 0)
-            ((FreeFn)RE_GLOBAL(0x006C52A0, void **)[1])(RdPtr(*handle, 0x12));
+        if (((WriteTgaState *)*handle)->file != 0)
+            ((FreeFn)g_wtgaFile[1])(((WriteTgaState *)*handle)->file);
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C529C, void **)[1])(*handle, STR(RE_ADDR(0x00635FCC)), 248);
+            ((MemFreeFn)RE_VIEW(void**, g_wtgaMem)[1])(*handle, STR(RE_ADDR(0x00635FCC)), 248);
         *handle = 0;
     }
 }
@@ -114,18 +122,18 @@ RE_HOOK(0x0053628B, ImgWriteTga_Accepts);
 // +0x12 file, +0x16 frames written, +0x1e file name, +0xe6 scratch name of the next frame.
 s32 __cdecl ImgWriteTga_Open(void **handle, const char *name)
 {
-    u8 *h = g_wtgaMem->Alloc(0x1ae, STR(RE_ADDR(0x00635F24)), 0xd0);
+    WriteTgaState *h = g_wtgaMem->Alloc(sizeof(WriteTgaState), STR(RE_ADDR(0x00635F24)), 0xd0);
     s32 r = (h == 0) ? -1 : 0;
     if (r != 0) {
         g_wtgaHost->Error("img_writetga_Open: Cannot alloc work buffer");
         return r;
     }
     void *file = ((WtgaOpenFn)g_wtgaFile[0])(name, "wb");
-    memcpy(h + 0x12, &file, 4);
+    h->file = file;
     if (file != 0) {
-        memset(h, 0, 0x12);
-        memset(h + 0x16, 0, 4);
-        Crt_Strcpy((char *)h + 0x1e, name);
+        memset(h->header, 0, 0x12);
+        h->frames = 0;
+        Crt_Strcpy(h->name, name);
         *handle = h;
         return 0;
     }
@@ -141,20 +149,20 @@ RE_HOOK(0x005362CD, ImgWriteTga_Open);
 // later frames go to successively numbered files (NAMExxx.EXT) through ImgWriteTga_WriteImage.
 s32 __cdecl ImgWriteTga_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette)
 {
-    u8 *h = (u8 *)handle;
+    WriteTgaState *st = handle;
+    u8 *h = st->header;
     if (bm == 0)
         return -1;
-    s32 frame;
-    memcpy(&frame, h + 0x16, 4);
+    s32 frame = st->frames;
     s32 next = frame + 1;
-    memcpy(h + 0x16, &next, 4);
+    st->frames = next;
     if (frame != 0) {
-        if (ImgAuto_ChainName((char *)h + 0xe6, (char *)h + 0x1e, next - 1) != 0) {
+        if (ImgAuto_ChainName(st->nextName, st->name, next - 1) != 0) {
             g_wtgaHost->Error("WriteTga Module: Can't increment filename (expecting NAMExxx.EXT)");
             return -1;
         }
-        Crt_Strcpy((char *)h + 0x1e, (char *)h + 0xe6);
-        return ImgWriteTga_WriteImage(bm, palette, (char *)h + 0xe6);
+        Crt_Strcpy(st->name, st->nextName);
+        return ImgWriteTga_WriteImage(bm, palette, st->nextName);
     }
     if (palette != 0) {
         h[1] = 1;                   // colour map present
@@ -166,8 +174,7 @@ s32 __cdecl ImgWriteTga_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette)
     wtgaPut16(h + 0xc, (u16)bm->width);
     wtgaPut16(h + 0xe, (u16)bm->height);
     h[0x10] = (u8)(bm->bytesPerPixel >= 4 ? 0x20 : bm->bytesPerPixel >= 2 ? 0x18 : 8);
-    void *file;
-    memcpy(&file, h + 0x12, 4);
+    void *file = st->file;
     ((WtgaWriteFn)g_wtgaFile[3])(file, h, 0x12);
     for (s32 i = 0; i < 0x100; i++) {
         ((WtgaPutcFn)g_wtgaFile[12])(file, (palette[i] >> 16) & 0xff);
@@ -191,3 +198,15 @@ s32 __cdecl ImgWriteTga_WriteFrame(void *handle, InsaneBitmap *bm, u32 *palette)
     return 0;
 }
 RE_HOOK(0x0053643A, ImgWriteTga_WriteFrame);
+
+RE_VAR_DATA(0x00635CD8, 0x10, void *[4], g_imgWriteTgaModule,
+{
+    (void*)ImgWriteTga_Register, (void*)ImgWriteTga_Unregister, (void*)ImgWriteTga_Startup, (void*)ImgWriteTga_Shutdown,
+});
+
+RE_VAR_DATA(0x00635CE8, 0x24, void *[9], g_imgWriteTgaTable,
+{
+    (void*)ImgWriteTga_Describe, (void*)ImgWriteTga_Open, (void*)ImgWriteTga_Close, (void*)ImgWriteTga_Setup,
+    (void*)ImgWriteTga_WriteFrame, (void*)ImgWriteTga_WriteImage, (void*)ImgWriteTga_Accepts, (void*)ImgWriteTga_Slot7,
+    (void*)ImgWriteTga_Slot8,
+});

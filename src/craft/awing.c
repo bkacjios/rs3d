@@ -52,7 +52,7 @@ u16 __cdecl Craft_FindAimTarget(ObjBody* body, HalVec3* aimPos, u16 currentId, f
         ObjListIter it;
         for (u16 id = List_First(g_ObjListIds[g_AimLists[k]], &it); id != 0xffff; id = List_Next(&it)) {
             GameObj* obj = Obj_Get(id);
-            if (obj->flags & 0x100)
+            if (obj->flags & OBJF_NO_TARGET)
                 continue;
             HalVec3 c;
             if (obj->inst)
@@ -211,7 +211,7 @@ void __cdecl Awing_Init(AwingVars* vars, s32 player, u16 status);
 s32 __cdecl Awing_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static const CraftDesc d = {
-        0x4c, "awing", "av != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 740, 749,
+        sizeof(AwingVars), "awing", "av != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\awing.c", 740, 749,
         ((void*)(RE_ADDR(0x005E89F8))), 0.125f, 0.125f, 0, FREE_ATTACHED_FIRST,
         ((void (__cdecl*)(void*, s32, u16))(Awing_Init)), ((void (__cdecl*)(void*, f32))(Awing_Control)), ((void (__cdecl*)(void*, f32))(Awing_Update)), NULL,
     };
@@ -271,7 +271,7 @@ static const CraftTuning kAwingTuning = {
     .deadzoneY = 0.1f,
     .refireTimer = 0.0f,
     .refireDelay = 0.1f,
-    .unk_168 = 0.4f,
+    .refireDelayMulti = 0.4f,
     .unk_170 = 0.0f,
     .unk_174 = 0.1f,
 };
@@ -328,7 +328,7 @@ void __cdecl Awing_Update(AwingVars* vars, f32 dt)
         if (Craft_LaserTrigger(cv, vars->player, dt)) {
             HalVec3 shot;
             if (cv->fireMode == 1) {
-                cv->refireTimer += cv->unk_168;
+                cv->refireTimer += cv->refireDelayMulti;
                 Awing_FireLasers(vars, cv->gunIndex, &shot.x);
                 sndAddEmitter(NULL, &shot, &cv->body.vel, 20.0f, 0.2f, 0, 2, 0x5a, 0x28);
                 Awing_FireLasers(vars, cv->gunIndex + 1, &shot.x);

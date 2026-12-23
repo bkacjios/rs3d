@@ -30,6 +30,11 @@
 #endif
 #define RE_LIB(addr, fn) RE_LIB2(addr, fn)
 #define KEEP __attribute__((used))
+#ifdef RE_64
+#define ADDR32(fn) re_##fn   // libs64.c
+#else
+#define ADDR32(fn) fn
+#endif
 
 #include "re/libs_crt.h"
 
@@ -52,19 +57,19 @@ RE_LIB(0x0059F350, re_qsort)
 RE_LIB(0x005A16D0, re_bsearch)
 
 // ---- strings ----
-RE_LIB(0x0059E410, memset)
-RE_LIB(0x005A1A60, memcpy)
-RE_LIB(0x005A2850, memmove)
-RE_LIB(0x0059E570, strcmp)
-RE_LIB(0x0059EC10, strcpy)
-RE_LIB(0x0059EC20, strcat)
-RE_LIB(0x0059ED00, strlen)
-RE_LIB(0x0059ED80, _strupr)
-RE_LIB(0x0059EFB0, _stricmp)
-RE_LIB(0x005A4230, _strnicmp)
-RE_LIB(0x0059F660, strchr)
-RE_LIB(0x0059F080, atol)
-RE_LIB(0x0059F180, atoi)
+RE_LIB(0x0059E410, ADDR32(memset))
+RE_LIB(0x005A1A60, ADDR32(memcpy))
+RE_LIB(0x005A2850, ADDR32(memmove))
+RE_LIB(0x0059E570, ADDR32(strcmp))
+RE_LIB(0x0059EC10, ADDR32(strcpy))
+RE_LIB(0x0059EC20, ADDR32(strcat))
+RE_LIB(0x0059ED00, ADDR32(strlen))
+RE_LIB(0x0059ED80, ADDR32(_strupr))
+RE_LIB(0x0059EFB0, ADDR32(_stricmp))
+RE_LIB(0x005A4230, ADDR32(_strnicmp))
+RE_LIB(0x0059F660, ADDR32(strchr))
+RE_LIB(0x0059F080, ADDR32(atol))
+RE_LIB(0x0059F180, ADDR32(atoi))
 RE_LIB(0x005A17D0, tolower)
 RE_LIB(0x005A2B90, toupper)
 RE_LIB(0x005A19A0, _isctype)
@@ -105,16 +110,21 @@ RE_LIB(0x00522148, gzseek)
 RE_LIB(0x005224A2, gzclose)
 
 // ---- libjpeg 6b ----
-RE_LIB(0x0053D0F0, jpeg_CreateDecompress)
-RE_LIB(0x0053D26A, jpeg_destroy_decompress)
-RE_LIB(0x0053D28C, jpeg_read_header)
-RE_LIB(0x0053D7E9, jpeg_finish_decompress)
-RE_LIB(0x0053D900, jpeg_SetFileService)
-RE_LIB(0x0053D90D, jpeg_stdio_src)
-RE_LIB(0x0053DAF0, jpeg_std_error)
-RE_LIB(0x0053DDA0, jpeg_SetMemoryService)
-RE_LIB(0x0053DE80, jpeg_start_decompress)
-RE_LIB(0x0053E10F, jpeg_read_scanlines)
+#ifdef RE_64
+#define JPEG(fn) re_##fn   // libs64.c
+#else
+#define JPEG(fn) fn
+#endif
+RE_LIB(0x0053D0F0, JPEG(jpeg_CreateDecompress))
+RE_LIB(0x0053D26A, JPEG(jpeg_destroy_decompress))
+RE_LIB(0x0053D28C, JPEG(jpeg_read_header))
+RE_LIB(0x0053D7E9, JPEG(jpeg_finish_decompress))
+RE_LIB(0x0053D900, JPEG(jpeg_SetFileService))
+RE_LIB(0x0053D90D, JPEG(jpeg_stdio_src))
+RE_LIB(0x0053DAF0, JPEG(jpeg_std_error))
+RE_LIB(0x0053DDA0, JPEG(jpeg_SetMemoryService))
+RE_LIB(0x0053DE80, JPEG(jpeg_start_decompress))
+RE_LIB(0x0053E10F, JPEG(jpeg_read_scanlines))
 
 // ---- DirectX ----
 RE_LIB(0x005BB08A, STDCALL(DirectSoundCreate, 12))

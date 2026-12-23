@@ -22,6 +22,7 @@
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
 #include "dx_glue/menu_scale.h"
+#include "world/world_map.h"
 
 #define g_halWidth      RE_GLOBAL(0x007907e0, s16)
 #define g_csPlaying     RE_GLOBAL(0x007041CF, u8)    // frontend/cutscene.c: a cutscene runs (l3d_FrontendMode)
@@ -31,8 +32,8 @@
 #define g_halModeHeight RE_GLOBAL(0x007907e6, s16)
 #define g_halMaterials  RE_ARRAY(0x0079ae80, HalMaterial)
 #define g_hmapGridN     RE_GLOBAL(0x0072b574, u16)
-#define g_hmapColors    RE_GLOBAL(0x0072b564, f32*)
-#define g_hmapVerts     RE_GLOBAL(0x0072b56c, f32*)
+RE_VAR(0x0072B564, f32 *, g_hmapBufB);
+RE_VAR(0x0072B56C, f32 *, g_hmapBufC);
 
 void hal_TimerStartRender(void);
 void hal_TimerStopRender(void);
@@ -43,19 +44,19 @@ void light_Prepare(void);
 void __fastcall light_SetAmbient(void* ctx);
 void __fastcall light_SetMatrix(HalMatrix* m);
 void __fastcall light_Add(HalLight* src, u8 viewLight);
-void __fastcall light_SetVertexArrays(void* verts, void* vertsExtra, u8 vertsFloat, void* normals, void* arg5,
+void __fastcall light_SetVertexArrays(void* verts, u32 numVerts, u8 vertsFloat, void* normals, u32 numNormals,
                                       u8 normalsFloat);
 void __fastcall light_ShadeVertices(f32* out, const u16* vtx, const void* rgba, const u16* nrm, u32 polyFlags);
 void __fastcall hmap_BuildGrid(const s8* heights, const u8* colors, const u8* lod, const f32* scale, u32 colorShift,
                                u32 size);
 s32 __cdecl hmap_GenerateGrid(s16 size, f32 sx, f32 sy, f32 sz);
 f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out);   // world/world.c: the ground's height there
-#define g_TileMap        RE_GLOBAL(0x00703FA0, u16*)   // world/world.c: the level's heights
-#define g_TileRecords    RE_GLOBAL(0x00703FA4, u8*)
-#define g_LevelBoxMinX   RE_GLOBAL(0x00703FC0, f32)
-#define g_LevelBoxMinZ   RE_GLOBAL(0x00703FCC, f32)
-#define g_MapWidth       RE_GLOBAL(0x00703FD8, u16)    // map cells (2 units, 4 samples) along x
-#define g_MapHeight      RE_GLOBAL(0x00703FDA, u16)
+#define g_TileMap        g_WorldMap.tiles   // world/world.c: the level's heights
+#define g_TileRecords    ((u8*)g_WorldMap.recs)
+#define g_LevelBoxMinX   g_WorldMap.boxMinX
+#define g_LevelBoxMinZ   g_WorldMap.boxMinZ
+#define g_MapWidth       g_WorldMap.width    // map cells (2 units, 4 samples) along x
+#define g_MapHeight      g_WorldMap.height
 
 // The hills shadow the ground, and the sun lights it by its slope. RE_S30: neither, the models' shadows only.
 #ifdef RE_S30
@@ -93,6 +94,7 @@ static struct {
     ModernTexScale uv;
     f32 fixedZ, fixedRhw;
     f32 zNear, zFar;
+    f32 depthScale, depthNear;   // ModernDraw.depth
     f32 screenX, screenY, halfW, halfH;
     f32 fogStart, fogEnd;     // view z
     f32 fogStartZ, fogEndZ, fogScale;
@@ -589,10 +591,36 @@ static void Fill(s32 x0, s32 y0, s32 x1, s32 y1, u32 argb, u8 color, u8 depth, i
 
 // ---- transform and clipping (d3d_draw.c) ----
 
-static u8 Classify(const Vert* c)
+// What is nearer than the view's near distance is cut away: close to a wall or a craft that shows. The world's views are
+// cut at a quarter of it. Not the cockpit's, which ends at 23 to 39 and hides parts of itself that way, nor the small ones
+// of the menus. The depth is that of a perspective, 0 at the near distance and 1 at the far one: only that is right all
+// over a polygon that reaches from the camera into the distance. The game's own, in a straight line with the distance, is
+// right at the corners alone.
+#define NEAR_PART 0.25f
+#define NEAR_MOST 0.5f     // views that begin nearer than this
+#define FAR_LEAST 60.0f    // and end farther away than this
+
+static void SetViewDepth(void)
 {
-    if (signbit(c->z))
-        return OUT_NEAR;
+    g.depthScale = g.depthNear = 0.0f;
+    if (!s_projection || !(g.zNear > 0.0f) || !(g.zFar > g.zNear) || fabsf(s_projection->m[14] * g.zNear - 1.0f) > 0.001f)
+        return;                           // no perspective, or not this view's
+    const f32 part = g.zNear < NEAR_MOST && g.zFar > FAR_LEAST ? NEAR_PART : 1.0f;
+    g.depthScale = g.zFar / (g.zFar - g.zNear * part);
+    g.depthNear = part;                   // w is the distance / zNear
+}
+
+// The same for something at a fixed depth z, 0..1 from the near to the far distance. 0 stays before everything.
+static f32 FixedDepth(f32 z)
+{
+    if (g.depthScale == 0.0f || z <= 0.0f || z >= 1.0f)
+        return z;
+    const f32 w = (g.zNear + z * (g.zFar - g.zNear)) / g.zNear;
+    return g.depthScale * (1.0f - g.depthNear / w);
+}
+
+static u8 Sides(const Vert* c)
+{
     u8 code = c->z > 1.0f ? OUT_FAR : 0;
     if (c->x > c->w)
         code |= OUT_RIGHT;
@@ -603,6 +631,11 @@ static u8 Classify(const Vert* c)
     else if (-c->y > c->w)
         code |= OUT_BOTTOM;
     return code;
+}
+
+static u8 Classify(const Vert* c)
+{
+    return signbit(c->z) ? OUT_NEAR : Sides(c);
 }
 
 // Screen position and fog, for ClipPoly.
@@ -737,6 +770,7 @@ static void ClipPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
     D3DTLVERTEX t[12];
     for (u32 i = 0; i < n; i++) {
         t[i] = in[i].tl;
+        t[i].sz = FixedDepth(t[i].sz);
         if (textured) {
             t[i].tu = (g.uv.uBias + in[i].u) * g.uv.uScale;
             t[i].tv = (g.uv.vBias + in[i].v) * g.uv.vScale;
@@ -788,12 +822,16 @@ static void GpuPoly(const u16* idx, u32 count, u8 textured, u8 gouraud)
             RtTri(&s_verts[idx[0] & (MAX_VERTS - 1)], &s_verts[idx[i - 1] & (MAX_VERTS - 1)],
                   &s_verts[idx[i] & (MAX_VERTS - 1)]);
     u8 all = 0xff;
-    for (u32 i = 0; i < count; i++)
-        all &= s_verts[idx[i] & (MAX_VERTS - 1)].code;
+    for (u32 i = 0; i < count; i++) {
+        const Vert* c = &s_verts[idx[i] & (MAX_VERTS - 1)];
+        all &= (c->code & OUT_NEAR) && g.depthScale > 0.0f && c->w > g.depthNear ? Sides(c) : c->code;
+    }
     if (all)
         return;
     ModernDraw key;
     MakeKey(&key);
+    key.depth[0] = g.depthScale;
+    key.depth[1] = g.depthNear;
     f32 sx, sy;
     menuScale_Factors(&sx, &sy);
     key.clipSpace = 1;
@@ -981,7 +1019,7 @@ static void DrawRect(const u8* rgba, f32 x0, f32 y0, f32 x1, f32 y1, f32 u0, f32
         const int right = i == 1 || i == 2, low = i >= 2;
         q[i].sx = right ? x1 : x0;
         q[i].sy = top + (low ? y1 : y0);
-        q[i].sz = g.fixedZ;
+        q[i].sz = FixedDepth(g.fixedZ);
         q[i].rhw = g.fixedRhw;
         q[i].color = (u32)rgba[3] << 24 | (u32)rgba[0] << 16 | (u32)rgba[1] << 8 | rgba[2];
         q[i].tu = (g.uv.uBias + (right ? u1 : u0)) * g.uv.uScale;
@@ -1042,7 +1080,7 @@ static void SortInsert(u32 a, u32 b, u32 c, u8 skirt)
     s_sortHint = at;
 }
 
-static void DrawHeightmap(const u8* c, u8 textured)
+static void DrawHeightmap(const HeightPatch* c, u8 textured)
 {
 #ifdef RE_S30
     if (s_rtView && s_projection && s_projection->m[0] != 0.0f && s_projection->m[5] != 0.0f && s_projection->m[14] != 0.0f) {
@@ -1057,19 +1095,17 @@ static void DrawHeightmap(const u8* c, u8 textured)
     }
     f32 scales[5];
     for (int i = 0; i < 5; i++)
-        scales[i] = (f32)((const u16*)(c + 0x16))[i] * (1.0f / 65536.0f);
-    hmap_BuildGrid(*(const s8* const*)(c + 0x24), *(const u8* const*)(c + 0x28), c + 0x10, scales, c[0x15],
-                   *(const u16*)(c + 0x20));
+        scales[i] = (f32)c->morph[i] * (1.0f / 65536.0f);
+    hmap_BuildGrid(c->heights, c->colors, &c->lod, scales, c->unk_15, c->unk_20);
     const f32 k = 1.0f / 256.0f;
-    s32 count = hmap_GenerateGrid(*(const s16*)(c + 0x22), *(const s16*)(c + 8) * k, *(const s16*)(c + 0xa) * k,
-                                  *(const s16*)(c + 0xc) * k);
-    Transform(g_hmapVerts, (u32)count, 1);
+    s32 count = hmap_GenerateGrid((s16)c->unk_22, c->x * k, c->y * k, c->z * k);
+    Transform(g_hmapBufC, (u32)count, 1);
 
     const s32 n = g_hmapGridN;
     s32 v = 0;
     for (s32 j = n - 1; j >= 0; j--) {
         for (s32 i = 0; i < n; i++, v++) {
-            const f32* col = g_hmapColors + v * 4;
+            const f32* col = g_hmapBufB + v * 4;
             u8* cb = (u8*)&s_verts[v].tl.color;
             cb[3] = (u8)lrintf(col[3]);
             cb[0] = (u8)lrintf(col[2]);
@@ -1104,7 +1140,7 @@ static void DrawHeightmap(const u8* c, u8 textured)
                     const f32 len = sqrtf(nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]);
                     for (int k = 0; k < 3; k++)
                         nv[k] /= len;
-                    const f32* col = g_hmapColors + (r * n + i) * 4;
+                    const f32* col = g_hmapBufB + (r * n + i) * 4;
                     s_terrainSum += (col[0] * 0.299f + col[1] * 0.587f + col[2] * 0.114f) * (1.0f / 255.0f);
                     s_terrainCount++;
                     continue;
@@ -1123,7 +1159,7 @@ static void DrawHeightmap(const u8* c, u8 textured)
                 if (len > 0.0f)
                     for (int k = 0; k < 3; k++)
                         nv[k] /= len;
-                const f32* col = g_hmapColors + (r * n + i) * 4;
+                const f32* col = g_hmapBufB + (r * n + i) * 4;
                 s_terrainSum += (col[0] * 0.299f + col[1] * 0.587f + col[2] * 0.114f) * (1.0f / 255.0f);
                 s_terrainCount++;
             }
@@ -1131,7 +1167,7 @@ static void DrawHeightmap(const u8* c, u8 textured)
 
     s_sortHint = s_sortTail = -1;
     s_sortCount = 0;
-    s_sortDir = ~c[0x2e] & 1;
+    s_sortDir = ~c->unk_2e & 1;
     for (s32 y = 0; y < n - 1; y++) {
         for (s32 x = 0; x < n - 1; x++) {
             s32 s = n * y + x;
@@ -1139,17 +1175,17 @@ static void DrawHeightmap(const u8* c, u8 textured)
             SortInsert(s, n + s + 1, n + s, 0);
         }
     }
-    const u8 level = c[0x10];   // edges to a patch of another level of detail get extra triangles
-    if (level != c[0x13])
+    const u8 level = c->lod;   // edges to a patch of another level of detail get extra triangles
+    if (level != c->edgeLod[2])
         for (s32 s = 1; s < n - 1; s += 2)
             SortInsert(s - 1, s + 1, s, 1);
-    if (level != c[0x14])
+    if (level != c->edgeLod[3])
         for (s32 e = 1, s = (n - 1) * n + 1; e < n - 1; e += 2, s += 2)
             SortInsert(s, s + 1, s - 1, 1);
-    if (level != c[0x11])
+    if (level != c->edgeLod[0])
         for (s32 e = 1, s = n; e < n - 1; e += 2, s += 2 * n)
             SortInsert(s - n, s, s + n, 1);
-    if (level != c[0x12])
+    if (level != c->edgeLod[1])
         for (s32 e = 1, s = 2 * n - 1; e < n - 1; e += 2, s += 2 * n)
             SortInsert(s, s + n, s - n, 1);
 
@@ -1173,10 +1209,10 @@ static void DrawHeightmap(const u8* c, u8 textured)
 
 // ---- states (d3d_exec.c) ----
 
-static void SetRenderMode(const u8* cmd)
+static void SetRenderMode(const HalDLRenderMode* cmd)
 {
-    const u16 flags = *(const u16*)(cmd + 2);
-    const f32* f = (const f32*)(cmd + 4);
+    const u16 flags = cmd->flags;
+    const f32* f = &cmd->fogStart;
     g.fixedDepth = (flags & 2) != 0;
     if (g.fixedDepth) {
         if (f[0] < 0.0f) {
@@ -1242,6 +1278,7 @@ static void SetViewport(HalDLViewport* cmd)
     g.fogStartZ = (g.fogStart - g.zNear) / (g.zFar - g.zNear);
     g.fogEndZ = (g.fogEnd - g.zNear) / (g.zFar - g.zNear);
     g.fogScale = 255.0f / (g.fogEndZ - g.fogStartZ);
+    SetViewDepth();
 }
 
 static void BeginView(void)
@@ -1529,7 +1566,7 @@ u8 modern_RenderFrame(u8* dl)
     const double statsStart = RtStatsOn() ? StatsNow() : 0.0;
     struct { u8* ret; HalDLBlock* block; } stack[9];
     u32 depth = 0;
-    HalDLBlock* block = (HalDLBlock*)(dl - 8);
+    HalDLBlock* block = HAL_DL_BLOCK(dl);
     u8* p = dl;
 
     hal_TimerStartRender();
@@ -1580,12 +1617,12 @@ u8 modern_RenderFrame(u8* dl)
         case DLOP_CALL:
             if (depth == 9)
                 goto done;
-            stack[depth].ret = p + 8;
+            stack[depth].ret = p + sizeof(HalDLPointer);
             stack[depth++].block = block;
             [[fallthrough]];
         case DLOP_JUMP:
-            p = *(u8**)(p + 4);
-            block = (HalDLBlock*)(p - 8);
+            p = ((HalDLPointer*)p)->list;
+            block = HAL_DL_BLOCK(p);
             break;
         case DLOP_CLEAR: {
             const HalDLClear* c = (const HalDLClear*)p;
@@ -1599,7 +1636,7 @@ u8 modern_RenderFrame(u8* dl)
             p += 0x14;
             break;
         case DLOP_LOAD_MATRIX:
-            s_modelView = *(HalMatrix**)(p + 4);
+            s_modelView = ((HalDLPointer*)p)->matrix;
             s_object = (s_object + 1) & 0xffffff;   // exact in a float
             s_objectNoCast = 0;
             if (s_shine)                  // the eye is somewhere else in the new object's space
@@ -1608,17 +1645,17 @@ u8 modern_RenderFrame(u8* dl)
             for (u32 i = 0; i < s_noCastMatrixCount; i++)
                 if (s_noCastMatrices[i] == s_modelView)
                     s_objectNoCast = 1;
-            hal_Mtx44MulMtx(s_projection, *(HalMatrix**)(p + 4), &s_clipMatrix);
-            p += 8;
+            hal_Mtx44MulMtx(s_projection, ((HalDLPointer*)p)->matrix, &s_clipMatrix);
+            p += sizeof(HalDLPointer);
             break;
         case DLOP_PROJECTION:
-            s_projection = *(HalMatrix44**)(p + 4);
+            s_projection = ((HalDLPointer*)p)->projection;
             s_viewLens[12] = s_projection->m[0];
             s_viewLens[13] = s_projection->m[5];
-            p += 8;
+            p += sizeof(HalDLPointer);
             break;
         case DLOP_RENDER_MODE:
-            SetRenderMode(p);
+            SetRenderMode((HalDLRenderMode*)p);
             p += 0x14;
             break;
         case DLOP_SORT_PASS:   // only sets a flag nothing reads
@@ -1631,20 +1668,20 @@ u8 modern_RenderFrame(u8* dl)
             break;
         case DLOP_MATERIAL:
             g.textured = g.alphaTest = 0;
-            SetMaterial(*(u16*)(p + 2));
+            SetMaterial(((HalDLHeader*)p)->w2);
             p += 4;
             break;
         case DLOP_VERTICES: {
             const HalDLVertices* v = (const HalDLVertices*)p;
             Transform(v->verts, v->count, v->isFloat);
             if (g.lighting && v->normalCount)
-                light_SetVertexArrays(v->verts, (void*)v->count, v->isFloat, v->normals, (void*)v->normalCount, v->b2);
+                light_SetVertexArrays(v->verts, v->count, v->isFloat, v->normals, v->normalCount, v->b2);
             s_polyRow = -1;
-            p += 0x14;
+            p += sizeof(HalDLVertices);
             break;
         }
         case DLOP_SCREEN: {
-            const f32* f = (const f32*)(p + 4);
+            const f32* f = &((const HalDLScreen*)p)->centerX;
             g.screenX = f[0];
             g.screenY = f[1];
             g.halfW = f[2] * 0.5f;
@@ -1663,7 +1700,7 @@ u8 modern_RenderFrame(u8* dl)
             p += 4;
             break;
         case DLOP_TEXTURE:
-            SetTexture(*(u16*)(p + 2));
+            SetTexture(((HalDLHeader*)p)->w2);
             p += 4;
             break;
         case DLOP_TEXENV:
@@ -1692,7 +1729,7 @@ u8 modern_RenderFrame(u8* dl)
         }
         case DLOP_TRI_FT: {
             HalDLTriFlatTex* t = (HalDLTriFlatTex*)p;
-            SetFlatColor(&t->tri.rgba, t->tri.polyFlags, t->tri.v, (u16*)(p + 0xe));   // normals from the pad field (sic)
+            SetFlatColor(&t->tri.rgba, t->tri.polyFlags, t->tri.v, &t->tri.pad);   // normals from the pad field (sic)
             SetUV(t->tri.v, &t->uv[0][0], 3);
             DrawPoly(t->tri.v, 3, 1, 0);
             p += 0x2c;
@@ -1735,17 +1772,17 @@ u8 modern_RenderFrame(u8* dl)
             break;
         }
         case DLOP_HEIGHTMAP:
-            DrawHeightmap(p + 4, p[1]);
-            p += 0x34;
+            DrawHeightmap(&((HalDLHeightmap*)p)->patch, ((HalDLHeightmap*)p)->textured);
+            p += sizeof(HalDLHeightmap);
             break;
         case DLOP_LIGHT:
-            light_Add((HalLight*)(p + 4), p[1]);
+            light_Add(&((HalDLLight*)p)->light, ((HalDLLight*)p)->viewLight);
             LightsChanged();
-            if (s_rtView && ((HalLight*)(p + 4))->type == 1) {
+            if (s_rtView && ((HalDLLight*)p)->light.type == 1) {
                 // Its direction before light_Transform is in the world (the light matrices leave the camera out, see
                 // hal_DrawNodeList); the view's camera turns it into view space.
                 f32 w[3];
-                ShadowSunWorld((const f32*)(p + 4 + 0x18), w);
+                ShadowSunWorld(&((HalDLLight*)p)->light.worldDir.x, w);
                 f32 d[3] = {w[0], w[1], w[2]};
                 if (s_viewHasCamera)
                     for (int k = 0; k < 3; k++)
@@ -1769,7 +1806,7 @@ u8 modern_RenderFrame(u8* dl)
                     }
                 }
             }
-            p += 0x5c;
+            p += sizeof(HalDLLight);
             break;
         case DLOP_POP_LIGHTS:
             light_FreeObjectLights();
@@ -1784,8 +1821,8 @@ u8 modern_RenderFrame(u8* dl)
             p += 4;
             break;
         case DLOP_LIGHT_MATRIX:
-            light_SetMatrix(*(HalMatrix**)(p + 4));
-            p += 8;
+            light_SetMatrix(((HalDLPointer*)p)->matrix);
+            p += sizeof(HalDLPointer);
             break;
         default:
             goto done;

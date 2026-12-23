@@ -15,26 +15,28 @@
 #include "Libs/insane/source/window/dialog.h"
 
 #define DLG_SEND(w, msg, a, p1, p2, p3, p4) \
-    ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (s32)(p1), (s32)(p2), (s32)(p3), (s32)(p4)) : 0)
+    ((w)->proc != 0 ? (w)->proc((w), (msg), (a), 0, (intptr_t)(p1), (intptr_t)(p2), (intptr_t)(p3), (intptr_t)(p4)) : 0)
 
-#define DLG_FONT ((TextFont *)(uintptr_t)(*(u32 *)RE_ADDR(0x0072B520))) // g_guiFont
-#define g_dlgFileListWin RE_GLOBAL(0x0072B500, GuiWindow *)
-#define g_dlgFileNameWin RE_GLOBAL(0x0072B504, GuiWindow *)
+#define DLG_FONT g_guiFont
+RE_VAR(0x0072B500, GuiWindow *, g_dlgFileListWin);
+RE_VAR_DEF(0x0072B500, 0x4, GuiWindow *, g_dlgFileListWin);
+RE_VAR(0x0072B504, GuiWindow *, g_dlgFileNameWin);
+RE_VAR_DEF(0x0072B504, 0x4, GuiWindow *, g_dlgFileNameWin);
 #define g_dlgChosen RE_GLOBAL(0x006CFC90, s32) // index set by Dlg_ChooserProc
 // position and size the multi line text dialog (Dlg_EditText) had when it was closed last
 #define g_dlgEditX RE_GLOBAL(0x006CFC80, s32)
 #define g_dlgEditY RE_GLOBAL(0x006CFC84, s32)
 #define g_dlgEditW RE_GLOBAL(0x006CFC88, s32)
 #define g_dlgEditH RE_GLOBAL(0x006CFC8C, s32)
-#define DLG_RADIO_LABELS ((const char **)RE_ADDR(0x0063A860))  // pointers to the 2nd .. 11th label of Dlg_ValueRadioNotify
-#define DLG_FILE_MENU ((const char **)RE_ADDR(0x0063A8A8))     // "Delete", "Rename", "New Folder"
+RE_VAR(0x0063A860, const char *[10], g_dlgRadioLabels);  // pointers to the 2nd .. 11th label of Dlg_ValueRadioNotify
+RE_VAR(0x0063A8A8, const char *[3], g_dlgFileMenu);     // "Delete", "Rename", "New Folder"
 
 // mouse service slots without a name: 3 = hide the cursor / start (called on opening), 5 = counterpart (on closing),
 // 4 = called by the file dialog only
 #define MOUSE_SLOT(n) ((void(__cdecl *)(void))(((void **)g_svcMouse)[n]))
 
 RE_FUNC(0x0055EB00, s32, __cdecl, Dlg_TextEditor_r,
-        (GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, s32 cookie, u32 flags,
+        (GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify, intptr_t cookie, u32 flags,
          const GuiColors *colors, char *text, s32 size));
 
 static inline s32 Dlg_Half(s32 v) { return v / 2; }
@@ -68,13 +70,13 @@ s32 __cdecl Dlg_GetStringCore(const GuiColors *colors, const char *title, s32 ma
         w = g_guiRoot->surfaceRect.w / 2;
     s32 h = (g_guiRoot->surfaceRect.h / 4 + btnH) + Dlg_Unit();
     s32 x = g_guiRoot->surfaceRect.w / 2 - w / 2, y = g_guiRoot->surfaceRect.h / 2 - h / 2;
-    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (s32)&cancelFlag, 0xb000b, colors, 0, title);
+    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&cancelFlag, 0xb000b, colors, 0, title);
     if (r != 0)
         return r;
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&okFlag, 0x7004, colors, okText, okKey);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&cancelFlag, 0x7002, colors,
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&okFlag, 0x7004, colors, okText, okKey);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&cancelFlag, 0x7002, colors,
                      cancelText, cancelKey);
-    Win_CreateField(&field, 0x32, win, Dlg_Unit(), 0x190, -Dlg_Unit() * 2, Dlg_Unit() + 4, (GuiNotifyFn)RE_CODE(0x0055984E), (s32)&okFlag,
+    Win_CreateField(&field, 0x32, win, Dlg_Unit(), 0x190, -Dlg_Unit() * 2, Dlg_Unit() + 4, (GuiNotifyFn)RE_CODE(0x0055984E), (intptr_t)&okFlag,
                     flags | 0x481, colors, initial, maxLen);
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
@@ -105,7 +107,7 @@ s32 __cdecl Dlg_MessageBox(const GuiColors *colors, const char *title, const cha
     MOUSE_SLOT(3)();
     va_list ap;
     va_start(ap, fmt);
-    Dlg_Vsprintf(text, fmt, *(void**)&ap);   // va_list is a struct on ARM
+    Dlg_Vsprintf(text, fmt, ap);
     va_end(ap);
     btnH = Gui_MaxTextWidth(btnH, btn1);
     btnH = Gui_MaxTextWidth(btnH, btn2);
@@ -126,17 +128,17 @@ s32 __cdecl Dlg_MessageBox(const GuiColors *colors, const char *title, const cha
     else if (h < g_guiRoot->surfaceRect.h / 3)
         h = g_guiRoot->surfaceRect.h / 3;
     s32 x = g_guiRoot->surfaceRect.w / 2 - w / 2, y = g_guiRoot->surfaceRect.h / 2 - h / 2;
-    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (s32)&flag2, 0xb000b, colors, 0, title);
+    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&flag2, 0xb000b, colors, 0, title);
     if (r != 0)
         return r;
     Win_CreatePicture(0, GCK_PUSH_BUTTON, win, 0x1f4, ((win->clientSurface.h - btnH) - textH) / 2, 1, 1, 0, 0, 0x4040, colors, text, 4,
                       2, 1);
     if (btn1 != 0)
-        Win_CreateButton(0, GCK_PUSH_BUTTON, win, -6, -2, 0x14a, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&flag1, 0x7144, colors, btn1, key1);
+        Win_CreateButton(0, GCK_PUSH_BUTTON, win, -6, -2, 0x14a, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&flag1, 0x7144, colors, btn1, key1);
     if (btn2 != 0)
-        Win_CreateButton(0, GCK_PUSH_BUTTON, win, -0x151, -2, 0x14a, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&flag2, 0x7142, colors, btn2, key2);
+        Win_CreateButton(0, GCK_PUSH_BUTTON, win, -0x151, -2, 0x14a, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&flag2, 0x7142, colors, btn2, key2);
     if (btn3 != 0)
-        Win_CreateButton(0, GCK_PUSH_BUTTON, win, -0x29c, -2, 0x14a, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&flag3, 0x7142, colors, btn3, key3);
+        Win_CreateButton(0, GCK_PUSH_BUTTON, win, -0x29c, -2, 0x14a, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&flag3, 0x7142, colors, btn3, key3);
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
     s32 key, mx, my, mb;
@@ -177,7 +179,7 @@ s32 __cdecl Dlg_ChooseFromList(const GuiColors *colors, const char *title, s32 c
     s32 width = w + 0x32;
     s32 height = itemH * count + Dlg_Unit() * 5;
     s32 x = g_guiRoot->surfaceRect.w / 2 - width / 2, y = g_guiRoot->surfaceRect.h / 2 - height / 2;
-    s32 r = Win_CreateDialog(&win, 1, 0, x, y, width, height, DLG_NOTIFY_ACCEPT_ENTER, (s32)&done, 0xb000b, colors, 0, title);
+    s32 r = Win_CreateDialog(&win, 1, 0, x, y, width, height, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&done, 0xb000b, colors, 0, title);
     if (r != 0)
         return r;
     s32 rowH = (win->clientSurface.h - 0xa) / count;
@@ -223,18 +225,18 @@ s32 __cdecl Dlg_ChooseFromListEx(const GuiColors *colors, const char *title, s32
     MOUSE_SLOT(3)();
     s32 w = (g_guiRoot->surfaceRect.w * 4) / 5, h = (g_guiRoot->surfaceRect.h * 4) / 5; // surfaceRect, not screenRect (Dlg_Unit uses screenRect)
     s32 x = g_guiRoot->surfaceRect.w / 2 - w / 2, y = g_guiRoot->surfaceRect.h / 2 - h / 2;
-    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (s32)&cancelFlag, 0xb000b, colors, 0, title);
+    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&cancelFlag, 0xb000b, colors, 0, title);
     if (r != 0)
         return r;
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&okFlag, 0x7004, colors, okText, 0x6f);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&cancelFlag, 0x7002, colors,
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&okFlag, 0x7004, colors, okText, 0x6f);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&cancelFlag, 0x7002, colors,
                      cancelText, 0x63);
-    Win_CreateLabel(&list.window, 0xa, win, 2, 2, -0xa - Dlg_Unit(), -btnH - 6, (GuiNotifyFn)RE_CODE(0x00558C88), (s32)&list, 0x4c01);
+    Win_CreateLabel(&list.window, 0xa, win, 2, 2, -0xa - Dlg_Unit(), -btnH - 6, (GuiNotifyFn)RE_CODE(0x00558C88), (intptr_t)&list, 0x4c01);
     list.rowH = linesPerRow * g_guiFontH + 2;
     list.visible = list.window->surfaceRect.h / list.rowH;
     s32 pageDen = list.visible > count ? list.visible : count;
     s32 maxPos = count - list.visible >= 0 ? count - list.visible : 0;
-    Win_CreateScrollBar(0, 0x29, win, -2, 2, Dlg_Unit() + 4, -6 - btnH, (GuiNotifyFn)RE_CODE(0x00558BFC), (s32)&list, 0x5800, colors,
+    Win_CreateScrollBar(0, 0x29, win, -2, 2, Dlg_Unit() + 4, -6 - btnH, (GuiNotifyFn)RE_CODE(0x00558BFC), (intptr_t)&list, 0x5800, colors,
                         list.first, maxPos, list.visible, pageDen, 1);
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
@@ -322,14 +324,14 @@ s32 __cdecl Dlg_EditText(const GuiColors *colors, const char *title, s32 maxLen,
         g_dlgEditX = g_guiRoot->surfaceRect.w / 2 - g_dlgEditW / 2;
         g_dlgEditY = g_guiRoot->surfaceRect.h / 2 - g_dlgEditH / 2;
     }
-    s32 r = Win_CreateDialog(&win, 1, 0, g_dlgEditX, g_dlgEditY, g_dlgEditW, g_dlgEditH, DLG_NOTIFY_ACCEPT_ENTER, (s32)&cancelFlag,
+    s32 r = Win_CreateDialog(&win, 1, 0, g_dlgEditX, g_dlgEditY, g_dlgEditW, g_dlgEditH, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&cancelFlag,
                              0xb000b, colors, 0, title);
     if (r != 0)
         return r;
     char *shown = text != 0 ? text : *textPtr;
-    Dlg_TextEditor_r(&editor, 0x3c, win, 2, 2, -4, -btnH - 4, 0, (s32)&okFlag, 0x4c01, colors, shown, maxLen);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&okFlag, 0x7004, colors, okText, 0x6f);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&cancelFlag, 0x7002, colors,
+    Dlg_TextEditor_r(&editor, 0x3c, win, 2, 2, -4, -btnH - 4, 0, (intptr_t)&okFlag, 0x4c01, colors, shown, maxLen);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&okFlag, 0x7004, colors, okText, 0x6f);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&cancelFlag, 0x7002, colors,
                      cancelText, 0x63);
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
@@ -374,7 +376,7 @@ s32 __cdecl Dlg_Run(const GuiColors *colors, DlgTemplate *t)
     btnW = Gui_MaxTextHeight(btnW, okText);
     btnW = Gui_MaxTextHeight(btnW, cancelText) + 8;
     MOUSE_SLOT(3)();
-    s32 r = Win_CreateDialog(&win, 1, 0, t->x, t->y, t->w, t->h, DLG_NOTIFY_ACCEPT_ENTER, (s32)&cancelFlag, 0xb0009, colors, 0, t->title);
+    s32 r = Win_CreateDialog(&win, 1, 0, t->x, t->y, t->w, t->h, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&cancelFlag, 0xb0009, colors, 0, t->title);
     if (r != 0)
         return r;
     t->window = win;
@@ -387,44 +389,44 @@ s32 __cdecl Dlg_Run(const GuiColors *colors, DlgTemplate *t)
         it->flags |= 0x4000;
         switch (it->kind) {
         case 1: {
-            Win_CreateButton(&it->label, GCK_PUSH_BUTTON, win, it->x, it->y, Dlg_Unit(), it->h, (GuiNotifyFn)RE_CODE(0x005583C2), (s32)it,
+            Win_CreateButton(&it->label, GCK_PUSH_BUTTON, win, it->x, it->y, Dlg_Unit(), it->h, (GuiNotifyFn)RE_CODE(0x005583C2), (intptr_t)it,
                              it->flags, colors, "#", 0);
             s32 pg = it->max - it->min + 1;
             Win_CreateScrollBar(&it->control, 0x28, win, it->x + Dlg_Unit(), it->y, it->w - Dlg_Unit(), it->h, (GuiNotifyFn)RE_CODE(0x00558229),
-                                (s32)it, it->flags | 0x10, colors, *it->value - it->min, it->max - it->min, 1, pg > 10 ? 10 : pg, 1);
+                                (intptr_t)it, it->flags | 0x10, colors, *it->value - it->min, it->max - it->min, 1, pg > 10 ? 10 : pg, 1);
             break;
         }
         case 4:
-            Win_CreateChoice(&it->control, 0x1f, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x0055807A), (s32)it, it->flags, colors,
+            Win_CreateChoice(&it->control, 0x1f, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x0055807A), (intptr_t)it, it->flags, colors,
                              "\x1c", 0, it->choices, it->choiceCount, it->keys);
             DLG_SEND(it->control, GMSG_COMMAND, 0x14, *it->value, 0, 0, 0);
             if (it->text != 0 && *it->text != 0)
-                Win_CreatePicture(&it->label, 0x64, win, it->labelX, it->labelY, 1, 1, 0, (s32)it, 0x4000, colors, it->text, 4, 1, 0);
+                Win_CreatePicture(&it->label, 0x64, win, it->labelX, it->labelY, 1, 1, 0, (intptr_t)it, 0x4000, colors, it->text, 4, 1, 0);
             break;
         case 0:
-            Win_CreateButton(&it->control, GCK_PUSH_BUTTON, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x005580DE), (s32)it, it->flags,
+            Win_CreateButton(&it->control, GCK_PUSH_BUTTON, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x005580DE), (intptr_t)it, it->flags,
                              colors, it->text, it->key);
             break;
         case 8:
-            Win_CreateField(&it->control, 0x32, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x00558137), (s32)it, it->flags, colors,
+            Win_CreateField(&it->control, 0x32, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x00558137), (intptr_t)it, it->flags, colors,
                             (const char *)it->value, it->max);
             if (it->text != 0 && *it->text != 0)
-                Win_CreatePicture(&it->label, 0x64, win, it->labelX, it->labelY, 1, 1, 0, (s32)it, 0x4000, colors, it->text, 4, 1, 0);
+                Win_CreatePicture(&it->label, 0x64, win, it->labelX, it->labelY, 1, 1, 0, (intptr_t)it, 0x4000, colors, it->text, 4, 1, 0);
             break;
         case 2:
-            Win_CreateRadioGroup(&it->control, 0x5a, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x005581C5), (s32)it, it->flags,
-                                 colors, it->text, it->key, it->choices, it->choiceCount, (s32)it->keys, *it->value);
+            Win_CreateRadioGroup(&it->control, 0x5a, win, it->x, it->y, it->w, it->h, (GuiNotifyFn)RE_CODE(0x005581C5), (intptr_t)it, it->flags,
+                                 colors, it->text, it->key, it->choices, it->choiceCount, (intptr_t)it->keys, *it->value);
             break;
         case 6:
-            Win_CreatePicture(0, 0x64, win, it->x, it->y, it->w, it->h, 0, (s32)it, 0x4000, colors, it->text, 4, 1, it->flags);
+            Win_CreatePicture(0, 0x64, win, it->x, it->y, it->w, it->h, 0, (intptr_t)it, 0x4000, colors, it->text, 4, 1, it->flags);
             break;
         case 7:
-            Win_CreateFrame(0, 0x6e, win, it->x, it->y, it->w, it->h, 0, (s32)it, 0x4000, colors, 3, 1, 0);
+            Win_CreateFrame(0, 0x6e, win, it->x, it->y, it->w, it->h, 0, (intptr_t)it, 0x4000, colors, 3, 1, 0);
             break;
         }
     }
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&okFlag, 0x7004, colors, okText, okKey);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&cancelFlag, 0x7002, colors,
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&okFlag, 0x7004, colors, okText, okKey);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -4 - btnW, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&cancelFlag, 0x7002, colors,
                      cancelText, cancelKey);
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
@@ -511,7 +513,7 @@ s32 __cdecl Dlg_ValueDialog(const GuiColors *colors, const char *title, s32 coun
         h = btnH * 4;
     s32 w = g_guiRoot->surfaceRect.w / 3 + btnW + 0x46;
     s32 x = g_guiRoot->surfaceRect.w / 2 - w / 2, y = g_guiRoot->surfaceRect.h / 2 - h / 2;
-    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (s32)&cancelFlag, 0xb000b, colors, 0, title);
+    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&cancelFlag, 0xb000b, colors, 0, title);
     if (r != 0)
         return r;
     s32 cursorY = 2;
@@ -522,27 +524,27 @@ s32 __cdecl Dlg_ValueDialog(const GuiColors *colors, const char *title, s32 coun
         row->next = win;
         if (row->hi > 0) {
             char num[0x30];
-            Win_CreatePicture(0, 0x64, win, 0xa, cursorY, 1, 1, 0, (s32)row, 0x4000, colors, row->text, 4, 2, 0);
+            Win_CreatePicture(0, 0x64, win, 0xa, cursorY, 1, 1, 0, (intptr_t)row, 0x4000, colors, row->text, 4, 2, 0);
             Dlg_Sprintf(num, "%ld", row->value);
             s32 fieldW = ((w - btnW - 0x14) + (((w - btnW - 0x14) >> 31) & 3)) >> 2;
-            Win_CreateField(&row->field, 0x32, win, 0xa, cursorY + row->textH, fieldW, Dlg_Unit(), (GuiNotifyFn)RE_CODE(0x0055AE7E), (s32)row,
+            Win_CreateField(&row->field, 0x32, win, 0xa, cursorY + row->textH, fieldW, Dlg_Unit(), (GuiNotifyFn)RE_CODE(0x0055AE7E), (intptr_t)row,
                             (prev < 0) | 0x24000, colors, num, 0xa);
             Win_CreateScrollBar(&row->scroll, 0x28, win, fieldW + 0xf, cursorY + row->textH, (w - btnW + w - btnW - 0x28) / 3, Dlg_Unit(),
-                                (GuiNotifyFn)RE_CODE(0x0055AD0B), (s32)row, 0x4000, colors, row->value - row->lo, row->hi - row->lo, 1, 0x14, 1);
+                                (GuiNotifyFn)RE_CODE(0x0055AD0B), (intptr_t)row, 0x4000, colors, row->value - row->lo, row->hi - row->lo, 1, 0x14, 1);
             if (prev >= 0)
                 rows[prev].next = row->field;
             else
                 first = row->field;
             prev = i;
         } else {
-            Win_CreateRadioGroup(0, 0x5a, win, 0xa, cursorY - 3, w - btnW - 0x28, row->rowH + 5, (GuiNotifyFn)RE_CODE(0x0055AD8C), (s32)row,
-                                 0x4002, colors, (const char *)RE_ADDR(0x006CFC98), 0, DLG_RADIO_LABELS, -row->hi + row->lo + 1, 0,
+            Win_CreateRadioGroup(0, 0x5a, win, 0xa, cursorY - 3, w - btnW - 0x28, row->rowH + 5, (GuiNotifyFn)RE_CODE(0x0055AD8C), (intptr_t)row,
+                                 0x4002, colors, (const char *)RE_ADDR(0x006CFC98), 0, g_dlgRadioLabels, -row->hi + row->lo + 1, 0,
                                  row->value + row->lo);
         }
         cursorY += row->rowH;
     }
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&okFlag, 0x7004, colors, okText, 0x6f);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2 - btnH, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&cancelFlag, 0x7002, colors,
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&okFlag, 0x7004, colors, okText, 0x6f);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2 - btnH, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&cancelFlag, 0x7002, colors,
                      cancelText, 0x63);
     Win_Invalidate(win, 0, 0);
     Win_Update(win, 0, 0);
@@ -633,19 +635,19 @@ s32 __cdecl Dlg_FileDialog(const GuiColors *colors, const char *title, char *dir
     MOUSE_SLOT(3)();
     s32 w = g_guiRoot->surfaceRect.w / 2 + 0x68, h = (g_guiRoot->surfaceRect.h * 5) / 6;
     s32 x = g_guiRoot->surfaceRect.w / 2 - w / 2, y = g_guiRoot->surfaceRect.h / 2 - h / 2;
-    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (s32)&cancelFlag, 0xb000b, colors, 0, title);
+    s32 r = Win_CreateDialog(&win, 1, 0, x, y, w, h, DLG_NOTIFY_ACCEPT_ENTER, (intptr_t)&cancelFlag, 0xb000b, colors, 0, title);
     if (r != 0)
         return r;
     name[0] = 0;
     MOUSE_SLOT(4)();
-    Win_CreateField(&g_dlgFileNameWin, 0x32, win, btnW + 4, -2, -btnW - btnW - 8, btnH, (GuiNotifyFn)RE_CODE(0x0055B996), (s32)&okFlag, 0x6400,
+    Win_CreateField(&g_dlgFileNameWin, 0x32, win, btnW + 4, -2, -btnW - btnW - 8, btnH, (GuiNotifyFn)RE_CODE(0x0055B996), (intptr_t)&okFlag, 0x6400,
                     colors, name, 0x40);
     Win_CreateFileList(&g_dlgFileListWin, 0x46, win, 2, Dlg_Unit() + 4, -4, (-btnH - 4) - Dlg_Unit() - 2, (GuiNotifyFn)RE_CODE(0x0055B4EE),
-                       (s32)&okFlag, 0x4c05, colors, filter);
-    Win_CreateChoice(0, GCK_PUSH_BUTTON, win, 2, 2, btnW, Dlg_Unit(), (GuiNotifyFn)RE_CODE(0x0055B5E3), (s32)g_dlgFileListWin, 0x4000, colors,
-                     "File", 0x4066, DLG_FILE_MENU, 3, 0);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&okFlag, 0x7004, colors, okText, 0x6f);
-    Win_CreateButton(0, GCK_PUSH_BUTTON, win, 2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (s32)&cancelFlag, 0x6002, colors, cancelText,
+                       (intptr_t)&okFlag, 0x4c05, colors, filter);
+    Win_CreateChoice(0, GCK_PUSH_BUTTON, win, 2, 2, btnW, Dlg_Unit(), (GuiNotifyFn)RE_CODE(0x0055B5E3), (intptr_t)g_dlgFileListWin, 0x4000, colors,
+                     "File", 0x4066, g_dlgFileMenu, 3, 0);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, -2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&okFlag, 0x7004, colors, okText, 0x6f);
+    Win_CreateButton(0, GCK_PUSH_BUTTON, win, 2, -2, btnW, btnH, DLG_NOTIFY_ACCEPT_DEFAULT, (intptr_t)&cancelFlag, 0x6002, colors, cancelText,
                      0x63);
     MOUSE_SLOT(5)(); // called once here (the cursor comes back while the dialog is filled) and once at the end
     if (nameIn != 0 || dirIn != 0) {
@@ -674,3 +676,19 @@ s32 __cdecl Dlg_FileDialog(const GuiColors *colors, const char *title, char *dir
     return okFlag == 0;
 }
 RE_HOOK(0x0055AF00, Dlg_FileDialog);
+
+RE_VAR_DATA(0x0063A860, 0x28, const char *[10], g_dlgRadioLabels,
+{
+    RE_ARRAY(0x006CFCFC, const char),
+    RE_ARRAY(0x006CFD60, const char),
+    RE_ARRAY(0x006CFDC4, const char),
+    RE_ARRAY(0x006CFE28, const char),
+    RE_ARRAY(0x006CFE8C, const char),
+    RE_ARRAY(0x006CFEF0, const char),
+    RE_ARRAY(0x006CFF54, const char),
+    RE_ARRAY(0x006CFFB8, const char),
+    RE_ARRAY(0x006D001C, const char),
+    RE_ARRAY(0x006D0080, const char),
+});
+
+RE_VAR_DATA(0x0063A8A8, 0xc, const char *[3], g_dlgFileMenu, {"Delete", "Rename", "New Folder"});

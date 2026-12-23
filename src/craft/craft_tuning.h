@@ -37,7 +37,7 @@ struct CraftTuning {
     f32 deadzoneY;
     f32 refireTimer;
     f32 refireDelay;
-    f32 unk_168;
+    f32 refireDelayMulti;
     f32 unk_170;
     f32 unk_174;
 };
@@ -72,7 +72,7 @@ static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning* t, bool s
     cv->deadzoneY = t->deadzoneY;
     cv->refireTimer = t->refireTimer;
     cv->refireDelay = t->refireDelay;
-    cv->unk_168 = t->unk_168;
+    cv->refireDelayMulti = t->refireDelayMulti;
     cv->unk_170 = t->unk_170;
     cv->unk_174 = t->unk_174;
     cv->rollImpulse = 0.0f;
@@ -85,7 +85,7 @@ static inline void Craft_ApplyTuning(CraftVars* cv, const CraftTuning* t, bool s
 }
 
 // Start of every <craft>_Init: status, player, craft type, Craft_Reset, shields. With
-// g_GameInfoFlags3 bit 0x40 [I] every craft gets 40 shields.
+// g_ProgressFlags bit 0x40 [I] every craft gets 40 shields.
 static inline CraftVars* Craft_InitBegin(s32* varsPlayer, s32 player, u16 status, u16 craftType, s32 shields)
 {
     CraftVars* cv = Player_Craft(player);
@@ -93,7 +93,7 @@ static inline CraftVars* Craft_InitBegin(s32* varsPlayer, s32 player, u16 status
     *varsPlayer = player;
     cv->craftType = craftType;
     Craft_Reset(cv);
-    cv->health = (f32)((g_GameInfoFlags3 & 0x40) ? 40 : shields);
+    cv->health = (f32)((g_ProgressFlags & CHEAT_BIT(CHEAT_LOW_HEALTH)) ? 40 : shields);
     cv->maxHealth = cv->health;
     return cv;
 }

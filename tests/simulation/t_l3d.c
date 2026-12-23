@@ -5,10 +5,11 @@
 #include "h.h"
 #include "files.h"
 #include "world/l3d.c"
+s32 g_FrameTicks = 1;   // GameLoop.c
 static f32*viewer; static int mutate; static const char*lvname;
 static u16*zones0;
 ObjFrame* __cdecl Player_GetFrame(s32 p){ mix32(p); return (ObjFrame*)viewer; }
-u32 __cdecl Cutscene_NoOp(void){ return (u32)viewer; }
+f32* __cdecl Cutscene_NoOp(void){ return viewer; }
 static long nspawn; u16 __cdecl Actor_Spawn(void*a){ mix32(0x5a); mix32((u32)a); nspawn++; return 1; }
 s32 __cdecl Actor_CheckSpawnCondition(void*a){ mix32((u32)a); return h_rand()%2; }
 s32 __cdecl Actor_GetStageCount(void*a){ return ((s32(__cdecl*)(void*))0x4c12c3)(a); }
@@ -24,10 +25,10 @@ static long nwreck;
 u8 __cdecl Cutscene_CreateTurret(const char*n,char*d,void*o,s32 c){ mixs(n); mix32((u32)o); mix32(c); if(h_rand()%3)return 0; strcpy(d,n?n:"x"); nwreck++; return 1; }
 u16 __cdecl List_Insert(u16 l,GameObj*o){ mix32(l); mix32((u32)o); mix32((u32)o->inst); return 5; }
 static long ndel; void __cdecl Obj_Delete(u16 id){ mix32(0xde1); mix32(id); ndel++; }
-u32 __cdecl Sfx_AttachCraftGlows(u8*g,ModelInst*i){ mix32((u32)g); mix32((u32)i); g[0]=h_rand()%2?0xff:0; return 1; }
-void __cdecl Sfx_FreeGlows(u8*g){ mix32((u32)g+1); }
-void __cdecl Sfx_AnimateGlows(u8*g,void*i,f32 dt){ mix32((u32)g+2); mix32((u32)i); mix(&dt,4); }
-void __cdecl Sfx_DrawGlows(u8*g,ModelInst*i,u8*v){ mix32((u32)g+3); mix32((u32)i); mix32((u32)v); }
+u32 __cdecl Sfx_AttachCraftGlows(void*g,ModelInst*i){ mix32((u32)g); mix32((u32)i); *(u8*)g=h_rand()%2?0xff:0; return 1; }
+void __cdecl Sfx_FreeGlows(void*g){ mix32((u32)g+1); }
+void __cdecl Sfx_AnimateGlows(void*g,void*i,f32 dt){ mix32((u32)g+2); mix32((u32)i); mix(&dt,4); }
+void __cdecl Sfx_DrawGlows(void*g,ModelInst*i,void*v){ mix32((u32)g+3); mix32((u32)i); mix32((u32)v); }
 static s32 __cdecl s_draw(void*v,ModelInst*i,ObjFrame*f,f32 r){ mix32((u32)v); mix32((u32)i); mix32((u32)f); mix(&r,4); return h_rand()%3!=0; }
 static void __fastcall s_print(const char*t){ mixs(t); }
 // the file as read from disk, with changed records when mutate is set
@@ -55,7 +56,7 @@ static void run(Api*a,int sd){ rs=sd*31+7; h_rs=sd; H=1; matn=0; mutate=sd>2; ms
   LevelFile*f=*(LevelFile**)0x704040; npend=g_PendingCount; nactors=f->numActors;
   for(int i=0;i<6;i++){ f32 p[3]={frnd(g_TrigGridX-20,g_TrigGridMaxX+20),0,frnd(g_TrigGridZ-20,g_TrigGridMaxZ+20)}; a->trig(p); }
   GameObj*o=h_malloc(64*sizeof*o,0); u8*mem=h_malloc(64*128,0); memset(o,0,64*sizeof*o); int n=0; f32*dt=h_malloc(4,0); u32*dm=h_malloc(64,0); ObjHitMsg*hit=h_malloc(sizeof*hit,0);
-  for(u32 i=0;i<f->numActors&&n<64;i++){ ObjectActor*act=f->actors.ptr[i].ptr; if(act->flags&2||rnd()%4==0&&f->numActors>80)continue; if(act->model.ptr&&(u32)act->model.ptr<0x400000)continue; if(!act->model.ptr)continue;
+  for(u32 i=0;i<f->numActors&&n<64;i++){ ObjectActor*act=f->actors.ptr[i].ptr; if(act->flags&2||rnd()%4==0&&f->numActors>80)continue; if(act->model&&(u32)act->model<0x400000)continue; if(!act->model)continue;
     o[n].mem=mem+n*128; o[n].id=n+50; s32 q=a->h(&o[n],1,act); mix32(q); if(q)n++; else nnoinst++; }
   nobj=n;
   for(int s=0;s<60;s++){ if(s%25==0&&n){ f32*p=(f32*)(o[rnd()%n].mem+8); for(int k=0;k<3;k++)viewer[k]=p[k]+frnd(-20,20); if(s==25)viewer[0]+=5000; }

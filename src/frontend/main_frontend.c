@@ -16,15 +16,15 @@ RE_FUNC(0x0048CD2A, const char*, __cdecl, TextRes_GetString, (s32 index));
 // 0043bf08: remember them when the frontend is entered
 void __cdecl Cheat_SaveSessionFlags(void)
 {
-    g_SavedCheatFlags = g_GameInfo.cheatFlags & 0xfffc00;
+    g_SavedCheatFlags = g_GameInfo.cheatFlags & CTRLF_PILOT;
 }
 RE_HOOK(0x0043BF08, Cheat_SaveSessionFlags);
 
 // 0043bf1c: keep only the flags that were already set at Cheat_SaveSessionFlags time
 void __cdecl Cheat_RestoreSessionFlags(void)
 {
-    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & 0xfffc00 & g_SavedCheatFlags) |
-                            (g_GameInfo.cheatFlags & 0xff0003ff);
+    g_GameInfo.cheatFlags = (g_GameInfo.cheatFlags & CTRLF_PILOT & g_SavedCheatFlags) |
+                            (g_GameInfo.cheatFlags & ~CTRLF_PILOT);
 }
 RE_HOOK(0x0043BF1C, Cheat_RestoreSessionFlags);
 
@@ -32,9 +32,9 @@ RE_HOOK(0x0043BF1C, Cheat_RestoreSessionFlags);
 void __cdecl Cheat_NoteUnlock(s8 which)
 {
     if (which == 4)
-        g_GameInfo.cheatFlags |= 0x2000;
+        g_GameInfo.cheatFlags |= CTRLF_ADV_TORPEDOES;
     if (which == 9)
-        g_GameInfo.cheatFlags |= 0x800;
+        g_GameInfo.cheatFlags |= CTRLF_ADV_MISSILES;
 }
 RE_HOOK(0x0043BF5A, Cheat_NoteUnlock);
 
@@ -43,17 +43,17 @@ RE_HOOK(0x0043BF5A, Cheat_NoteUnlock);
 char* __cdecl Cheat_GetUnlockMessage(s8 which)
 {
     char* buf = (char*)RE_ADDR(0x00647C50);
-    u32 added = g_GameInfo.cheatFlags & 0xfffc00 & ~g_SavedCheatFlags;
+    u32 added = g_GameInfo.cheatFlags & CTRLF_PILOT & ~g_SavedCheatFlags;
     bool special = (which == 4 || which == 9);
     const char* head = TextRes_GetString(0xd6 - (special ? 0 : 1));
-    if (added & 0x400)   sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x4d));
-    if (added & 0x800)   sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x50));
-    if (added & 0x1000)  sprintf(buf, "%s %s", head, TextRes_GetString(0x51));
-    if (added & 0x2000)  sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x53));
-    if (added & 0x4000)  sprintf(buf, "%s %s", head, TextRes_GetString(0x55));
-    if (added & 0x8000)  sprintf(buf, "%s %s", head, TextRes_GetString(0x56));
-    if (added & 0x10000) sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x52));
-    if (added & 0x20000) sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x4c));
+    if (added & CTRLF_ADV_BLASTERS)      sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x4d));
+    if (added & CTRLF_ADV_MISSILES)      sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x50));
+    if (added & CTRLF_SEEKER_MISSILES)   sprintf(buf, "%s %s", head, TextRes_GetString(0x51));
+    if (added & CTRLF_ADV_TORPEDOES)     sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x53));
+    if (added & CTRLF_SEEKER_TORPEDOES)  sprintf(buf, "%s %s", head, TextRes_GetString(0x55));
+    if (added & CTRLF_SEEKER_CLUSTER)    sprintf(buf, "%s %s", head, TextRes_GetString(0x56));
+    if (added & CTRLF_ADV_BOMBS)         sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x52));
+    if (added & CTRLF_ADV_SHIELD)        sprintf(buf, "%s %s%s", head, TextRes_GetString(0x4b), TextRes_GetString(0x4c));
     return added ? buf : NULL;
 }
 RE_HOOK(0x0043BF96, Cheat_GetUnlockMessage);
@@ -66,38 +66,38 @@ bool __cdecl Frontend_IsLowMemory(void)
 RE_HOOK(0x0043C1C2, Frontend_IsLowMemory);
 
 // 0043c1d9: attract-mode demo sequencing. demoIndex counts 0..4 (5 demos of a set), the set
-// counter (GameInfo+0x25) counts 0..4 sets. The return value is the number of the demo to play
+// counter (GameInfo.demoSet) counts 0..4 sets. The return value is the number of the demo to play
 // (or the set number when a set just wrapped).
 u32 __cdecl Demo_NextIndex(void)
 {
     u32 r = (u32)(g_GameInfo.demoIndex + 1) / 6;
     g_GameInfo.demoIndex = (u8)((g_GameInfo.demoIndex + 1) % 6);
     if (g_GameInfo.demoIndex == 5) {
-        r = g_GameInfo.unk_25;
-        if (g_GameInfo.unk_25 < 4) {
-            g_GameInfo.unk_25++;
+        r = g_GameInfo.demoSet;
+        if (g_GameInfo.demoSet < 4) {
+            g_GameInfo.demoSet++;
             g_GameInfo.demoIndex = 0;
         } else {
-            g_GameInfo.unk_25 = 0;
+            g_GameInfo.demoSet = 0;
         }
     }
     return r;
 }
 RE_HOOK(0x0043C1D9, Demo_NextIndex);
 
-// Craft selection mask of the hangar: bit n = craft n selectable (0 xwing .. 6 tie? 7, 8 extra),
-// 0x100 = replay of a finished level. Cheats add craft; some levels restrict the set.
+// Craft selection mask of the hangar: CRAFTBIT_. Replaying a finished level adds the Naboo starfighter,
+// cheats add craft, some levels restrict the set.
 static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
 {
-    if (level == 10) m &= 0xffffffe7u;
+    if (level == 10) m &= ~(CRAFTBIT_VWING | CRAFTBIT_SPEEDER);
 #ifdef RE_V10
-    if (level == 0x11) m &= 1;
+    if (level == 0x11) m &= CRAFTBIT_XWING;
 #else
-    if (level == 0x11) m &= 0x101;
+    if (level == 0x11) m &= CRAFTBIT_XWING | CRAFTBIT_NABOO;
 #endif
-    if (level == 8) m &= 3;
-    if (level == 3 || level == 6 || level == 0xb || level == 0x12) m &= 0x10;
-    if (level == 0x10) m &= 0x80;
+    if (level == 8) m &= CRAFTBIT_XWING | CRAFTBIT_YWING;
+    if (level == 3 || level == 6 || level == 0xb || level == 0x12) m &= CRAFTBIT_SPEEDER;
+    if (level == 0x10) m &= CRAFTBIT_T16;
     return m;
 }
 
@@ -105,14 +105,14 @@ static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
 u32 __cdecl Level_GetCraftMask(u32 level)
 {
     u32 m = 1u << (g_LevelDefaultCraft[level] & 0x1f);
-    if (g_HighestLevel > 4 && level < g_HighestLevel && (m & 0xd)) m |= 4;
-    if (g_HighestLevel > 9 && level < g_HighestLevel && (m & 0xd)) m |= 8;
-    if (g_HighestLevel > 0xe && level < g_HighestLevel && (m & 0xd)) m |= 1;
-    if (g_GameInfo.cheatFlags & 0x100000) m |= 0x7f;
-    if ((g_ProgressWords[0] & 4) || (g_GameInfo.cheatFlags & 0x40000)) m |= 0x20;
-    if ((g_ProgressWords[0] & 8) || (g_GameInfo.cheatFlags & 0x80000)) m |= 0x40;
+    if (g_HighestLevel > 4 && level < g_HighestLevel && (m & CRAFTBIT_XAV_WING)) m |= CRAFTBIT_AWING;
+    if (g_HighestLevel > 9 && level < g_HighestLevel && (m & CRAFTBIT_XAV_WING)) m |= CRAFTBIT_VWING;
+    if (g_HighestLevel > 0xe && level < g_HighestLevel && (m & CRAFTBIT_XAV_WING)) m |= CRAFTBIT_XWING;
+    if (g_GameInfo.cheatFlags & CTRLF_ALL_CRAFT) m |= CRAFTBIT_STANDARD;
+    if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_FALCON)) || (g_GameInfo.cheatFlags & CTRLF_FALCON)) m |= CRAFTBIT_FALCON;
+    if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_TIE)) || (g_GameInfo.cheatFlags & CTRLF_TIE)) m |= CRAFTBIT_TIE;
 #ifndef RE_V10
-    if (level < g_HighestLevel) m |= 0x100;
+    if (level < g_HighestLevel) m |= CRAFTBIT_NABOO;
 #endif
     return CraftMaskLevelRestrictions(m, level);
 }
@@ -122,12 +122,12 @@ RE_HOOK(0x0043CEC8, Level_GetCraftMask);
 u32 __cdecl Level_GetCraftMaskBasic(s32 level)
 {
     u32 m = 1u << (g_LevelDefaultCraft[level] & 0x1f);
-    if (m & 0xd) m |= 0xd;
-    if (g_GameInfo.cheatFlags & 0x100000) m |= 0x7f;
-    if ((g_ProgressWords[0] & 4) || (g_GameInfo.cheatFlags & 0x40000)) m |= 0x20;
-    if ((g_ProgressWords[0] & 8) || (g_GameInfo.cheatFlags & 0x80000)) m |= 0x40;
+    if (m & CRAFTBIT_XAV_WING) m |= CRAFTBIT_XAV_WING;
+    if (g_GameInfo.cheatFlags & CTRLF_ALL_CRAFT) m |= CRAFTBIT_STANDARD;
+    if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_FALCON)) || (g_GameInfo.cheatFlags & CTRLF_FALCON)) m |= CRAFTBIT_FALCON;
+    if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_TIE)) || (g_GameInfo.cheatFlags & CTRLF_TIE)) m |= CRAFTBIT_TIE;
 #ifndef RE_V10
-    if (m & 1) m |= 0x100;
+    if (m & CRAFTBIT_XWING) m |= CRAFTBIT_NABOO;
 #endif
     return CraftMaskLevelRestrictions(m, (u32)level);
 }
@@ -146,40 +146,41 @@ u32 __cdecl Frontend_LevelToChapter(u8 level)
 }
 RE_HOOK(0x0043D15C, Frontend_LevelToChapter);
 
-// 0043d1bd: Frontend_Run state to enter after the state `lastState` finished with `result`
-// (result 8 after state 0 -> 1). The extra tests read dwords at 0070423c + index*4 (cheatFlags and
-// the GameInfo words after it), which is only meaningful for index 0.
-u32 __cdecl Frontend_NextState(s8 result, s8 lastState, u32 index)
+// 0043d1bd: type of the craft's secondary weapon, 0xff for none: 1 ion cannon, 2 missiles, 3 seeker missiles, 4 bombs,
+// 5 proton torpedoes, 6 tow cable, 7 cluster missiles, 8 seeker torpedoes, 9 seeker cluster missiles. The X-wing has the
+// ion cannon on level 8. The bits 0x1000, 0x4000 and 0x8000 of cheatFlags give the seeker version. The words read are
+// 0070423c + player*4, which is only meaningful for player 0.
+u32 __cdecl Craft_GetSecondaryWeapon(s8 level, s8 craft, u32 player)
 {
-    s8 next = -1;
-    switch (lastState) {
-        case 0: next = 5; break;
-        case 1: next = 4; break;
-        case 2: next = 2; break;
-        case 3: next = 7; break;
-        case 4: next = 6; break;
-        case 5: next = 8; break;
-        case 6: next = -1; break;
-        case 7: next = -1; break;
-        case 8: next = 8; break;
+    s8 weapon = -1;
+    switch (craft) {
+        case 0: weapon = 5; break;
+        case 1: weapon = 4; break;
+        case 2: weapon = 2; break;
+        case 3: weapon = 7; break;
+        case 4: weapon = 6; break;
+        case 5: weapon = 8; break;
+        case 6: weapon = -1; break;
+        case 7: weapon = -1; break;
+        case 8: weapon = 8; break;
     }
-    if (result == 8 && lastState == 0)
-        next = 1;
+    if (level == 8 && craft == 0)
+        weapon = 1;
     const u32* flags = (const u32*)RE_ADDR(0x0070423C);
-    u32 f = flags[index & 0xff];
-    if (next == 2 && (f & 0x1000)) next = 3;
-    if (next == 5 && (f & 0x4000)) next = 8;
-    if (next == 7 && (f & 0x8000)) next = 9;
-    return (u32)(u8)next;
+    u32 f = flags[player & 0xff];
+    if (weapon == 2 && (f & CTRLF_SEEKER_MISSILES)) weapon = 3;
+    if (weapon == 5 && (f & CTRLF_SEEKER_TORPEDOES)) weapon = 8;
+    if (weapon == 7 && (f & CTRLF_SEEKER_CLUSTER)) weapon = 9;
+    return (u32)(u8)weapon;
 }
-RE_HOOK(0x0043D1BD, Frontend_NextState);
+RE_HOOK(0x0043D1BD, Craft_GetSecondaryWeapon);
 
-// 0043d2e0
-u32 __cdecl Frontend_GetDifficulty(u8 level)
+// 0043d2e0: index of the last pilot whose biography can be read (the sixth comes with level 5)
+u32 __cdecl Frontend_GetLastBiography(u8 level)
 {
     return level < 5 ? 4 : 5;
 }
-RE_HOOK(0x0043D2E0, Frontend_GetDifficulty);
+RE_HOOK(0x0043D2E0, Frontend_GetLastBiography);
 
 // ---------------------------------------------------------------------------------------------
 // Screen state machine
@@ -222,48 +223,58 @@ void __cdecl Save_ClearDirtyFlag(void);     // load_save.c
 void __cdecl Save_ResetPakState(void);      // load_save.c
 void __cdecl Input_ClearMenuKeys(void);     // queue.c
 
-// AppDescriptor (0x4c bytes) passed BY VALUE to Shell_CopyDisplayConfig(dst, src): 19 dwords on the stack.
-typedef struct AppDescriptorBytes { u32 w[19]; } AppDescriptorBytes;
-RE_FUNC(0x004DA1DB, void, __cdecl, Shell_CopyDisplayConfig, (void* dst, AppDescriptorBytes src));
+// The AppDescriptor is passed BY VALUE: 19 dwords on the stack in the original.
+RE_FUNC(0x004DA1DB, void, __cdecl, Shell_CopyDisplayConfig, (AppDescriptor* dst, AppDescriptor src));
 RE_FUNC(0x00584550, void, __fastcall, hal_MemCopy, (void* dst, const void* src, u32 n));
 
 #define g_FrontendState     RE_GLOBAL(0x00647CE4, u16)
 #define g_FrontendActive    RE_GLOBAL(0x007041E0, u8)
-#define g_AppDescriptorLive ((u8*)RE_ADDR(0x005F8898))       // current AppDescriptor (0x4c bytes)
-#define g_SavedAppDescriptor ((u8*)RE_ADDR(0x00647C98))      // copy taken on entry, restored on exit
-#define g_ShellDescriptor   ((u8*)RE_ADDR(0x00703580))       // scratch AppDescriptor for the shell loop
+RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
+RE_VAR(0x00647C98, AppDescriptor, g_SavedAppDescriptor);    // copy taken on entry, restored on exit
+RE_VAR_DEF(0x00647C98, 0x4c, AppDescriptor, g_SavedAppDescriptor);
+RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);       // the shell loop's own
+RE_VAR_DEF(0x00703580, 0x4c, AppDescriptor, g_ShellDescriptor);
 #define g_FrontendFlag60    RE_GLOBAL(0x00704960, u8)
 #define g_GameOverShown     RE_GLOBAL(0x00704962, u8)
-#define g_Unk704963         RE_GLOBAL(0x00704963, u8)
+#define g_Unk704963         RE_GLOBAL(0x00704963, u8)    // only ever set to 0
 #define g_ShellQuitState    RE_GLOBAL(0x00653004, u8)
 #define g_ShellResult       RE_GLOBAL(0x00605464, u16)
 #define g_MissionResult     RE_GLOBAL(0x00704944, u8)
-#define g_Unk704254         RE_GLOBAL(0x00704254, u8)
-#define g_Unk704258         RE_GLOBAL(0x00704258, u32)
-#define g_VideoFeature      RE_GLOBAL(0x00703604, u32)       // g_Settings.videoFeature
-#define g_VideoDeviceList   RE_GLOBAL(0x00704CD8, VideoDeviceList*)
+#define g_HighScoreRank         RE_GLOBAL(0x00704254, u8)
+#define g_NabooKey         RE_GLOBAL(0x00704258, u32)   // key of the Naboo starfighter (koelsch): the code typed after cheat 4 in 1.0, 0 since
+#define g_VsyncSetting      RE_GLOBAL(0x00703604, u32)       // g_Settings.vsync
+RE_VAR(0x00704CD8, VideoDeviceList *, g_VideoDeviceList);
 #define g_DemoLevelTable    RE_ARRAY(0x005F1020, u8)         // level of each attract demo
 #define g_FrontendResGroup  RE_GLOBAL(0x007051F0, int)
-#define g_ScreenModes       RE_ARRAY(0x005F0F40, u8)         // [state * 14]: width, height, hal 08/0a (u16), sound enabled/voices/channels
+typedef struct ScreenMode {
+    u16 width, height;      // +0x00
+    u16 borderTop, borderBottom;    // +0x04 AppHalConfig
+    u8  soundEnabled;       // +0x08
+    u8  voices;             // +0x09
+    u8  channels;           // +0x0a
+    u8  unk_0b[3];
+} ScreenMode;
+RE_LAYOUT(ScreenMode, 14);
+#define g_ScreenModes       RE_ARRAY(0x005F0F40, ScreenMode) // [frontend state]
 
 // Per frontend state video/audio mode, from the table at 005f0f40 (14 bytes per state).
 static void Frontend_ApplyScreenMode()
 {
-    const u8* e = &g_ScreenModes[(u32)g_FrontendState * 14];
-    u8* d = g_AppDescriptorLive;
-    *(u16*)(d + 0x12) = *(const u16*)(e + 0);     // video.width
-    *(u16*)(d + 0x14) = *(const u16*)(e + 2);     // video.height
-    *(u16*)(d + 0x34) = *(const u16*)(e + 4);     // hal.unk_08
-    *(u16*)(d + 0x36) = *(const u16*)(e + 6);     // hal.unk_0a
-    d[0x20] = e[8];                               // sound.enabled
-    d[0x21] = e[9];                               // sound.voices
-    d[0x22] = e[10];                              // sound.channels
-    // hal flag bit 0 (hardware 3D): off for the shell/title states when the device driver type is 1
-    u32* halFlags = (u32*)(d + 0x2c);
+    const ScreenMode* e = &g_ScreenModes[g_FrontendState];
+    AppDescriptor* d = &g_AppDescriptor;
+    d->video.width = e->width;
+    d->video.height = e->height;
+    d->hal.borderTop = e->borderTop;
+    d->hal.borderBottom = e->borderBottom;
+    d->sound.enabled = e->soundEnabled;
+    d->sound.voices = e->voices;
+    d->sound.channels = e->channels;
+    // wait for the vertical retrace: the pilot's setting, but never in the shell/title states with Glide
+    u32* vsync = &d->hal.vsync;
 #ifndef RE_V10
     bool forceOff = false;
-    if (g_VideoFeature != 0) {
-        u8 device = d[0x38];
+    if (g_VsyncSetting != 0) {
+        u8 device = d->hal.videoDevice;
         if (g_VideoDeviceList->driverType[device] == 1) {
             u32 st = g_FrontendState;
             if (st == 1 || (st > 2 && st < 0xe))
@@ -271,13 +282,13 @@ static void Frontend_ApplyScreenMode()
         }
     }
     if (forceOff)
-        *halFlags &= ~1u;
+        *vsync &= ~1u;
     else
 #endif
-    if (g_VideoFeature != 0)
-        *halFlags |= 1;
+    if (g_VsyncSetting != 0)
+        *vsync |= 1;
     else
-        *halFlags &= ~1u;
+        *vsync &= ~1u;
 }
 
 // Start the demo of the current attract index: level from the demo table, default craft of that level.
@@ -285,7 +296,7 @@ static void Frontend_StartDemo()
 {
     g_GameInfo.level = g_DemoLevelTable[g_GameInfo.demoIndex];
     g_GameInfo.craft = (u8)g_LevelDefaultCraft[g_GameInfo.level];
-    g_GameInfo.unk_02 = 0;
+    g_GameInfo.difficulty = 0;
 }
 
 // 0043c97e: level select (the "bridge"). The player may pick levels up to the highest unlocked one
@@ -296,13 +307,13 @@ bool __cdecl Frontend_SelectLevel(u8* info, u8 bridgeArg)
     u32 highest = g_HighestLevel;
     if (highest > 0xf)
         highest = 0xf;
-    if (g_ProgressWords[0] & 1)
+    if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_LEVELS_STORY))
         highest = 0xf;
-    if ((g_GameInfo.cheatFlags & 0x200000) || (g_ProgressWords[0] & 0x4000000))
+    if ((g_GameInfo.cheatFlags & CTRLF_LEVEL_16) || (g_ProgressWords[0] & CHEAT_BIT(CHEAT_LEVELS_TO_16)))
         highest = 0x10;
-    if ((g_GameInfo.cheatFlags & 0x400000) || (g_ProgressWords[0] & 0x8000000))
+    if ((g_GameInfo.cheatFlags & CTRLF_LEVEL_17) || (g_ProgressWords[0] & CHEAT_BIT(CHEAT_LEVELS_TO_17)))
         highest = 0x11;
-    if ((g_GameInfo.cheatFlags & 0x800000) || (g_ProgressWords[0] & 0x10000000))
+    if ((g_GameInfo.cheatFlags & CTRLF_LEVEL_18) || (g_ProgressWords[0] & CHEAT_BIT(CHEAT_LEVELS_ALL)))
         highest = 0x12;
     u32 current = (*info > highest) ? highest : *info;
     Bridge_Init(bridgeArg, 1u << (current & 0x1f), (1u << ((highest + 1) & 0x1f)) - 1);
@@ -339,16 +350,17 @@ RE_HOOK(0x0043CAB5, Frontend_SelectCraft);
 
 // 0043c230: the front-end state machine. Runs screens until a mission is chosen (state 0xe/0xf).
 // States: see docs/frontend.md. startState/arg come from the main loop (arg is passed to Title_Run
-// and Tally_Run: why the shell/tally is entered). Leaves GameInfo.unk_03 = next state number.
+// and Tally_Run: why the shell/tally is entered). Leaves the chosen craft's weapon in
+// GameInfo.secondaryWeapon.
 void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
 {
     bool introPlayed = false;
     g_FrontendState = startState;
     g_FrontendActive = 1;
 #ifdef RE_ENHANCEMENTS
-    menuScale_LeaveMission((u16*)(g_AppDescriptorLive + 0x12), (u16*)(g_AppDescriptorLive + 0x14));
+    menuScale_LeaveMission(&g_AppDescriptor.video.width, &g_AppDescriptor.video.height);
 #endif
-    hal_MemCopy(g_SavedAppDescriptor, g_AppDescriptorLive, 0x4c);
+    hal_MemCopy(&g_SavedAppDescriptor, &g_AppDescriptor, sizeof(AppDescriptor));
     Input_ClearMenuKeys();
     for (;;) {
         sndSilence();
@@ -358,9 +370,9 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
 #ifdef RE_ENHANCEMENTS
         // the pilot's resolution, which the original uses for missions only
         menuScale_Wide(g_FrontendState <= 1);   // hangar and level select
-        menuScale_Request(*(u16*)(g_SavedAppDescriptor + 0x12), *(u16*)(g_SavedAppDescriptor + 0x14));
+        menuScale_Request(g_SavedAppDescriptor.video.width, g_SavedAppDescriptor.video.height);
 #endif
-        gsys_ChangeMode(g_AppDescriptorLive + 0x10, g_AppDescriptorLive + 0x2c, g_AppDescriptorLive + 0x1c);
+        gsys_ChangeMode(&g_AppDescriptor.video, &g_AppDescriptor.hal, &g_AppDescriptor.sound);
         SongMgr_Stub0(1);
         g_FrontendResGroup = gsys_RegisterResource("data");
 #ifndef RE_V10
@@ -374,7 +386,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         switch (g_FrontendState) {
         case 0: {   // hangar: pick the craft, then the scroller (chapter intro) or the mission directly
 #ifndef RE_V10
-            g_Unk704258 = AddCraft_LoadKoelsch(0);
+            g_NabooKey = AddCraft_LoadKoelsch(0);
 #endif
             if (!Frontend_SelectCraft(info, 0, info->level)) {
                 g_FrontendState = 1;
@@ -409,14 +421,14 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
                 g_FrontendState = 0xc;
                 break;
             }
-            AppDescriptorBytes saved;
-            memcpy(&saved, g_SavedAppDescriptor, sizeof(saved));
-            Shell_CopyDisplayConfig(g_ShellDescriptor, saved);
+            AppDescriptor saved;
+            memcpy(&saved, &g_SavedAppDescriptor, sizeof(saved));
+            Shell_CopyDisplayConfig(&g_ShellDescriptor, saved);
             g_FrontendState = FettMain_FruteLoop(10, 10);
-            AppDescriptorBytes shell;
-            memcpy(&shell, g_ShellDescriptor, sizeof(shell));
-            Shell_CopyDisplayConfig(g_SavedAppDescriptor, shell);
-            if (g_GameInfo.flags & 0x20) {      // attract demo requested
+            AppDescriptor shell;
+            memcpy(&shell, &g_ShellDescriptor, sizeof(shell));
+            Shell_CopyDisplayConfig(&g_SavedAppDescriptor, shell);
+            if (g_GameInfo.flags & GAMEF_DEMO) {   // attract demo requested
                 Frontend_StartDemo();
                 g_FrontendFlag60 = 0;
                 g_FrontendState = 0xf;
@@ -428,21 +440,21 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
         title_menu:
 #endif
             Title_Run(0, (u8)arg);
-            g_Unk704254 = 0;
+            g_HighScoreRank = 0;
             if (arg == 0xb) {
                 g_FrontendState = 0xf;
-            } else if (g_GameInfo.flags & 0x20) {
+            } else if (g_GameInfo.flags & GAMEF_DEMO) {
                 Frontend_StartDemo();
                 g_FrontendFlag60 = 0;
                 g_FrontendState = 0xf;
-            } else if (g_GameInfo.flags & 0x200) {
-                g_GameInfo.flags &= ~0x200u;
+            } else if (g_GameInfo.flags & GAMEF_ENDING) {
+                g_GameInfo.flags &= ~GAMEF_ENDING;
                 g_FrontendFlag60 = 0;
                 g_FrontendState = 0xb;      // ending
-            } else if (g_ProgressWords[0] & 0x200000) {
+            } else if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_CREDITS)) {
                 g_FrontendFlag60 = 0;
                 g_FrontendState = 9;        // credits
-            } else if (g_ProgressWords[0] & 0x2000000) {
+            } else if (g_ProgressWords[0] & CHEAT_BIT(CHEAT_LEAVE_FRONTEND)) {
                 g_FrontendFlag60 = 0;
                 g_FrontendState = 0xf;
             } else {
@@ -458,11 +470,11 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             g_FrontendState = 0xf;
             break;
         case 5:     // debug: difficulty
-            info->unk_02 = (u8)Frontend_DebugMenu(3, "CHOOSE DIFFICULTY:");
+            info->difficulty = (u8)Frontend_DebugMenu(3, "CHOOSE DIFFICULTY:");
             g_FrontendState = 6;
             break;
         case 6:     // debug: controller style
-            info->unk_05 = (u8)Frontend_DebugMenu(4, "CHOOSE CONTROLLER STYLE:");
+            info->controlScheme = (u8)Frontend_DebugMenu(4, "CHOOSE CONTROLLER STYLE:");
             g_FrontendState = 0;
             break;
         case 7:     // chapter intro scroller
@@ -470,7 +482,7 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             g_FrontendState = 0xe;
             break;
         case 8:     // debug: cutscene type
-            info->unk_3d = (u8)Frontend_DebugMenu(5, "CHOOSE CUTSCENE TYPE:");
+            info->cutsceneType = (u8)Frontend_DebugMenu(5, "CHOOSE CUTSCENE TYPE:");
             g_FrontendState = 0xe;
             break;
         case 9:     // credits
@@ -489,14 +501,14 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             break;
         case 0xb:   // ending
             Ending_Run(0);
-            g_ProgressWords[0] &= ~0x20u;
+            g_ProgressWords[0] &= ~CHEAT_BIT(CHEAT_TEAM_PICTURE);
             g_FrontendState = 0xc;
-            if (g_GameInfo.flags & 0x400)
+            if (g_GameInfo.flags & GAMEF_ALL_CUTSCENES)
                 g_FrontendState = 0xf;
             break;
         case 0xc:   // title screen after a game over
             Title_Run(0, 6);
-            g_Unk704254 = 0;
+            g_HighScoreRank = 0;
             if (g_MissionResult == 3) {
                 g_GameOverShown = 0;
                 PC_StartShell();
@@ -528,10 +540,10 @@ void __cdecl Frontend_Run(GameInfo* info, u8 startState, s32 arg)
             break;
         }
     }
-    info->unk_03 = (u8)Frontend_NextState((s8)info->level, (s8)info->craft, 0);
-    hal_MemCopy(g_AppDescriptorLive, g_SavedAppDescriptor, 0x4c);
+    info->secondaryWeapon = (u8)Craft_GetSecondaryWeapon((s8)info->level, (s8)info->craft, 0);
+    hal_MemCopy(&g_AppDescriptor, &g_SavedAppDescriptor, sizeof(AppDescriptor));
 #ifdef RE_ENHANCEMENTS
-    menuScale_EnterMission((u16*)(g_AppDescriptorLive + 0x12), (u16*)(g_AppDescriptorLive + 0x14));
+    menuScale_EnterMission(&g_AppDescriptor.video.width, &g_AppDescriptor.video.height);
 #endif
     g_FrontendActive = 0;
 }
@@ -548,7 +560,7 @@ RE_FUNC(0x0056F5C0, void, __fastcall, hal_DebugPrint, (const char* text));
 RE_FUNC(0x00586180, u8, __cdecl, gsys_PollInput, (void));
 RE_FUNC(0x00573D40, u8, __cdecl, hal_IsRenderReady, (void));
 RE_FUNC(0x0056A210, u32, __cdecl, hal_BeginFrame, (void));
-RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (void* view));
+RE_FUNC(0x0056D110, u32, __fastcall, hal_RenderView, (HalView* view));
 RE_FUNC(0x0056E780, u32, __cdecl, hal_TerminateFrameDL, (void));
 RE_FUNC(0x0056E7E0, u8, __cdecl, hal_EndFrame, (void));
 RE_FUNC(0x00568550, void, __fastcall, hal_MtxIdentity, (void* m));
@@ -556,6 +568,12 @@ RE_FUNC(0x0059DCB0, int, __cdecl, crt_rand, (void));
 RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
 u32 __cdecl Input_GetMenuKeys(u32 player);
 void __cdecl Input_PollMenu(void);
+
+RE_VAR(0x005F1028, HalView, g_DebugMenuView);
+RE_VAR_DATA(0x005F1028, 0x5c, HalView, g_DebugMenuView,
+{
+    .width = 0x140, .height = 0xf0, .centerX = 0xa0, .centerY = 0x78, .fovDeg = 45.0f, .zNear = 0.0390625f, .zFar = 93.75f,
+});
 
 // 0043cb2d: the debug text menu run before the real front end: a list of choices printed with hal_DebugPrint,
 // up/down (0x200800 / 0x100400) move the cursor ('>'), select/back (0x5000) leaves. Returns the chosen index.
@@ -572,7 +590,7 @@ u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title)
     u32 last = 0;
     u32 sel = 0;
 
-    hal_MtxIdentity((void*)RE_ADDR(0x005F1054));
+    hal_MtxIdentity(&g_DebugMenuView.matrix);
     switch (kind) {
     case 1:
         last = 0x12;
@@ -624,13 +642,13 @@ u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title)
             crt_sprintf(note, "\nNOTE: HARDWIRED DIFFICULTY FOR\n      %s\n      IS %s", name, now);
             hal_DebugPrint(note);
         }
-        if (Input_GetMenuKeys(0) & 0x200800)
+        if (Input_GetMenuKeys(0) & MENUKEYS_UP)
             sel = sel == 0 ? last : sel - 1;
-        if (Input_GetMenuKeys(0) & 0x100400)
+        if (Input_GetMenuKeys(0) & MENUKEYS_DOWN)
             sel = sel == last ? 0 : sel + 1;
-        if (Input_GetMenuKeys(0) & 0x5000)
+        if (Input_GetMenuKeys(0) & (MENUKEY_START | MENUKEY_CANCEL))
             break;
-        hal_RenderView((void*)RE_ADDR(0x005F1028));
+        hal_RenderView(&g_DebugMenuView);
         hal_TerminateFrameDL();
         hal_EndFrame();
     }
@@ -651,12 +669,12 @@ f32 __cdecl Frontend_GetFrameDelta(void)
     hal_GetFrameTiming(&timing);
     f32 t = timing.flipTime;
     g_RenderFrameCount++;
-    f32 rem = (f32)crt_fmod((double)t, (double)timing.unk_1c);
+    f32 rem = (f32)crt_fmod((double)t, (double)timing.refreshPeriod);
     if (rem > 0.0f) {
-        if ((double)rem / (double)timing.unk_1c < 0.5)
+        if ((double)rem / (double)timing.refreshPeriod < 0.5)
             t = (f32)((double)t - (double)rem);
         else
-            t = (f32)(((double)t + (double)timing.unk_1c) - (double)rem);
+            t = (f32)(((double)t + (double)timing.refreshPeriod) - (double)rem);
     }
     if (t <= 0.0f)
         t = 0x1.1111122p-6f;   // 1/60

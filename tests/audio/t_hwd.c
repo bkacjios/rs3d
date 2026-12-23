@@ -2,6 +2,7 @@
 // Compared: all memory and the results. Run: tests/audio/run_hwd.sh [cases]
 #include "hx.h"
 #include "musyx/sal_fpu.c"
+#define PanLaw hw_PanLaw                // sal_fpu.c has a function of that name too
 #include "musyx/hw.c"
 static const struct { const char* name; uint32_t a; int ret; } F[] = {
     {"hwdIsActive", 0x59a279, 1}, {"hwdSetADSR", 0x59a2c9, 0}, {"hwdSetRelease", 0x59a372, 0}, {"hwdSetupSample", 0x59a3bc, 0},

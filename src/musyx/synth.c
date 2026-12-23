@@ -378,7 +378,10 @@ u8 __fastcall mcmdPlayMacro(SYNTH_VOICE* sv, MAC_CMD* cmd)
                          key, (u8)(sv->volume >> 16), (u8)(sv->pan >> 16), sv->midiChan, sv->midiSet,
                          (u16)cmd->w1, sv->trackId, 0, sv->vGroup);
     sv->childVid = child;
-    g_synthVoice[sv->childVid & 0xff].parentVid = sv->vid;     // child may be -1: original writes voice[0xff]
+#ifdef RE_STANDALONE
+    if (child == 0xffffffff) return 0;      // the original writes voice[0xff], which is unused memory there
+#endif
+    g_synthVoice[sv->childVid & 0xff].parentVid = sv->vid;
     return 0;
 }
 RE_HOOK(0x0058FE88, mcmdPlayMacro);

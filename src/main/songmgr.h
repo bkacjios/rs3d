@@ -18,7 +18,7 @@ struct SongMgrRequest {         // 0x24 bytes
     uint16_t fadeIn;            // ms
     uint8_t  pad14[0x10];
 };
-_Static_assert(sizeof(SongMgrRequest) == 0x24, "SongMgrRequest");
+RE_CHECK_LAYOUT(sizeof(SongMgrRequest) == 0x24, "SongMgrRequest");
 
 typedef struct SongMgrStackEntry SongMgrStackEntry;
 struct SongMgrStackEntry {      // g_smStack[8], 0x1c bytes
@@ -29,7 +29,7 @@ struct SongMgrStackEntry {      // g_smStack[8], 0x1c bytes
     uint8_t  volume;
     uint8_t  pad0b[0x11];
 };
-_Static_assert(sizeof(SongMgrStackEntry) == 0x1c, "SongMgrStackEntry");
+RE_CHECK_LAYOUT(sizeof(SongMgrStackEntry) == 0x1c, "SongMgrStackEntry");
 
 typedef struct SongTableEntry SongTableEntry;
 struct SongTableEntry {         // g_songTable @ 005fb4d0, 49 entries, terminated by groupId -1
@@ -38,4 +38,4 @@ struct SongTableEntry {         // g_songTable @ 005fb4d0, 49 entries, terminate
     uint8_t  volume;
     uint8_t  priority;
 };
-_Static_assert(sizeof(SongTableEntry) == 6, "SongTableEntry");
+RE_CHECK_LAYOUT(sizeof(SongTableEntry) == 6, "SongTableEntry");

@@ -12,23 +12,27 @@
 static const char kSrcFile[] = "F:\\btm\\INSANE\\source\\bitmap\\Bitmap.c";
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_bitmapMemory       RE_GLOBAL(0x006B4810, MemoryVtbl *)
-#define g_bitmapHost         RE_GLOBAL(0x006B4814, LecShareHost *)
-#define g_bitmapHostParam    RE_GLOBAL(0x006B4818, void *)
+RE_VAR(0x006B4810, MemoryVtbl *, g_bitmapMemory);
+RE_VAR_DEF(0x006B4810, 0x4, MemoryVtbl *, g_bitmapMemory);
+RE_VAR(0x006B4814, LecShareHost *, g_bitmapHost);
+RE_VAR_DEF(0x006B4814, 0x4, LecShareHost *, g_bitmapHost);
+RE_VAR(0x006B4818, void *, g_bitmapHostParam);
+RE_VAR_DEF(0x006B4818, 0x4, void *, g_bitmapHostParam);
 // "VIDEO.getbm" table: slot 1 returns the screen InsaneBitmap.
 typedef InsaneBitmap *(*VideoGetBmFn)(void);
-#define g_bitmapVideoGetBm   RE_GLOBAL(0x006B481C, VideoGetBmFn *)
+RE_VAR(0x006B481C, VideoGetBmFn *, g_bitmapVideoGetBm);
+RE_VAR_DEF(0x006B481C, 0x4, VideoGetBmFn *, g_bitmapVideoGetBm);
 
-#define g_bitmapModuleTable  ((void *)RE_ADDR(0x00632AC0))   // LECMODULE=insane_bitmap table
-#define g_bitmapTable        ((void *)RE_ADDR(0x00632AD0))   // BITMAP=insane (BitmapVtbl)
+RE_VAR(0x00632AC0, void *[4], g_bitmapModuleTable);  // LECMODULE=insane_bitmap table
+RE_VAR(0x00632AD0, void *[3], g_bitmapTable);  // BITMAP=insane (BitmapVtbl)
 
 RE_FUNC(0x00550950, void, __cdecl, Insane_ErrorPrintf, (const char *fmt, ...));
 s32 __cdecl Bitmap_UnpackToRGBA(const u8 *src, InsaneBitmap *bm, s32 count, u32 *palette, u8 *rgba);
 
 enum {
     kErrNoMemory = -0x65,
-    kHeaderSize = 0x5c,    // prefix 8 + InsaneBitmap 0x54
     kPrefixSize = 8,
+    kHeaderSize = kPrefixSize + sizeof(InsaneBitmap),   // 0x5c in the original
     kTypeVideo = -1,       // copy the screen format
 };
 
@@ -102,7 +106,7 @@ static void FillFormat(InsaneBitmap *b, s32 type, u8 *block, s32 palCount)
         b->bitsPerPixel = 8;
         b->kind = 0;
         b->fmt28 = palCount;
-        b->fmt24 = (s32)(block + kHeaderSize);
+        b->fmt24 = (intptr_t)(block + kHeaderSize);
         break;
     case 2:
     case 7: // 15 bit 555
@@ -241,13 +245,14 @@ s32 __cdecl Bitmap_Create(InsaneBitmap **bm, s32 width, s32 height, s32 type)
         b->bitsPerPixel = (*g_bitmapVideoGetBm[1])()->bitsPerPixel;
         b->kind = (*g_bitmapVideoGetBm[1])()->kind;
         InsaneBitmap *scr = (*g_bitmapVideoGetBm[1])();
-        s32 f24 = scr->fmt24, f28 = scr->fmt28;
+        intptr_t f24 = scr->fmt24;
+        s32 f28 = scr->fmt28;
         b->fmt24 = f24;
         b->fmt28 = f28;
-        const s32 *src = &(*g_bitmapVideoGetBm[1])()->fmt24;
-        s32 *dst = &b->fmt24;
-        for (int i = 0; i < 12; i++)
-            dst[i] = src[i];
+        const InsaneBitmap *src = (*g_bitmapVideoGetBm[1])();
+        b->fmt24 = src->fmt24;
+        for (int i = 0; i < 11; i++)
+            (&b->fmt28)[i] = (&src->fmt28)[i];
     } else {
         FillFormat(b, type, block, palCount);
     }
@@ -284,14 +289,17 @@ s32 __cdecl Bitmap_CreateCustom(InsaneBitmap **bm, s32 width, s32 height, s32 ki
     switch (kind) {
     case 0:
         b->fmt28 = palCount;
-        b->fmt24 = (s32)(block + kHeaderSize);
+        b->fmt24 = (intptr_t)(block + kHeaderSize);
         break;
     case 1: case 3: case 5: words = 9; break;
     case 2: case 4: case 6: words = 12; break;
     case 7: words = 3; break;
     }
     for (s32 i = 0; i < words; i++)
-        (&b->fmt24)[i] = format[i];
+        if (i == 0)
+            b->fmt24 = format[i];
+        else
+            (&b->fmt28)[i - 1] = format[i];
     return 0;
 }
 RE_HOOK(0x0050D91D, Bitmap_CreateCustom);
@@ -307,3 +315,13 @@ void __cdecl Bitmap_Free(InsaneBitmap **bm)
     *bm = NULL;
 }
 RE_HOOK(0x0050DAE8, Bitmap_Free);
+
+RE_VAR_DATA(0x00632AC0, 0x10, void *[4], g_bitmapModuleTable,
+{
+    (void*)Bitmap_Register, (void*)Bitmap_Unregister, (void*)Bitmap_Startup, (void*)Bitmap_Shutdown,
+});
+
+RE_VAR_DATA(0x00632AD0, 0xc, void *[3], g_bitmapTable,
+{
+    (void*)Bitmap_Create, (void*)Bitmap_CreateCustom, (void*)Bitmap_Free,
+});

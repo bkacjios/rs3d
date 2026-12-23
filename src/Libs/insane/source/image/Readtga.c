@@ -8,40 +8,52 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 #define STR(a) ((char *)(a))
 typedef void(__cdecl * FreeFn)(void *);                                   // FILE.io +4: close
 typedef void(__cdecl * MemFreeFn)(void *, const char *file, s32 line);   // MEMORY.workspace +4: free
 
-static inline void *RdPtr(const void *base, int off)   // handle fields are not 4 aligned
-{
-    void *p;
-    memcpy(&p, (const u8 *)base + off, sizeof p);
-    return p;
-}
+// Decoder state (0x1ae bytes with 4-byte pointers). The header is the first 18 bytes of the file, so the rest is not aligned.
+typedef struct __attribute__((packed)) TgaState {
+    u8 header[0x12];
+    void *file;           // +0x12
+    s32 frames;           // +0x16 frames read
+    s32 chain;            // +0x1a ImgAuto_CountChain()
+    char name[200];
+    char nextName[200];   // scratch: name of the next file of the chain
+} TgaState;
 
 s32 __cdecl ImgTga_Open(void **handle, const char *name);
 s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette);
 
 // ---- ImgTga: Startup acquires the services, Shutdown releases them ----
-#define ImgTga_host RE_GLOBAL(0x006C53B4, LecShareHost *)
-#define ImgTga_param RE_GLOBAL(0x006C53B8, void *)
+RE_VAR(0x006C53B4, LecShareHost *, ImgTga_host);
+RE_VAR_DEF(0x006C53B4, 0x4, LecShareHost *, ImgTga_host);
+RE_VAR(0x006C53B8, void *, ImgTga_param);
+RE_VAR_DEF(0x006C53B8, 0x4, void *, ImgTga_param);
+RE_VAR(0x006C53A8, MemoryVtbl *, g_tgaMem);
+RE_VAR_DEF(0x006C53A8, 0x4, MemoryVtbl *, g_tgaMem);
+RE_VAR(0x006C53AC, FilioVtbl *, g_tgaFile);
+RE_VAR_DEF(0x006C53AC, 0x4, FilioVtbl *, g_tgaFile);
+RE_VAR(0x006C53B0, BitmapVtbl *, g_tgaBitmap);
+RE_VAR_DEF(0x006C53B0, 0x4, BitmapVtbl *, g_tgaBitmap);
 // 00537517
 s32 __cdecl ImgTga_Startup(void)
 {
-    RE_GLOBAL(0x006C53A8, void *) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636704)), ImgTga_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C53AC, void *) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636718)), ImgTga_param);   // "FILE.io"
-    RE_GLOBAL(0x006C53B0, void *) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636720)), ImgTga_param);   // "BITMAP.work"
+    RE_VIEW(void *, g_tgaMem) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636704)), ImgTga_param);   // "MEMORY.workspace"
+    RE_VIEW(void *, g_tgaFile) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636718)), ImgTga_param);   // "FILE.io"
+    RE_VIEW(void *, g_tgaBitmap) = ImgTga_host->Acquire(STR(RE_ADDR(0x00636720)), ImgTga_param);   // "BITMAP.work"
     
-    if (RE_GLOBAL(0x006C53A8, void *) == 0) {
+    if (RE_VIEW(void *, g_tgaMem) == 0) {
         ImgTga_host->Error(STR(RE_ADDR(0x0063672C)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C53AC, void *) == 0) {
+    else if (RE_VIEW(void *, g_tgaFile) == 0) {
         ImgTga_host->Error(STR(RE_ADDR(0x00636760)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C53B0, void *) == 0) {
+    else if (RE_VIEW(void *, g_tgaBitmap) == 0) {
         ImgTga_host->Error(STR(RE_ADDR(0x00636790)));
         return -1;
     }
@@ -52,9 +64,9 @@ RE_HOOK(0x00537517, ImgTga_Startup);
 // 005375cf
 void __cdecl ImgTga_Shutdown(void)
 {
-    ImgTga_host->Release(RE_GLOBAL(0x006C53A8, void *));
-    ImgTga_host->Release(RE_GLOBAL(0x006C53AC, void *));
-    ImgTga_host->Release(RE_GLOBAL(0x006C53B0, void *));
+    ImgTga_host->Release(RE_VIEW(void *, g_tgaMem));
+    ImgTga_host->Release(RE_VIEW(void *, g_tgaFile));
+    ImgTga_host->Release(RE_VIEW(void *, g_tgaBitmap));
 }
 RE_HOOK(0x005375CF, ImgTga_Shutdown);
 
@@ -62,10 +74,10 @@ RE_HOOK(0x005375CF, ImgTga_Shutdown);
 void __cdecl ImgTga_Close(void **handle)
 {
     if (handle != 0 && *handle != 0) {
-        if (RdPtr(*handle, 0x12) != 0)
-            ((FreeFn)RE_GLOBAL(0x006C53AC, void **)[1])(RdPtr(*handle, 0x12));
+        if (((TgaState *)*handle)->file != 0)
+            ((FreeFn)RE_VIEW(void**, g_tgaFile)[1])(((TgaState *)*handle)->file);
         if (*handle != 0)
-            ((MemFreeFn)RE_GLOBAL(0x006C53A8, void **)[1])(*handle, STR(RE_ADDR(0x006368E4)), 255);
+            ((MemFreeFn)RE_VIEW(void**, g_tgaMem)[1])(*handle, STR(RE_ADDR(0x006368E4)), 255);
         *handle = 0;
     }
 }
@@ -90,8 +102,6 @@ typedef void *(__cdecl * FileOpenFn)(const char *name, const char *mode);
 typedef s32(__cdecl * FileReadFn)(void *file, void *buf, s32 n);
 typedef void(__cdecl * FileCloseFn)(void *file);
 
-static inline s32 RdS32(const void *base, int off) { s32 v; memcpy(&v, (const u8 *)base + off, 4); return v; }
-
 // 005376cb: READANIM slot 6: the extension is ".tga" (at least 4 characters).
 s32 __cdecl ImgTga_Accepts(const char *name, s32 pass)
 {
@@ -114,7 +124,7 @@ s32 __cdecl ImgTga_GetInfo(void *handle, u32 *width, u32 *height, u32 *rate, u32
     if (height)
         *height = *(const u16 *)(h + 0xe);
     if (extra)
-        *extra = (u32)RdS32(h, 0x1a);
+        *extra = (u32)((const TgaState *)handle)->chain;
     if (rate)
         *rate = 100000;
     if (pixelKind) {   // by bits per pixel (byte +0x10)
@@ -130,28 +140,24 @@ RE_HOOK(0x005378BB, ImgTga_GetInfo);
 RE_FUNC(0x0053CEC0, s32, __cdecl, ImgAuto_CountChain, (void *fileSvc, const char *name)); // stored at handle+0x1a
 RE_FUNC(0x0059EC10, char *, __cdecl, Crt_Strcpy, (char *dst, const char *src));
 s32 __cdecl ImgTga_ReadRows(void *file, u8 *pixels, s32 bpp, s32 count);
-#define g_tgaMem RE_GLOBAL(0x006C53A8, MemoryVtbl *)
-#define g_tgaFile RE_GLOBAL(0x006C53AC, FilioVtbl *)
 
 // 0053770d: allocates the 0x1ae byte state, opens the file ("rb"), reads the 18 byte TGA header into
 // the start of the state; +0x12 file, +0x16 frames read, +0x1a ImgAuto_CountChain(), +0x1e name.
 s32 __cdecl ImgTga_Open(void **handle, const char *name)
 {
-    u8 *h = g_tgaMem->Alloc(0x1ae, STR(RE_ADDR(0x00636890)), 0xcd);
+    TgaState *h = g_tgaMem->Alloc(sizeof(TgaState), STR(RE_ADDR(0x00636890)), 0xcd);
     if (h == 0)
         return -1;
     void *file = ((FileOpenFn)g_tgaFile->Open)(name, STR(RE_ADDR(0x006368B8)));
-    memcpy(h + 0x12, &file, sizeof file);
+    h->file = file;
     if (file == 0) {
         g_tgaMem->Free(h, STR(RE_ADDR(0x006368BC)), 0xe8);
         return -0x67;
     }
-    ((FileReadFn)g_tgaFile->Read)(file, h, 0x12);
-    s32 zero = 0;
-    memcpy(h + 0x16, &zero, 4);
-    s32 chain = ImgAuto_CountChain(g_tgaFile, name);
-    memcpy(h + 0x1a, &chain, 4);
-    Crt_Strcpy((char *)h + 0x1e, name);
+    ((FileReadFn)g_tgaFile->Read)(file, h->header, 0x12);
+    h->frames = 0;
+    h->chain = ImgAuto_CountChain(g_tgaFile, name);
+    Crt_Strcpy(h->name, name);
     *handle = h;
     return 0;
 }
@@ -214,7 +220,6 @@ RE_HOOK(0x00537FAF, ImgTga_ReadRows);
 // ---- GetFrame --------------------------------------------------------------------------------------
 RE_FUNC(0x0053CF6F, s32, __cdecl, ImgAuto_ChainName, (char *dst, const char *src, s32 n)); // name of the n-th chained file
 RE_FUNC(0x0052EA80, void, __cdecl, Bitmap_Blit, (InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src, u32 *palette));
-#define g_tgaBitmap RE_GLOBAL(0x006C53B0, BitmapVtbl *)
 
 // bytes per pixel / palette entry for a bit depth: 1 up to 8 bits, 2 up to 16, 3 up to 24, else 4.
 static s32 TgaBytes(u32 bits) { return bits <= 8 ? 1 : bits <= 16 ? 2 : (bits > 24) + 3; }
@@ -226,17 +231,16 @@ static s32 TgaBytes(u32 bits) { return bits <= 8 ? 1 : bits <= 16 ? 2 : (bits > 
 // 0x10 bits per pixel, 0x11 descriptor (bit 4 right to left, bit 5 top to bottom).
 s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette)
 {
-    u8 *h = handle;
-    s32 frames, zero;
-    memcpy(&frames, h + 0x16, 4);
-    zero = frames + 1;
-    memcpy(h + 0x16, &zero, 4);
+    TgaState *st = handle;
+    const u8 *h = st->header;
+    s32 frames = st->frames;
+    st->frames = frames + 1;
     if (frames != 0) {
-        ImgAuto_ChainName((char *)h + 0xe6, (char *)h + 0x1e, frames);
-        Crt_Strcpy((char *)h + 0x1e, (char *)h + 0xe6);
-        return ImgTga_ReadImage(pixels, palette, (char *)h + 0xe6);
+        ImgAuto_ChainName(st->nextName, st->name, frames);
+        Crt_Strcpy(st->name, st->nextName);
+        return ImgTga_ReadImage(pixels, palette, st->nextName);
     }
-    void *file = RdPtr(h, 0x12);
+    void *file = st->file;
     u32 cmapLen = *(u16 *)(h + 5);
     u32 cmapBits = h[7];
     if (palette != 0 && h[1] != 0) {
@@ -311,3 +315,14 @@ s32 __cdecl ImgTga_GetFrame(void *handle, u8 *pixels, u32 *palette)
     return 0;
 }
 RE_HOOK(0x00537992, ImgTga_GetFrame);
+
+RE_VAR_DATA(0x00636678, 0x10, void *[4], g_imgTgaModule,
+{
+    (void*)ImgTga_Register, (void*)ImgTga_Unregister, (void*)ImgTga_Startup, (void*)ImgTga_Shutdown,
+});
+
+RE_VAR_DATA(0x00636688, 0x1c, void *[7], g_imgTgaTable,
+{
+    (void*)ImgTga_Describe, (void*)ImgTga_Open, (void*)ImgTga_Close, (void*)ImgTga_GetInfo, (void*)ImgTga_GetFrame,
+    (void*)ImgTga_ReadImage, (void*)ImgTga_Accepts,
+});

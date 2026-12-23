@@ -23,13 +23,15 @@ RE_FUNC(0x00569880, u8, __fastcall, hal_MaterialGetTexSize, (u16 mat, u16* outW,
 RE_FUNC(0x00568270, void, __fastcall, Mtx44_Perspective,
         (HalMatrix44* out, f32 fovDeg, f32 aspect, f32 zNear, f32 zFar));
 
-#define g_halDLEnd         RE_GLOBAL(0x007ace80, u8*)
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 #define g_halFogStart      RE_GLOBAL(0x00743164, f32)
-#define g_halSolidList     RE_ARRAY(0x0073dd20, HalSolidEntry)
+RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
 #define g_halSolidCount    RE_GLOBAL(0x00743174, u32)
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
 #define g_halViewRecords   RE_ARRAY(0x0073dc00, HalViewRecord)
-#define g_halMatrixPoolCur RE_GLOBAL(0x0073d7c4, u8*) // advanced in bytes here (0x40 per projection)
+typedef struct HalMatrix HalMatrix;
+RE_VAR(0x0073D7C4, HalMatrix *, g_halMatrixPoolCur);  // advanced in bytes here (0x40 per projection)
+#define g_halMatrixPoolCur_bytes RE_VIEW(u8 *, g_halMatrixPoolCur)
 #define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
 #define g_halFrameStamp    RE_GLOBAL(0x00790814, u32)
 #define g_halWidth         RE_GLOBAL(0x007907e0, s16)
@@ -46,28 +48,12 @@ RE_FUNC(0x00568270, void, __fastcall, Mtx44_Perspective,
 #define g_halClipX1        RE_GLOBAL(0x00743178, s16)
 #define g_halClipY1        RE_GLOBAL(0x0074818c, s16)
 #define g_halBitmapCount   RE_GLOBAL(0x0073dd00, u32)
-#define g_halBitmapDL      RE_ARRAY(0x007481a0, u8*)  // first DL block of every bitmap this frame
-#define g_halBitmapTrans   RE_ARRAY(0x00796760, void*) // per view: 32 bucket heads for translucent bitmaps
+RE_VAR(0x007481A0, u8*[40], g_halBitmapDL);  // first DL block of every bitmap this frame
+RE_VAR(0x00796660, void*[0x600], g_halTransBuckets);
+#define g_halBitmapTrans   (&g_halTransBuckets[0x40])   // per view: 32 bucket heads for translucent bitmaps
 #define g_halBitmapNodeCnt RE_GLOBAL(0x007905d8, u32)
-#define g_halBitmapNodes   RE_ARRAY(0x007905e0, u32)   // {next, dl} pairs
-
-// 2D bitmap: a cols x rows grid of HAL materials drawn as screen-space rectangles.
-typedef struct HalBitmap HalBitmap;
-struct HalBitmap {
-    HalBitmap* next;   // +0x00
-    u32 unk_04;
-    u16 cols;          // +0x08
-    u16 rows;          // +0x0a
-    u16* tiles;        // +0x0c material per tile, 0xffff = empty
-    s16* positions;    // +0x10 per-tile (x, y) offsets when flags & 0x10
-    u32 flags;         // +0x14 1 translucent, 2 own colour, 4 depth test, 8 depth write, 0x10 free tile positions,
-                       //       0x20 point filter, 0xfc00000 render quality (as HalObject.flags)
-    f32 x, y;          // +0x18 offset from the view centre
-    f32 fog;           // +0x20 translucent bucket / fog start (flags & 0xc)
-    f32 scaleX, scaleY;// +0x24
-    u8 rgba[4];        // +0x2c
-};
-
+RE_VAR(0x007905E0, HalBitmapNode[64], g_halBitmapNodes);
+RE_VAR_DEF(0x007905E0, 0x200, HalBitmapNode[64], g_halBitmapNodes);
 
 static inline u8* Reserve(u8* dl, u32 n)
 {
@@ -193,11 +179,11 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
                 b = 0x1f;
         }
         void** head = &g_halBitmapTrans[g_halViewIndex * 0x60 + b];
-        u32* node = &g_halBitmapNodes[g_halBitmapNodeCnt * 2];
+        HalBitmapNode* node = &g_halBitmapNodes[g_halBitmapNodeCnt];
         g_halBitmapNodeCnt++;
-        node[0] = (u32)(uintptr_t)*head;
+        node->next = *head;
         *head = node;
-        node[1] = (u32)(uintptr_t)start;
+        node->dl = start;
     }
 
     u32 prevMat = 0xffff;
@@ -330,19 +316,19 @@ u8 __fastcall hal_RenderView(HalView* view)
     // Full pool (hal.h): the projection goes to a spare matrix of this frame instead of past the end of the pool.
     static HalMatrix44 s_spareProjection[2];   // by frame parity, like the pools: the other frame may still be drawn
     const u8 inPool = hal_MatrixPoolRoom(sizeof(HalMatrix44));
-    u8* proj = inPool ? g_halMatrixPoolCur : (u8*)&s_spareProjection[g_halFrameParity & 1];
+    u8* proj = inPool ? g_halMatrixPoolCur_bytes : (u8*)&s_spareProjection[g_halFrameParity & 1];
 #else
-    u8* proj = g_halMatrixPoolCur;
+    u8* proj = g_halMatrixPoolCur_bytes;
 #endif
     Mtx44_Perspective((HalMatrix44*)proj, view->fovDeg, aspect, view->zNear, view->zFar);
-    dl = Reserve(dl, 8);
+    dl = Reserve(dl, sizeof(HalDLPointer));
     dl[0] = DLOP_PROJECTION;
-    memcpy(dl + 4, &proj, 4);
-    dl += 8;
+    ((HalDLPointer*)dl)->projection = (HalMatrix44*)proj;
+    dl += sizeof(HalDLPointer);
 #ifdef RE_FIXES
     if (inPool)
 #endif
-        g_halMatrixPoolCur += 0x40;
+        g_halMatrixPoolCur_bytes += 0x40;
 
     if (g_halClearEnable && (g_halClearDepth || g_halClearColour))
         dl = hal_EmitClearRects(dl, g_halClearColour, g_halClearDepth);
@@ -364,23 +350,23 @@ u8 __fastcall hal_RenderView(HalView* view)
     dl += 0x14;
 
     for (HalLight* l = view->lights; l; l = l->next) {
-        dl = Reserve(dl, 0x5c);
+        dl = Reserve(dl, sizeof(HalDLLight));
         dl[0] = DLOP_LIGHT;
         dl[1] = 1;
-        memcpy(dl + 4, l, 0x58);
-        dl += 0x5c;
+        ((HalDLLight*)dl)->light = *l;
+        dl += sizeof(HalDLLight);
     }
     dl = Reserve(dl, 4);
     dl[0] = DLOP_END;
 
 #ifdef RE_MODERN_RENDERER
-    modern_RtNoteCamera((const HalMatrix*)&view->cullFlags);   // which views see through one camera (sun shadows)
+    modern_RtNoteCamera(&view->matrix);   // which views see through one camera (sun shadows)
 #endif
     if (view->root)
-        ok = hal_DrawNodeList(view->root, (HalMatrix*)&view->cullFlags, NULL, view);
+        ok = hal_DrawNodeList(view->root, &view->matrix, NULL, view);
     g_halViewRecords[g_halViewIndex].endSolid = g_halSolidCount;
-    hal_DrawBitmapList((HalBitmap*)(uintptr_t)view->unk_0c, view, 0);
-    hal_DrawBitmapList((HalBitmap*)view->bitmaps, view, 1);
+    hal_DrawBitmapList(view->backBitmaps, view, 0);
+    hal_DrawBitmapList(view->bitmaps, view, 1);
     g_halViewIndex++;
     g_halFrameStamp++;
     if (g_halFrameStamp == 0)

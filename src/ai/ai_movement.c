@@ -18,7 +18,6 @@
 #define k_mvPercent       RE_GLOBAL(0x005BF2C0, f32)  // 100.0
 #define g_AiObjLists      RE_ARRAY(0x007071A0, u16)   // g_ObjLists
 #define g_AiProbeLists    RE_ARRAY(0x005E8050, u8)    // {list, sphere test} pairs, 0xff ends: 0,1 1,1 5,1 6,0 7,1 8,0 9,1
-#define g_AiPathEventMsg  RE_GLOBAL(0x00645A18, AiPathEventMsg)  // path event 0x4e, sent by AiMove_UpdatePath
 #define k_mvPi            RE_GLOBAL(0x005BF31C, f32)  // 3.1415927
 #define k_mvTiny          RE_GLOBAL(0x005BF330, f32)  // 1e-4 degrees
 #define k_mvEps           RE_GLOBAL(0x005BF368, f32)  // 1e-5
@@ -63,15 +62,23 @@ static inline int Mv_IsEq(f32 a, f32 b)
 
 // MSG 9 (AI event) data sent to the AI's own object. Kinds: 0 path event 0x1a, 1 flag/counter
 // hint (path event 0x22), 2 new path speed (a0 = f32), 3 a path wait ended, 4 new target
-// classes (path event 0x20), 7 path event 0x4e (a0 = record; sent from g_AiPathEventMsg).
+// classes (path event 0x20; a0 = weapon, as in ActorNote), 7 path event 0x4e (record; sent from g_AiPathEventMsg).
 typedef struct AiPathEventMsg {
-    u32  a0;                // +0x00
-    u32  a1;                // +0x04
-    u8   b8, b9, b10, b11;  // +0x08
-    u32  a3, a4, a5;        // +0x0c
-    u8   kind;              // +0x18
+    union {
+        struct {
+            u32  a0;                // +0x00
+            u32  a1;                // +0x04
+            u8   b8, b9, b10, b11;  // +0x08
+            u32  a3, a4, a5;        // +0x0c
+        };
+        const void* record;         // +0x00 of kind 7
+    };
+    u8   kind;              // +0x18, as in ActorNote
     u8   pad_19[3];
 } AiPathEventMsg;
+_Static_assert(offsetof(AiPathEventMsg, kind) == 0x18, "AiPathEventMsg.kind");
+RE_VAR(0x00645A18, AiPathEventMsg, g_AiPathEventMsg);      // path event 0x4e, sent by AiMove_UpdatePath
+RE_VAR_DEF(0x00645A18, 0x1c, AiPathEventMsg, g_AiPathEventMsg);
 
 // fabs((rand(0..127) - 64) / (64 / range)) + base: a random value in base .. base + range.
 static f32 Mv_RandomAbove(f32 base, f32 range)
@@ -89,10 +96,10 @@ static f32 Mv_RandomAbove(f32 base, f32 range)
 // the cut length, else 0. Returns 1 when nothing is hit or the first object hit (other than
 // the AI itself) is fair game: for an AI in mode 1 one not in mode 1 (with target.idleOnly:
 // one in mode 0), for the others one in mode 1.
-u8 __cdecl AiMove_GunAimSpeed(void* aiv, ObjFrame* gunFrame, s32 which, f32* out)
+u8 __cdecl AiMove_GunAimSpeed(void* aiv, ObjFrame* gunFrame, intptr_t which, f32* out)
 {
     AiRec* ai = (AiRec*)aiv;
-    AiGun* gun = which == 0 ? &ai->guns[0] : which == 1 ? &ai->guns[1] : (AiGun*)(uintptr_t)which;
+    AiGun* gun = which == 0 ? &ai->guns[0] : which == 1 ? &ai->guns[1] : (AiGun*)which;
     f32 range = (f32)gun->rangeX100 / k_mvPercent;
     AiRayQuery q;
     q.range = range;
@@ -227,7 +234,7 @@ RE_HOOK(0x00403876, AiMove_AvoidTerrain);
 // 0x00403bb9: counts objects whose AI mode (object flags bits 6-7, 3 - mode) is 1.
 void __cdecl Ai_CountMode1(GameObj* obj)
 {
-    if (3 - ((obj->flags & 0xc0) >> 6) == 1)
+    if (3 - ((obj->flags & OBJF_MODE_MASK) >> 6) == 1)
         g_AiMode1Count = g_AiMode1Count + 1;
 }
 RE_HOOK(0x00403BB9, Ai_CountMode1);
@@ -237,17 +244,17 @@ RE_HOOK(0x00403BB9, Ai_CountMode1);
 
 // 0x00403c9b: start following path definition `def` at `speed`; `startFrac` is the start
 // position as a fraction of the length (beyond the end: from the start). With `reset` the
-// variance and offset state starts over too.
-u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44,
+// variance and offset state starts over too. The last three are the bits of floats.
+u8 __cdecl AiMove_StartPath(AiRec* ai, PathActor* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth,
                               u8 reset)
 {
     AiPath* p = &ai->move.path;
     ai->moveMode = 1;
     p->def = def;
     p->next = NULL;
-    p->nPoints = *(s32*)(def + 0x1c);
-    p->points = *(HalVec3**)(def + 0x20);
-    p->pointsEnd = *(HalVec3**)(def + 0x20) + *(s32*)(def + 0x1c);
+    p->nPoints = def->numPoints;
+    p->points = Path_Points(def);
+    p->pointsEnd = Path_Points(def) + def->numPoints;
     p->angles.z = 0.0f;
     p->angles.y = 0.0f;
     p->angles.x = 0.0f;
@@ -257,22 +264,22 @@ u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 un
     p->groundUp.y = 1.0f;
     p->speed = speed;
     p->targetSpeed = speed;
-    p->paramRate = speed / *(f32*)(def + 0x24);
+    p->paramRate = speed / def->length;
     p->waitTime = 0.0f;
     p->waitFlag = 0;
     p->waitCounter = 0;
     p->param = startFrac * p->paramRate;
     if (p->param > k_mvOne)
         p->param = 0.0f;
-    if (*(s32*)(def + 0x28) != 0)
-        p->eventParam = **(f32**)(def + 0x2c);
+    if (def->numEvents != 0)
+        p->eventParam = Path_Events(def)->param;
     else
         p->eventParam = 10.0f;
     p->eventIdx = 0;
-    memcpy(&p->tangentSmooth, &unk44, sizeof(u32));
+    memcpy(&p->tangentSmooth, &tangentSmooth, sizeof(u32));
     p->groundHeight = 0.0f;
     ObjFrame* frame = Obj_GetFrame(ai->objId);
-    Camera_SplineLookAt(p, (f32*)(def + 0x10), (f32*)frame, &p->angles.x, p->param);
+    Camera_SplineLookAt(p, &def->head.pos.x, (f32*)frame, &p->angles.x, p->param);
     if (reset != 0) {
         p->maxVariance = 0.0f;
         p->varianceOverride = 0.0f;
@@ -295,8 +302,8 @@ u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 un
         p->prevVel.z = 0.0f;
         p->turnLimit = 360.0f;
         p->bankScale = 0.0f;
-        memcpy(&p->liftDist, &unkDc, sizeof(u32));
-        memcpy(&p->liftRoll, &unkE0, sizeof(u32));
+        memcpy(&p->liftDist, &liftDist, sizeof(u32));
+        memcpy(&p->liftRoll, &liftRoll, sizeof(u32));
         p->splinePos = frame->pos;
         p->offsetLen = 0.0f;
     }
@@ -307,15 +314,15 @@ u8 __cdecl AiMove_StartPath(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 un
 RE_HOOK(0x00403C9B, AiMove_StartPath);
 
 // 0x00403c70 / 0x00403f93: AiMove_StartPath with and without the reset. Return 1.
-u8 __cdecl AiMove_StartPathA(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44)
+u8 __cdecl AiMove_StartPathA(AiRec* ai, void* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth)
 {
-    return AiMove_StartPath(ai, def, speed, startFrac, unkDc, unkE0, unk44, 1);
+    return AiMove_StartPath(ai, def, speed, startFrac, liftDist, liftRoll, tangentSmooth, 1);
 }
 RE_HOOK(0x00403C70, AiMove_StartPathA);
 
-u8 __cdecl AiMove_StartPathB(AiRec* ai, u8* def, f32 speed, f32 startFrac, u32 unkDc, u32 unkE0, u32 unk44)
+u8 __cdecl AiMove_StartPathB(AiRec* ai, PathActor* def, f32 speed, f32 startFrac, u32 liftDist, u32 liftRoll, u32 tangentSmooth)
 {
-    return AiMove_StartPath(ai, def, speed, startFrac, unkDc, unkE0, unk44, 0);
+    return AiMove_StartPath(ai, def, speed, startFrac, liftDist, liftRoll, tangentSmooth, 0);
 }
 RE_HOOK(0x00403F93, AiMove_StartPathB);
 
@@ -365,17 +372,11 @@ void __cdecl AiMove_RandomOffset(AiRec* ai, HalVec3* offset)
 }
 RE_HOOK(0x0040406B, AiMove_RandomOffset);
 
-// Path definition (def) fields read by the path code.
-#define Def_S32(d, o) (*(s32*)((u8*)(d) + (o)))
-#define Def_F32(d, o) (*(f32*)((u8*)(d) + (o)))
-#define Def_Length(d) Def_F32(d, 0x24)
-#define Def_Events(d) (*(u8**)((u8*)(d) + 0x2c))   // 8-byte entries: f32 param, u16 link at +6
-
 static void Mv_SetPoints(AiPath* p)
 {
-    p->nPoints = Def_S32(p->def, 0x1c);
-    p->points = *(HalVec3**)((u8*)p->def + 0x20);
-    p->pointsEnd = *(HalVec3**)((u8*)p->def + 0x20) + p->nPoints;
+    p->nPoints = p->def->numPoints;
+    p->points = Path_Points(p->def);
+    p->pointsEnd = Path_Points(p->def) + p->nPoints;
 }
 
 // Turn the frame (fwd, then up) by q.
@@ -403,7 +404,7 @@ static u8 Mv_PathWait(AiRec* ai, AiPath* p, f32 dt)
         return 1;
     if (p->waitCounter != 0 && g_GameCounters[p->waitCounter] < p->waitCount)
         return 1;
-    if ((ai->moveFlags & 2) != 0) {
+    if ((ai->moveFlags & MOVEF_NOTE_WAITED) != 0) {
         AiPathEventMsg m;
         p->waitCounter = 0;
         p->waitFlag = 0;
@@ -418,37 +419,37 @@ static u8 Mv_PathWait(AiRec* ai, AiPath* p, f32 dt)
 // path follows (ai->ownsObject is set).
 static u8 Mv_PathEnd(AiRec* ai, AiPath* p)
 {
-    void* def = p->def;
+    PathActor* def = p->def;
     p->laps = p->laps + 1;
-    if (Def_S32(def, 0x40) != 0) {
-        if (Def_S32(def, 0x40) <= 0 || Def_S32(def, 0x40) > 0x80)
+    if (def->endCounter != 0) {
+        if (def->endCounter <= 0 || def->endCounter > 0x80)
             Assert_Fail("l3dsp->EndReached_ModCount > 0 && l3dsp->EndReached_ModCount <= MAX_GAME_COUNTERS",
                         k_mvFile, 0x374);
-        g_GameCounters[Def_S32(def, 0x40)] = g_GameCounters[Def_S32(def, 0x40)] + Def_S32(def, 0x44);
+        g_GameCounters[def->endCounter] = g_GameCounters[def->endCounter] + def->endDelta;
     }
-    if (Def_S32(def, 0x48) != 0) {
-        if (Def_S32(def, 0x48) <= 0 || Def_S32(def, 0x48) > 0x80)
+    if (def->endFlag != 0) {
+        if (def->endFlag <= 0 || def->endFlag > 0x80)
             Assert_Fail("l3dsp->EndReached_SetFlag > 0 && l3dsp->EndReached_SetFlag <= MAX_GAME_FLAGS", k_mvFile,
                         0x379);
-        if (Def_S32(def, 0x4c) != 0 && Def_S32(def, 0x4c) != 1)
+        if (def->endFlagTo != 0 && def->endFlagTo != 1)
             Assert_Fail("l3dsp->EndReached_SetFlag_to == 0 || l3dsp->EndReached_SetFlag_to == 1", k_mvFile, 0x37a);
-        g_AiGameFlags[Def_S32(def, 0x48)] = *((u8*)def + 0x4c);
+        g_AiGameFlags[def->endFlag] = (u8)def->endFlagTo;
     }
     if (AiMove_PickBranch(ai, p) == 0) {
         ai->ownsObject = 1;
         return 0;
     }
-    p->param = ((p->param - k_mvOne) / p->paramRate) * (p->speed / Def_Length(p->next));
-    p->paramRate = p->speed / Def_Length(p->next);
+    p->param = ((p->param - k_mvOne) / p->paramRate) * (p->speed / p->next->length);
+    p->paramRate = p->speed / p->next->length;
     p->def = p->next;
     p->next = NULL;
     Mv_SetPoints(p);
     f32 roll = p->angles.z;
-    Camera_SplineLookAt(p, (f32*)((u8*)p->def + 0x10), &p->splinePos.x, &p->angles.x, p->param);
+    Camera_SplineLookAt(p, &p->def->head.pos.x, &p->splinePos.x, &p->angles.x, p->param);
     p->angles.z = roll;
     p->eventIdx = 0;
-    if (Def_S32(p->def, 0x28) != 0)
-        p->eventParam = *(f32*)Def_Events(p->def);
+    if (p->def->numEvents != 0)
+        p->eventParam = Path_Events(p->def)->param;
     else
         p->eventParam = 10.0f;
     return 1;
@@ -662,8 +663,8 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
             else
                 p->speed = (f32)(crt_sin((double)(p->blendT * k_mvPi / k_mvTwo)) * p->blendDelta +
                                  (double)p->blendFrom);
-            p->paramRate = p->speed / Def_Length(p->def);
-            if ((ai->moveFlags & 1) != 0) {
+            p->paramRate = p->speed / p->def->length;
+            if ((ai->moveFlags & MOVEF_NOTE_SPEED) != 0) {
                 AiPathEventMsg m;
                 m.kind = 2;
                 memcpy(&m.a0, &p->speed, sizeof(u32));
@@ -675,7 +676,7 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
             return 0;
     }
 
-    Camera_SplineLookAtEx(p, (f32*)((u8*)p->def + 0x10), &p->splinePos.x, &p->angles.x, p->tangentSmooth, 1.0f,
+    Camera_SplineLookAtEx(p, &p->def->head.pos.x, &p->splinePos.x, &p->angles.x, p->tangentSmooth, 1.0f,
                           p->param);
     body->vel.x = (p->splinePos.x - prev.x) / dt;
     body->vel.y = (p->splinePos.y - prev.y) / dt;
@@ -691,7 +692,7 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
     f->fwd.y = m.m[5];
     f->fwd.z = m.m[8];
 
-    if ((ai->moveFlags & 8) != 0) {
+    if ((ai->moveFlags & MOVEF_LEVEL) != 0) {
         // Remove the pitch: turn about the side axis onto the horizontal.
         HalVec3 side, level;
         v.x = 0.0f;
@@ -712,16 +713,14 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
 
     if (p->param >= p->eventParam) {
         // The link table's entry is checked at eventIdx but looked up through the event's link.
-        u8* def = p->def;
-        u8* links = def + 0xd4 + Def_S32(def, 0xd8);
-        if (*(u16*)(links + p->eventIdx * 4) != 7)
+        const ActorLink* links = ActorLinks_First(&p->def->links);
+        if (links[p->eventIdx].category != ACTORCAT_ZONE)
             Assert_Fail("link[sp->EventIdx].ObjectCategory == L3D_CAT_TYPE_SPHERE", k_mvFile, 0x3d5);
-        u16 link = *(u16*)(Def_Events(p->def) + p->eventIdx * 8 + 6);
-        void** nodes = *(void***)((u8*)g_LevelActors + 0x3c);
-        eventFired = AiMove_PathEvents(ai, nodes[*(u16*)(links + link * 4 + 2)]);
+        const ActorLink* link = &links[Path_Events(p->def)[p->eventIdx].link];
+        eventFired = AiMove_PathEvents(ai, g_LevelActors->zones[link->actor]);
         p->eventIdx = p->eventIdx + 1;
-        if (p->eventIdx < Def_S32(p->def, 0x28))
-            p->eventParam = *(f32*)(Def_Events(p->def) + p->eventIdx * 8);
+        if (p->eventIdx < p->def->numEvents)
+            p->eventParam = Path_Events(p->def)[p->eventIdx].param;
         else
             p->eventParam = 10.0f;
     }
@@ -755,7 +754,7 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
             if (h < f->pos.y) {
                 ObjHitMsg hit;
                 hit.sourceId = -1;
-                hit.unk_02 = 0xffff;
+                hit.shooterId = 0xffff;
                 hit.type = 7;
                 hit.damage = 0xffff;
                 hit.pos = NULL;
@@ -786,7 +785,7 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
         // acos(cos(pitch * pi)) / 2: pitch * 90 degrees about the side axis.
         hal_VecCross(&v, &f->up, &f->fwd);
         f32 a = Math_Acos((f32)crt_cos((double)(p->pitch * k_mvPi)));
-        if (Def_S32(p->def, 0x50) == 0)
+        if (p->def->reversed == 0)
             hal_QuatFromUnitAxisAngle(&q, &v, a * k_mvRadToDeg / k_mvTwo);
         else
             hal_QuatFromUnitAxisAngle(&q, &v, -a * k_mvRadToDeg / k_mvTwo);
@@ -797,15 +796,15 @@ u8 __cdecl AiMove_UpdatePath(AiRec* ai, f32 dt)
         msg_SendToList(ai->objId, 9, &g_AiPathEventMsg);
         return 1;
     }
-    if ((ai->moveFlags & 4) != 0) {
-        if ((ai->moveFlags & 0x10) == 0) {
+    if ((ai->moveFlags & MOVEF_GROUND) != 0) {
+        if ((ai->moveFlags & MOVEF_GROUND_TILT) == 0) {
             f->pos.y = World_GetHeight(f->pos.x, f->pos.z, g_AiMoveCache, NULL) - p->groundHeight * k_mvQuarter;
         } else {
             WorldHit hit;
             f->pos.y = World_GetHeightEx(f->pos.x, f->pos.z, g_AiMoveCache, &hit) - p->groundHeight * k_mvQuarter;
             Mv_FollowGround(p, f, &hit.normal, dt);
         }
-    } else if ((ai->moveFlags & 0x10) != 0) {
+    } else if ((ai->moveFlags & MOVEF_GROUND_TILT) != 0) {
         WorldHit hit;
         World_GetHeightEx(f->pos.x, f->pos.z, g_AiMoveCache, &hit);
         Mv_FollowGround(p, f, &hit.normal, dt);
@@ -826,14 +825,6 @@ void __cdecl AiMove_Update(AiRec* ai, f32 dt)
 }
 RE_HOOK(0x00404198, AiMove_Update);
 
-// Path definition branch choices: def+0x54, 8 entries of 16 bytes.
-typedef struct AiPathChoice {
-    s32  type;              // 0 / > 7: end; see AiMove_PickBranch
-    f32  opt1;
-    f32  opt2;
-    s32  names;             // offset from the def of a '|'-separated actor name list
-} AiPathChoice;
-
 // Branch: the def named first in the choice's list becomes p->next (laps restart).
 static void AiMove_Branch(AiPath* p, const AiPathChoice* c, s32 random, s32 line)
 {
@@ -852,12 +843,12 @@ static void AiMove_Branch(AiPath* p, const AiPathChoice* c, s32 random, s32 line
 // 0x00405339: at the end of a path, pick the next one from the def's choices (first that
 // applies; none: the same path again). Types: 1 repeat while laps <= opt1; 2 branch when
 // mission flag opt1 is opt2 (0/1); 3 branch when counter opt1 (> 0) >= opt2; 4 branch to a
-// random entry; 5 branch; 6 opt1 == 1 sets ai->unk_1a5, returns 0 (no new path); 7 branch,
-// waitTime = opt1, and a reversed def (+0x50 == 1) turns the roll by 180.
+// random entry; 5 branch; 6 opt1 == 1 sets ai->applyFlags, returns 0 (no new path); 7 branch,
+// waitTime = opt1, and a reversed def turns the roll by 180.
 u8 __cdecl AiMove_PickBranch(AiRec* ai, AiPath* p)
 {
-    const AiPathChoice* c = (const AiPathChoice*)((u8*)p->def + 0x54);
-    for (s32 i = 0; i < 8; i++, c++) {
+    const AiPathChoice* c = p->def->choices;
+    for (s32 i = 0; i < PATH_CHOICES; i++, c++) {
         switch (c->type) {
         case 1:
             if (p->laps <= (s32)c->opt1) {
@@ -893,12 +884,12 @@ u8 __cdecl AiMove_PickBranch(AiRec* ai, AiPath* p)
             return 1;
         case 6:
             if ((s32)c->opt1 == 1)
-                ai->unk_1a5 = 1;
+                ai->applyFlags = 1;
             return 0;
         case 7: {
             AiMove_Branch(p, c, 0, 0x134);
             memcpy(&p->waitTime, &c->opt1, sizeof(u32));
-            if (*(s32*)((u8*)p->next + 0x50) == 1)
+            if (p->next->reversed == 1)
                 p->angles.z = p->angles.z + k_mvHalfTurn;
             return 1;
         }
@@ -926,108 +917,102 @@ u8 __cdecl AiMove_TestFlag(void* ai, s32 flag)
 }
 RE_HOOK(0x0040572E, AiMove_TestFlag);
 
-// Path event node fields (an actor placed on the path).
-#define Ev_U32(n, o) (*(u32*)((u8*)(n) + (o)))
-#define Ev_S32(n, o) (*(s32*)((u8*)(n) + (o)))
-#define Ev_F32(n, o) (*(f32*)((u8*)(n) + (o)))
-
-// 0x00406104: a path event node is reached. It fires only when its mission flag (+0x28, 0 =
-// none) is set and its counter (+0x2c) is at least +0x30. Then it sets flag +0x3c to +0x40,
-// adds +0x38 to counter +0x34 and acts on its type (+0): 0x1a MSG 9 with +0x44..+0x58;
-// 0x1b speed (+0x44, relative if +0x48, blend time +0x4c); 0x1c variance; 0x1d mark the
-// record (ai->unk_1a6, unk_1a5 if +0x44); 0x20 new target classes, damage scale and target
-// actor, then MSG 9 kind 4; 0x22 MSG 9 kind 1 with the flag/counter still missing; 0x23
-// pitch up (+0x44) or back down over +0x48 s; 0x4e put the record at +0x44 into
-// g_AiPathEventMsg (kind 7). Returns 1 only for 0x4e: AiMove_UpdatePath then sends that message.
+// 0x00406104: a path event is reached. It fires only when its game flag is set and its counter is
+// high enough. Then it sets a flag, adds to a counter and acts on its type (PathEventType): a note
+// (MSG 9), a new speed or variance, leave (ai->leftByPath; with leaveOutcome also applyFlags), new target
+// classes, damage scale and target actor (then MSG 9 kind 4), MSG 9 kind 1 with the flag / counter
+// that is still missing, pitch up or back down over some time, or a record for g_AiPathEventMsg
+// (kind 7). Returns 1 only for the last: AiMove_UpdatePath then sends that message.
 u8 __cdecl AiMove_PathEvents(AiRec* ai, void* node)
 {
+    const PathEventActor* ev = node;
     AiPath* p = &ai->move.path;
     AiPathEventMsg m;
-    if (Ev_S32(node, 0x28) != 0 && AiMove_TestFlag(ai, Ev_S32(node, 0x28)) == 0)
+    if (ev->needFlag != 0 && AiMove_TestFlag(ai, ev->needFlag) == 0)
         return 0;
-    if (Ev_S32(node, 0x2c) != 0 && g_GameCounters[Ev_S32(node, 0x2c)] < Ev_S32(node, 0x30))
+    if (ev->needCounter != 0 && g_GameCounters[ev->needCounter] < ev->needCount)
         return 0;
-    if (Ev_S32(node, 0x3c) != 0)
-        g_AiGameFlags[Ev_S32(node, 0x3c)] = *((u8*)node + 0x40);
-    if (Ev_S32(node, 0x34) != 0)
-        g_GameCounters[Ev_S32(node, 0x34)] = g_GameCounters[Ev_S32(node, 0x34)] + Ev_S32(node, 0x38);
-    switch (*(u16*)node) {
-    case 0x1a:
+    if (ev->flag != 0)
+        g_AiGameFlags[ev->flag] = (u8)ev->flagTo;
+    if (ev->counter != 0)
+        g_GameCounters[ev->counter] = g_GameCounters[ev->counter] + ev->delta;
+    switch (ev->head.type) {
+    case PATHEV_NOTE:
         m.kind = 0;
-        m.a0 = Ev_U32(node, 0x44);
-        m.a1 = Ev_U32(node, 0x48);
-        memcpy(&m.b8, (u8*)node + 0x4c, 4);
-        m.a3 = Ev_U32(node, 0x50);
-        m.a4 = Ev_U32(node, 0x54);
-        m.a5 = Ev_U32(node, 0x58);
+        m.a0 = ev->note.a0;
+        m.a1 = ev->note.a1;
+        memcpy(&m.b8, ev->note.b8, sizeof(ev->note.b8));
+        m.a3 = ev->note.a3;
+        m.a4 = ev->note.a4;
+        m.a5 = ev->note.a5;
         msg_SendToList(ai->objId, 9, &m);
         break;
-    case 0x1b:
-        if ((ai->moveFlags & 0x20) != 0)
+    case PATHEV_SPEED:
+        if ((ai->moveFlags & MOVEF_NO_CHANGES) != 0)
             break;
-        if (Ev_S32(node, 0x48) != 0)
-            p->targetSpeed = p->speed * Ev_F32(node, 0x44);
+        if (ev->change.relative != 0)
+            p->targetSpeed = p->speed * ev->change.value;
         else
-            p->targetSpeed = Ev_F32(node, 0x44);
+            p->targetSpeed = ev->change.value;
         if (!(p->targetSpeed > k_mvZero))
             p->targetSpeed = 0.1f;
         p->blendFrom = p->speed;
         p->blendDelta = p->targetSpeed - p->speed;
         if (!Mv_IsZero(p->blendDelta)) {
             p->blendT = 0.0f;
-            if (!(Ev_F32(node, 0x4c) > k_mvZero)) {
+            if (!(ev->change.time > k_mvZero)) {
                 p->speed = p->targetSpeed;
-                p->paramRate = p->speed / *(f32*)((u8*)p->def + 0x24);
+                p->paramRate = p->speed / p->def->length;
             } else {
-                p->blendRate = k_mvOne / Ev_F32(node, 0x4c);
+                p->blendRate = k_mvOne / ev->change.time;
             }
         }
         break;
-    case 0x1c:
-        if ((ai->moveFlags & 0x20) != 0)
+    case PATHEV_VARIANCE:
+        if ((ai->moveFlags & MOVEF_NO_CHANGES) != 0)
             break;
-        if (Ev_S32(node, 0x48) != 0)
-            p->maxVariance = Ev_F32(node, 0x44) * k_mvQuarter * p->maxVariance;
+        if (ev->change.relative != 0)
+            p->maxVariance = ev->change.value * k_mvQuarter * p->maxVariance;
         else
-            p->maxVariance = Ev_F32(node, 0x44) * k_mvQuarter;
-        p->varianceTime = Ev_F32(node, 0x4c);
+            p->maxVariance = ev->change.value * k_mvQuarter;
+        p->varianceTime = ev->change.time;
         break;
-    case 0x1d:
-        if (Ev_S32(node, 0x44) != 0)
-            ai->unk_1a5 = 1;
-        ai->unk_1a6 = 1;
+    case PATHEV_LEAVE:
+        if (ev->leaveOutcome != 0)
+            ai->applyFlags = 1;
+        ai->leftByPath = 1;
         break;
-    case 0x20: {
-        ai->target.mode1 = *((s8*)node + 0x44);
-        ai->target.mode2 = *((s8*)node + 0x48);
-        Ai_SetDamageScale(ai, Ev_U32(node, 0x54));
-        char* name = (char*)node + Ev_S32(node, 0x4c);
+    case PATHEV_TARGET: {
+        ai->target.mode1 = (s8)ev->target.mode1;
+        ai->target.mode2 = (s8)ev->target.mode2;
+        Ai_SetDamageScale(ai, ev->target.damageScale);
+        char* name = (char*)node + ev->target.actorName;
         if (*name == '\0' || *name == '-')
             ai->target.actorName = NULL;
         else
             ai->target.actorName = name;
         ai->target.timer = 0.0f;
         m.kind = 4;
-        m.a0 = Ev_U32(node, 0x50);
-        m.a1 = Ev_U32(node, 0x54);
+        m.a0 = ev->target.weapon;
+        m.a1 = ev->target.damageScale;
         msg_SendToList(ai->objId, 9, &m);
         break;
     }
-    case 0x22: {
-        if ((ai->moveFlags & 0x20) != 0)
+    case PATHEV_WAIT: {
+        if ((ai->moveFlags & MOVEF_NO_CHANGES) != 0)
             break;
         m.kind = 1;
-        m.a0 = Ev_U32(node, 0x44);
-        if (Ev_S32(node, 0x48) == 0 || (u32)g_AiGameFlags[Ev_S32(node, 0x48)] != Ev_U32(node, 0x4c)) {
-            m.b9 = *((u8*)node + 0x48);
-            m.b10 = *((u8*)node + 0x4c);
+        m.a0 = ev->wait.time;
+        if (ev->wait.flag == 0 || (u32)g_AiGameFlags[ev->wait.flag] != ev->wait.flagTo) {
+            m.b9 = (u8)ev->wait.flag;
+            m.b10 = (u8)ev->wait.flagTo;
         } else {
             m.b9 = 0;
             m.b10 = 0;
         }
-        if (Ev_S32(node, 0x50) == 0 || g_GameCounters[Ev_S32(node, 0x50)] < Ev_S32(node, 0x54)) {
-            m.b8 = *((u8*)node + 0x50);
-            m.a1 = Ev_U32(node, 0x54);
+        if (ev->wait.counter == 0 || g_GameCounters[ev->wait.counter] < ev->wait.count) {
+            m.b8 = (u8)ev->wait.counter;
+            m.a1 = (u32)ev->wait.count;
         } else {
             m.b8 = 0;
             m.a1 = 0;
@@ -1038,22 +1023,22 @@ u8 __cdecl AiMove_PathEvents(AiRec* ai, void* node)
             msg_SendToList(ai->objId, 9, &m);
         break;
     }
-    case 0x23:
-        if (Ev_S32(node, 0x44) != 0) {
-            if (!(Ev_F32(node, 0x48) > k_mvZero))
+    case PATHEV_PITCH:
+        if (ev->pitch.up != 0) {
+            if (!(ev->pitch.time > k_mvZero))
                 Assert_Fail("nupf->Time > 0.0f", k_mvFile, 0x2f4);
-            p->pitchRate = k_mvOne / Ev_F32(node, 0x48);
+            p->pitchRate = k_mvOne / ev->pitch.time;
             p->pitch = 0.0f;
         } else {
-            if (!(Ev_F32(node, 0x48) > k_mvZero))
+            if (!(ev->pitch.time > k_mvZero))
                 Assert_Fail("nupf->Time > 0.0f", k_mvFile, 0x2fa);
-            p->pitchRate = k_mvMinusOne / Ev_F32(node, 0x48);
+            p->pitchRate = k_mvMinusOne / ev->pitch.time;
             p->pitch = 1.0f;
         }
         break;
-    case 0x4e:
+    case PATHEV_RECORD:
         g_AiPathEventMsg.kind = 7;
-        g_AiPathEventMsg.a0 = (u32)(uintptr_t)((u8*)node + Ev_S32(node, 0x44));
+        g_AiPathEventMsg.record = (u8*)node + ev->recordOfs;
         return 1;
     }
     return 0;
@@ -1115,7 +1100,7 @@ void __cdecl AiMove_SetSpeed(AiRec* ai, f32 speed, f32 minSpeed, f32 blendTime, 
         p->blendRate = k_mvOne / blendTime;
     } else {
         p->speed = p->targetSpeed;
-        p->paramRate = p->speed / *(f32*)((u8*)p->def + 0x24);
+        p->paramRate = p->speed / p->def->length;
     }
 }
 RE_HOOK(0x00406749, AiMove_SetSpeed);
@@ -1155,7 +1140,7 @@ RE_HOOK(0x00406883, AiMove_SetVar40);
 // its forward vector at roam.speed and turns towards roam.goal; it turns back when it leaves
 // the area and, inside, picks a new random heading every wanderPeriod seconds.
 
-static void AiMove_StartRoamMode(AiRec* ai, u8 mode, u8* area, f32 speed, f32 turnRate)
+static void AiMove_StartRoamMode(AiRec* ai, u8 mode, AreaActor* area, f32 speed, f32 turnRate)
 {
     ai->moveMode = mode;
     AiRoam* r = &ai->move.roam;
@@ -1189,14 +1174,14 @@ static u8 AiMove_SetRoamMode(AiRec* ai, u8 mode, f32 period, f32 periodVar, f32 
 }
 
 // 0x004068b7 (sphere) / 0x00406ed8 (box). Return 1.
-u8 __cdecl AiMove_StartRoam(AiRec* ai, u8* area, f32 speed, f32 turnRate)
+u8 __cdecl AiMove_StartRoam(AiRec* ai, void* area, f32 speed, f32 turnRate)
 {
     AiMove_StartRoamMode(ai, 2, area, speed, turnRate);
     return 1;
 }
 RE_HOOK(0x004068B7, AiMove_StartRoam);
 
-u8 __cdecl AiMove_StartRoamBox(AiRec* ai, u8* area, f32 speed, f32 turnRate)
+u8 __cdecl AiMove_StartRoamBox(AiRec* ai, void* area, f32 speed, f32 turnRate)
 {
     AiMove_StartRoamMode(ai, 3, area, speed, turnRate);
     return 1;
@@ -1269,7 +1254,7 @@ static void AiMove_RoamSteer(AiRec* ai, AiRoam* r, ObjBody* body, f32 dt)
 {
     ObjFrame* frame = &body->frame;
     f32 maxStep = r->curTurnRate * k_mvFps * dt;
-    if ((ai->moveFlags & 4) != 0) {
+    if ((ai->moveFlags & MOVEF_GROUND) != 0) {
         r->goal.y = 0.0f;
         hal_VecNormalize(&r->goal);
     }
@@ -1299,11 +1284,11 @@ static void AiMove_RoamSteer(AiRec* ai, AiRoam* r, ObjBody* body, f32 dt)
     frame->pos.x = body->vel.x * dt + frame->pos.x;
     frame->pos.y = body->vel.y * dt + frame->pos.y;
     frame->pos.z = body->vel.z * dt + frame->pos.z;
-    if ((ai->moveFlags & 4) != 0)
+    if ((ai->moveFlags & MOVEF_GROUND) != 0)
         frame->pos.y = World_GetHeight(frame->pos.x, frame->pos.z, g_AiMoveCache, NULL);
 }
 
-// 0x004069c9: mode 2, sphere of radius area+0x1c around area+0x10. Leaving it (by the
+// 0x004069c9: mode 2, the sphere of the area actor. Leaving it (by the
 // position one second ahead) turns the object back; it may only re-aim after it has lined up
 // with the last goal and the turn back needed is under 112.5 degrees. Turning ends a
 // quarter unit outside.
@@ -1313,8 +1298,8 @@ void __cdecl AiMove_UpdateRoam(AiRec* ai, f32 dt)
     ObjBody* body = (ObjBody*)Obj_GetFrame(ai->objId);
     ObjFrame* frame = &body->frame;
     const f32 ahead = 1.0f;
-    const f32* centre = (const f32*)(r->area + 0x10);
-    const f32 radius = *(const f32*)(r->area + 0x1c);
+    const f32* centre = &r->area->pos.x;
+    const f32 radius = r->area->radius;
     HalVec3 off, dir;
     off.x = (body->vel.x * ahead + frame->pos.x) - centre[0];
     off.y = (body->vel.y * ahead + frame->pos.y) - centre[1];
@@ -1342,7 +1327,7 @@ void __cdecl AiMove_UpdateRoam(AiRec* ai, f32 dt)
 }
 RE_HOOK(0x004069C9, AiMove_UpdateRoam);
 
-// 0x00406fea: mode 3, box from area+0x10 of size area+0x28 (x and z only). Leaving a side
+// 0x00406fea: mode 3, the box of the area actor (x and z only). Leaving a side
 // turns the object back about that side's inward normal (corners: the diagonal).
 void __cdecl AiMove_UpdateRoamBox(AiRec* ai, f32 dt)
 {
@@ -1350,8 +1335,8 @@ void __cdecl AiMove_UpdateRoamBox(AiRec* ai, f32 dt)
     ObjBody* body = (ObjBody*)Obj_GetFrame(ai->objId);
     ObjFrame* frame = &body->frame;
     const f32 ahead = 1.0f;
-    const f32* corner = (const f32*)(r->area + 0x10);
-    const f32* size = (const f32*)(r->area + 0x28);
+    const f32* corner = &r->area->pos.x;
+    const f32* size = &r->area->size.x;
     HalVec3 off, dir, normal;
     off.x = (body->vel.x * ahead + frame->pos.x) - corner[0];
     off.y = (body->vel.y * ahead + frame->pos.y) - corner[1];
@@ -1612,7 +1597,7 @@ void __cdecl AiMove_Sense(AiRec* ai, f32 dt)
     hal_MtxInverse(&inv, &m);
     memset(s->grid, 0xff, sizeof(s->grid));
 
-    if ((ai->moveFlags & 0x40) == 0) {
+    if ((ai->moveFlags & MOVEF_BLIND_GROUND) == 0) {
         s->grid[3][1] = Mv_TerrainProbe(ai, &b, &b.frame.fwd, &hitId, &dists[0], &normals[0], &hits[0]);
         hal_QuatFromUnitAxisAngle(&qLeft, &b.frame.up, k_mvYawFar * s->yawSpread);
         hal_QuatRotateVector(&qLeft, &b.frame.fwd, &dir);
@@ -1651,7 +1636,7 @@ void __cdecl AiMove_Sense(AiRec* ai, f32 dt)
         }
     }
 
-    if ((ai->moveFlags & 0x80) == 0) {
+    if ((ai->moveFlags & MOVEF_BLIND_OBJECTS) == 0) {
         if (!haveSide)
             hal_VecCross(&side, &b.frame.up, &b.frame.fwd);
         if ((Mv_ObjectProbe(ai, &b, &b.frame.fwd, &hitId, &s->grid[3][1]) & 2) != 0)
@@ -1833,8 +1818,8 @@ s32 __cdecl AiMove_PickDirection(AiRec* ai, f32 dt, f32* outPitch, f32* outYaw)
 }
 RE_HOOK(0x0040A37C, AiMove_PickDirection);
 
-// 0x00407690 : start mode 4. `areaName` names an area actor (type 6
-// box: +0x10 corner, +0x28 size; type 7 sphere: +0x10 centre, +0x1c radius) the AI must stay
+// 0x00407690 : start mode 4. `areaName` names an area actor (a box or a
+// sphere) the AI must stay
 // in; none: its current position (no area). Speeds are per second; maxTurn is clamped to
 // 10..180 degrees per second; skillLevel 0..9 sets skill = 1 - level / 10. Returns 1.
 u8 __cdecl AiMove_StartFollow(AiRec* ai, char* areaName, f32 cruiseSpeed, f32 maxTurn, s32 skillLevel)
@@ -1842,20 +1827,20 @@ u8 __cdecl AiMove_StartFollow(AiRec* ai, char* areaName, f32 cruiseSpeed, f32 ma
     AiChase* c = &ai->move.chase;
     AiSense* s = &c->sense;
     ai->moveMode = 4;
-    u8* area = NULL;
+    AreaActor* area = NULL;
     if (*areaName != '\0')
         area = Actor_Find(areaName);
-    if (area != NULL && area[2] == 6) {
+    if (area != NULL && area->shape == ACTORCAT_AREA) {
         c->areaType = 1;
-        c->areaPos = *(HalVec3*)(area + 0x10);
-        c->areaSize = *(HalVec3*)(area + 0x28);
-        c->areaCentre.x = *(f32*)(area + 0x28) / k_mvTwo + *(f32*)(area + 0x10);
-        c->areaCentre.y = *(f32*)(area + 0x2c) / k_mvTwo + *(f32*)(area + 0x14);
-        c->areaCentre.z = *(f32*)(area + 0x30) / k_mvTwo + *(f32*)(area + 0x18);
-    } else if (area != NULL && area[2] == 7) {
+        c->areaPos = area->pos;
+        c->areaSize = area->size;
+        c->areaCentre.x = area->size.x / k_mvTwo + area->pos.x;
+        c->areaCentre.y = area->size.y / k_mvTwo + area->pos.y;
+        c->areaCentre.z = area->size.z / k_mvTwo + area->pos.z;
+    } else if (area != NULL && area->shape == ACTORCAT_ZONE) {
         c->areaType = 2;
-        c->areaPos = *(HalVec3*)(area + 0x10);
-        c->areaSize.x = *(f32*)(area + 0x1c);
+        c->areaPos = area->pos;
+        c->areaSize.x = area->radius;
         c->areaCentre.x = c->areaPos.x;
         c->areaCentre.y = c->areaPos.y - c->areaSize.x / k_mvTwo;
         c->areaCentre.z = c->areaPos.z;
@@ -1992,8 +1977,8 @@ static void Mv_ChaseArea(AiChase* c, ObjBody* f)
 static void Mv_ChaseSpeedNear(AiChase* c, ObjBody* target)
 {
     f32 near = c->sense.range + k_mvTenth;
-    u16* cam = Viewport_Camera(0);
-    u8 watched = (*(s32*)(cam + 4) >= 4 || (cam[0] & 0x10) != 0) ? 1 : 0;
+    Camera* cam = Viewport_Camera(0);
+    u8 watched = (cam->slot >= 4 || (cam->flags & CAMF_NO_SNAP) != 0) ? 1 : 0;
     if (watched) {
         if (!(near >= k_mvThree))
             near = 3.0f;
@@ -2107,7 +2092,7 @@ void __cdecl AiMove_UpdateFollow(AiRec* ai, f32 dt)
     u8 haveTarget;
     f32 pitch, yaw;
 
-    if ((Obj_Get(Player_GetObjId(0))->flags & 0x10) == 0) {
+    if ((Obj_Get(Player_GetObjId(0))->flags & OBJF_AI_IGNORE) == 0) {
         c->targetPos = Player_GetFrame(0)->frame.pos;
         target = Player_GetFrame2(0);
         haveTarget = 1;
@@ -2276,11 +2261,11 @@ void __cdecl AiMove_UpdateFollow(AiRec* ai, f32 dt)
     GameObj* hit = Obj_Get(c->blockerId);
     ModelInst* inst = (ModelInst*)hit->inst;
     if (inst != NULL) {
-        f32 v = k_mvThree - *(f32*)((u8*)inst->def + 0x48);
+        f32 v = k_mvThree - inst->def->radiusSq;
         if (v > k_mvZero) {
             ObjHitMsg m;
             m.sourceId = -1;
-            m.unk_02 = 0xffff;
+            m.shooterId = 0xffff;
             m.type = 0;
             m.damage = (u16)(s32)(k_mvRamDamage * v);
             m.pos = NULL;

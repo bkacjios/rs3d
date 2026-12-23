@@ -12,36 +12,6 @@
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\ObjGenerator.c";
 
-// Level actor record of type 0x19. Fields marked "runtime" are written by the generator and its children.
-typedef struct ObjGenActor ObjGenActor;
-struct ObjGenActor {
-    u16 type;            // +0x00 = 0x19
-    u16 field_02;
-    u16 field_04;
-    u16 objId;           // +0x06
-    u8  pad_08[8];
-    f32 pos[3];          // +0x10
-    u8  pad_1c[0xc];
-    s32 choice;          // +0x28 runtime: index of the next template in the list
-    s32 alive;           // +0x2c runtime: objects spawned and still alive
-    s32 killed;          // +0x30 runtime: spawned objects that died
-    s32 flag;            // +0x34 gate: game flag that must be set (0 = none)
-    s32 counter;         // +0x38 gate: counter index (0 = none)
-    s32 counterMin;      // +0x3c
-    s32 stageFlag;       // +0x40 (Actor_GetStageCount)
-    u8  pad_44[4];
-    u8  outcomes[0x20];  // +0x48 outcome blocks (Actor_ApplyEventResult)
-    u8  pad_68[4];
-    s32 maxTotal;        // +0x6c stop after this many spawned objects (<= 0: unlimited)
-    s32 maxAlive;        // +0x70 spawn only while fewer than this many are alive
-    f32 interval;        // +0x74 seconds between spawns
-    s32 targetsOfs;      // +0x78 offset (from the record) of the '|' separated template list
-    s32 randomChoice;    // +0x7c nonzero: random template instead of round robin
-    s32 cloneOfs;        // +0x80 offset of the name of the actor whose data the spawn is cloned from
-};
-_Static_assert(__builtin_offsetof(ObjGenActor, maxTotal) == 0x6c, "ObjGenActor");
-_Static_assert(__builtin_offsetof(ObjGenActor, cloneOfs) == 0x80, "ObjGenActor");
-
 typedef struct ObjGenVars ObjGenVars;
 struct ObjGenVars {
     ObjGenActor* actor;  // +0x00
@@ -49,7 +19,7 @@ struct ObjGenVars {
     f32 timer;           // +0x34 seconds until the next spawn
     s32 unseen;          // +0x38 consecutive updates with the viewer out of range
 };
-_Static_assert(sizeof(ObjGenVars) == 0x3c, "ObjGenVars");
+RE_LAYOUT32(ObjGenVars, 0x3c);
 
 // Actor categories (second byte of a level record, as in the asserts "nm.AppearObj != NULL").
 enum { CAT_POINT = 3, CAT_BOX = 6, CAT_ZONE = 7 };
@@ -62,9 +32,9 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_CREATE: {
         ObjGenActor* a = ((ObjGenActor*)(data));
         v->actor = a;
-        v->body.frame.pos.x = a->pos[0];
-        v->body.frame.pos.y = a->pos[1];
-        v->body.frame.pos.z = a->pos[2];
+        v->body.frame.pos.x = a->head.pos.x;
+        v->body.frame.pos.y = a->head.pos.y;
+        v->body.frame.pos.z = a->head.pos.z;
         v->body.frame.fwd.z = 0.0f;
         v->body.frame.fwd.y = 0.0f;
         v->body.frame.fwd.x = 0.0f;
@@ -79,9 +49,9 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
     }
     case MSG_DESTROY: {
         ObjGenActor* a = v->actor;
-        a->objId = 0xffff;
+        a->head.objId = 0xffff;
         if (a->killed < a->maxTotal || a->maxTotal <= 0)   // not finished yet: let the map node be reused
-            Map_AllocNode(a, ((ObjFrame*)(a->pos)));
+            Map_AllocNode(a, (ObjFrame*)&a->head.pos);
         break;
     }
     case MSG_UPDATE: {
@@ -116,20 +86,20 @@ s32 __cdecl ObjGen_Handler(GameObj* obj, s16 msg, void* data)
                 else
                     a->choice = Ai_GetChoice(targets, a->choice, name);
 
-                u8* appear = ((u8*)(Actor_Find(name)));
+                LevelActor* appear = Actor_Find(name);
                 HalVec3* appearPos = NULL;
-                switch (appear[2]) {   // category of the named record (the original reads it before the NULL check)
+                switch (appear->noHealth) {   // category of the named record (the original reads it before the NULL check)
                 case CAT_POINT:
                     if (appear == NULL) Assert_Fail("nm.AppearObj != NULL", kFile, 0xb0);
-                    appearPos = ((HalVec3*)(appear + 0x10));
+                    appearPos = &appear->pos;
                     break;
                 case CAT_ZONE:
                     if (appear == NULL) Assert_Fail("nm.AppearObj != NULL", kFile, 0xb7);
-                    appearPos = ((HalVec3*)(appear + 0x10));
+                    appearPos = &appear->pos;
                     break;
                 case CAT_BOX:
                     if (appear == NULL) Assert_Fail("nm.AppearObj != NULL", kFile, 0xbe);
-                    appearPos = ((HalVec3*)(appear + 0x10));
+                    appearPos = &appear->pos;
                     break;
                 default:
                     appear = NULL;

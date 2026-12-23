@@ -11,31 +11,32 @@ typedef struct GameInfo {
     u8  level;          /* +0x00 704220 mission index 0..18 (0x10 = bonus/end, 10 = special) */
     u8  craft;          /* +0x01 704221 selected craft (index into g_CraftNames 005f8670: 0 xwing,
                            1 ywing, 2 awing, 3 vwing, 4 snowspeeder, 5 falcon, 6 tieinter, 7 t16, 8 koelsch) */
-    u8  unk_02;         /* +0x02 704222 copied to g_Unk705508 at mission start */
-    u8  unk_03;
-    u8  unk_04;
-    u8  unk_05;         /* +0x05 704225 */
-    u8  unk_06;         /* +0x06 704226 */
-    u8  unk_07;
-    u8  unk_08[0x14];
+    u8  difficulty;     /* +0x02 704222 copied to g_Difficulty at mission start; only the debug menu sets it to
+                           anything but 0 */
+    u8  secondaryWeapon; /* +0x03 704223 type of the craft's secondary weapon (Craft_GetSecondaryWeapon), 0xff = none */
+    u8  saveSlot;       /* +0x04 704224 slot of the current pilot (Save_LoadSlot, Save_NewGame) */
+    u8  controlScheme;  /* +0x05 704225 0..3: Luke's, Wedge's, Janson's, Hobbie's settings */
+    u8  language;       /* +0x06 704226 g_language: 0 EN, 1 DE, 2 FR, 3 IT, 4 ES */
+    u8  unk_07;         /* +0x07 704227 first letter of the pilot's name (g_ProfileName): 21 bytes with the 0, up to +0x1b */
+    u8  unk_08[0x14];   /* +0x08 the rest of the name */
     u32 cheatFlags;     /* +0x1c 70423c bit4: ?, bit27 (0x8000000): show position debug text */
-    u32 flags;          /* +0x20 704240 bit0 ?, 0x20 demo/playback, 0x40 ?, 0x100 skip cutscene,
-                           0x200 ?, 0x400 attract (play all cutscenes), 0x800 cutscene aborted */
+    u32 flags;          /* +0x20 704240 bit0 the extra detail of the N64 memory expansion, 0x20 demo/playback, 0x40 ?,
+                           0x100 skip cutscene, 0x200 ?, 0x400 attract (play all cutscenes), 0x800 cutscene aborted */
     u8  demoIndex;      /* +0x24 704244 recorded-input index for playback */
-    u8  unk_25;
-    u8  unk_26;
+    u8  demoSet;        /* +0x25 704245 0..4 counts the sets of demos played (Demo_NextIndex) */
+    u8  inputLocked;    /* +0x26 704246 nonzero = the menus get no input (g_InputLocked) */
     u8  unk_27;
     u32 progressFlags;  /* +0x28 704248 persistent progress bits; 0x2 rmobil, 0x20, 0x400000;
                          * copied to/from ProfileSettings.passcodeMask[0]. Bit 31 changes the stick response
                          * in Ctrl_Update; bits 0x80000/0x100000 select shell result 0xb. */
-    u32 unk_2c;         /* +0x2c 70424c */
+    u32 progressFlags2; /* +0x2c 70424c bits 32.. of the progress bits = ProfileSettings.passcodeMask[1] */
     u8  volume[3];      /* +0x30 704250 = ProfileSettings.volume[0..2] (0..127); [2] (704252) is the speech
                          * volume passed to 0048af00. Demo playback forces all three to 0x7f. */
-    u8  unk_33;
-    u32 unk_34;         /* +0x34 704254 */
+    u8  expansionPak;   /* +0x33 704253 N64 memory expansion present (title screen, "Expansion Pak enhanced"); never set here */
+    u32 highScoreRank;  /* +0x34 704254 g_HighScoreRank (low byte): 1 + place of the pilot in the table, 0 = none */
     u32 unk_38;         /* +0x38 704258 */
     u8  unk_3c;
-    u8  unk_3d;         /* +0x3d 70425d written by the frontend */
+    u8  cutsceneType;   /* +0x3d 70425d chosen in the debug menu; nothing reads it */
     u8  unk_3e[2];
 } GameInfo;
 
@@ -163,16 +164,17 @@ typedef enum ObjListId {
  * Accessors in src/main/main.c (0046c925..0046ca64). */
 typedef struct LevelParams {
     u32 unk_00;         /* +0x00 0x38/0x40/0x64/0x80 */
-    u32 unk_04;         /* +0x04 Level_GetParam04 (0 when flags&1 on levels 6,7,13) */
+    u32 terrainFlags;   /* +0x04 extra HalObject flags of the terrain (Level_GetFarTerrainFlags, Level_GetNearTerrainFlags;
+                           0 when GameInfo.flags & 1 on levels 6, 7, 13) */
     u32 unk_08;
-    u32 unk_0c;         /* +0x0c Level_GetParam0C */
-    u32 unk_10;         /* +0x10 Level_GetParam10 */
-    f32 unk_14;         /* +0x14 Level_GetParam14 */
-    f32 unk_18;         /* +0x18 Level_GetParam18 */
-    u32 color1C;        /* +0x1c ARGB, Level_GetColor1C */
-    u8  rgb20[3];       /* +0x20 Level_GetRGB20 */
+    u32 skyDomeFlags;   /* +0x0c extra HalObject flags of the sky dome */
+    u32 skyStripFlags;  /* +0x10 extra HalObject flags of the strips below the dome */
+    f32 skyHeightOfs;   /* +0x14 dome height = viewer height / skyHeightDiv + skyHeightOfs */
+    f32 skyHeightDiv;   /* +0x18 */
+    u32 horizonColor;   /* +0x1c ARGB, Level_GetHorizonColor */
+    u8  fogColor[3];    /* +0x20 Level_GetFogColor */
     u8  unk_23;
-    s16 unk_24;         /* +0x24 Level_GetParam24 */
+    s16 skyStripDepth;  /* +0x24 height of the strips from the horizon colour to the fog colour */
     u8  unk_26[2];
     u32 unk_28;
     u32 unk_2c;         /* +0x2c two u16 */
@@ -200,7 +202,7 @@ typedef struct ProfileSettings {     /* 904 bytes */
     s32  gammaX10;
     s32  videoOption;
     u32  passcode30;
-    u32  videoFeature;
+    u32  vsync;
     u32  generalOption[5];
     u32  passcodeMask[2];
     char passcodeText[35][11];

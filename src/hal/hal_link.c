@@ -30,17 +30,22 @@ RE_FUNC(0x00587660, void, __cdecl, gsys_Nop, (void));
 RE_FUNC(0x00587FF0, u8, __cdecl, gsys_IsQuitRequested, (void));
 RE_FUNC(0x00588010, void, __cdecl, gsys_AppThreadDone, (void));
 
-#define g_halDLEnd         RE_GLOBAL(0x007ace80, u8*)
+RE_VAR(0x007ACE80, u8 *, g_halDLEnd);
 #define g_halDriverType    RE_GLOBAL(0x00790830, u8)
-#define g_halSolidList     RE_ARRAY(0x0073dd20, HalSolidEntry)
+RE_VAR(0x0073DD20, HalSolidEntry[1024], g_halSolidList);
+RE_VAR_DEF(0x0073DD20, 0x4000, HalSolidEntry[1024], g_halSolidList);
 #define g_halViewRecords   RE_ARRAY(0x0073dc00, HalViewRecord)
 #define g_halViewIndex     RE_GLOBAL(0x0073d7bc, u32)
-#define g_halBitmapDL      RE_ARRAY(0x007481a0, u8*)
-#define g_halBucketBase    RE_ADDR(0x00796660)                   // [view][0x60]: 0..0x3f depth buckets, 0x40..0x5f bitmap buckets
-#define g_halFrameDL       RE_GLOBAL(0x0073d7c8, u8*)   // start of the linked frame DL
-#define g_halFrameDLTail   RE_GLOBAL(0x0073dbe0, u8*)   // unwritten slot at the end of the frame DL (becomes a JUMP)
+RE_VAR(0x007481A0, u8*[40], g_halBitmapDL);
+RE_VAR_DEF(0x007481A0, 0xa0, u8*[40], g_halBitmapDL);
+RE_VAR(0x00796660, void*[0x600], g_halTransBuckets);   // [view][0x60]: 0..0x3f depth buckets, 0x40..0x5f bitmap buckets
+RE_VAR(0x0073D7C8, u8 *, g_halFrameDL);  // start of the linked frame DL
+RE_VAR_DEF(0x0073D7C8, 0x4, u8 *, g_halFrameDL);
+RE_VAR(0x0073DBE0, u8 *, g_halFrameDLTail);  // unwritten slot at the end of the frame DL (becomes a JUMP)
+RE_VAR_DEF(0x0073DBE0, 0x4, u8 *, g_halFrameDLTail);
 #define g_halIdentity      RE_ADDR(0x0063B010)                   // identity HalMatrix
-#define g_halRenderSemaphore RE_GLOBAL(0x006d0224, HANDLE)
+RE_VAR(0x006D0224, HANDLE, g_halRenderSemaphore);
+RE_VAR_DEF(0x006D0224, 0x4, HANDLE, g_halRenderSemaphore);
 #define g_AppActive        RE_GLOBAL(0x00796650, u8)
 #define g_halFrameParity   RE_GLOBAL(0x00790818, u8)
 #define g_halInsetLeft     RE_GLOBAL(0x00790822, u16)
@@ -64,12 +69,12 @@ static inline u8* Reserve(u8* dl, u32 n)
     return dl;
 }
 
-static inline u8* EmitCall(u8* dl, const void* target)
+static inline u8* EmitCall(u8* dl, u8* target)
 {
-    dl = Reserve(dl, 8);
+    dl = Reserve(dl, sizeof(HalDLPointer));
     dl[0] = DLOP_CALL;
-    memcpy(dl + 4, &target, 4);
-    return dl + 8;
+    ((HalDLPointer*)dl)->list = target;
+    return dl + sizeof(HalDLPointer);
 }
 
 
@@ -105,11 +110,11 @@ u8* __fastcall hal_EmitObjectLights(u8* dl, HalObject* obj)
     if (obj->flags & HALOBJ_INSTANCE)
         obj = obj->source;
     for (HalLight* l = obj->lights; l; l = l->next) {
-        dl = Reserve(dl, 0x5c);
+        dl = Reserve(dl, sizeof(HalDLLight));
         dl[0] = DLOP_LIGHT;
         dl[1] = 0;
-        memcpy(dl + 4, l, 0x58);
-        dl += 0x5c;
+        ((HalDLLight*)dl)->light = *l;
+        dl += sizeof(HalDLLight);
     }
     return dl;
 }
@@ -120,16 +125,15 @@ RE_HOOK(0x0056E720, hal_EmitObjectLights);
 // when the entry has a viewToModel matrix.
 static u8* EmitEntry(u8* dl, HalMatrix* modelView, HalMatrix* viewToModel, HalObject* obj, u8* callDL)
 {
-    dl = Reserve(dl, 8);
+    dl = Reserve(dl, sizeof(HalDLPointer));
     dl[0] = DLOP_LOAD_MATRIX;
-    const void* m = modelView ? (const void*)modelView : (const void*)g_halIdentity;
-    memcpy(dl + 4, &m, 4);
-    dl += 8;
+    ((HalDLPointer*)dl)->matrix = modelView ? modelView : (HalMatrix*)g_halIdentity;
+    dl += sizeof(HalDLPointer);
     if (viewToModel) {
-        dl = Reserve(dl, 8);
+        dl = Reserve(dl, sizeof(HalDLPointer));
         dl[0] = DLOP_LIGHT_MATRIX;
-        memcpy(dl + 4, &viewToModel, 4);
-        dl = hal_EmitObjectLights(dl + 8, obj);
+        ((HalDLPointer*)dl)->matrix = viewToModel;
+        dl = hal_EmitObjectLights(dl + sizeof(HalDLPointer), obj);
     }
     return EmitCall(dl, callDL);
 }
@@ -145,13 +149,13 @@ void hal_LinkFrameDL(void)
     g_halDLEnd = blk->data + 0xfff;
     if (g_halFrameDLTail) {
         g_halFrameDLTail[0] = DLOP_JUMP;
-        memcpy(g_halFrameDLTail + 4, &dl, 4);
+        ((HalDLPointer*)g_halFrameDLTail)->list = dl;
     } else {
         g_halFrameDL = dl;
     }
     for (u32 v = 0; v < g_halViewIndex; v++) {
         const HalViewRecord* rec = &g_halViewRecords[v];
-        void** buckets = (void**)(g_halBucketBase + v * 0x180);
+        void** buckets = &g_halTransBuckets[v * 0x60];
         dl = EmitCall(dl, g_halSolidList[rec->firstSolid].dl);
         for (u32 i = rec->bitmapFirst; (int)i < (int)rec->bitmapEnd; i++)
             dl = EmitCall(dl, g_halBitmapDL[i]);
@@ -166,11 +170,11 @@ void hal_LinkFrameDL(void)
         for (u32 i = rec->bitmapFirstA; (int)i < (int)rec->bitmapEndA; i++)
             dl = EmitCall(dl, g_halBitmapDL[i]);
         for (int b = 0x5f; b >= 0x40; b--) {
-            for (u32* n = (u32*)buckets[b]; n; n = (u32*)(uintptr_t)n[0])
-                dl = EmitCall(dl, (const void*)(uintptr_t)n[1]);
+            for (HalBitmapNode* n = (HalBitmapNode*)buckets[b]; n; n = n->next)
+                dl = EmitCall(dl, n->dl);
         }
     }
-    dl = Reserve(dl, 8);
+    dl = Reserve(dl, sizeof(HalDLPointer));
     g_halFrameDLTail = dl;
 }
 RE_HOOK(0x0056E340, hal_LinkFrameDL);

@@ -5,6 +5,7 @@
 #pragma once
 #include "main/extern.h"
 #include "main/object.h"
+#include "main/viewport.h"
 
 enum CameraType {
     CAMTYPE_FIXED  = 0,   // position + Euler
@@ -20,6 +21,7 @@ enum CameraFlag {
     CAMF_LEASH      = 0x0008,   // keep within 2.5 of the pivot point, in front of the pivot
     CAMF_NO_SNAP    = 0x0010,   // no snap to the pivot when it gets 8.75 away
     CAMF_RESPAWN    = 0x0020,   // count respawnTimer down, then Camera_Respawn
+    CAMF_TRACKING   = 0x0040,   // Camera_UpdateTracking runs while it is the active one (death views)
     CAMF_FREE_LOOK  = 0x0080,   // dying camera: free look while paused / mission over
     CAMF_EULER_SRC  = 0x0200,   // attach: rebuild the matrix from the follow matrix's Euler angles
     CAMF_NO_SNAP2   = 0x0400,
@@ -44,7 +46,7 @@ typedef struct CameraSlot {
     f32 unk_34;           // +0x34 1.0
     u8  unk_38[0x20];     // not written
 } CameraSlot;
-_Static_assert(sizeof(CameraSlot) == 0x58, "CameraSlot size");
+RE_CHECK_LAYOUT(sizeof(CameraSlot) == 0x58, "CameraSlot size");
 
 typedef struct CameraDef {
     u16 mode;             // +0x00 Camera.mode
@@ -58,7 +60,7 @@ typedef struct CameraDef {
     HalVec3 offset;       // +0x24 scaled: offset and offsetAlt
     HalVec3 targetOffset; // +0x30 scaled: targetOffset and lerpFrom
 } CameraDef;
-_Static_assert(sizeof(CameraDef) == 0x3c, "CameraDef size");
+RE_CHECK_LAYOUT(sizeof(CameraDef) == 0x3c, "CameraDef size");
 
 // Cockpit look limits by craft type (0x5e8d98): yaw max, pitch min, pitch max (degrees).
 typedef struct CockpitLookLimits {
@@ -111,20 +113,20 @@ struct Camera {
     f32 lookPitchMin;     // +0xe4 (-45; cockpit: g_CockpitLookLimits)
     f32 lookPitchMax;     // +0xe8 (45; cockpit: g_CockpitLookLimits)
     f32 respawnTimer;     // +0xec flag 0x20: Camera_Respawn when it runs out (then 1000)
-    s32 respawnRef;       // +0xf0 passed to Camera_Respawn: the cutscene actor's name (char*)
+    const char* respawnRef;   // +0xf0 passed to Camera_Respawn: the cutscene actor's name
     u16 targetRef;        // +0xf4 Obj_MakeRef list of the tracked object (0xffff none);
                           //       Camera_ReleaseTarget frees it
     u16 pad_f6;
 };
-_Static_assert(sizeof(Camera) == 0xf8, "Camera size");
-_Static_assert(offsetof(Camera, view.t) == 0x4c, "Camera.view.t");
-_Static_assert(offsetof(Camera, minDt) == 0xa4, "Camera.minDt");
-_Static_assert(offsetof(Camera, lookYaw) == 0xd0, "Camera.lookYaw");
-_Static_assert(offsetof(Camera, targetRef) == 0xf4, "Camera.targetRef");
-_Static_assert(offsetof(Camera, groundClearance) == 0xb8, "Camera.groundClearance");
+RE_LAYOUT32(Camera, 0xf8);
+RE_CHECK_LAYOUT(offsetof(Camera, view.t) == 0x4c, "Camera.view.t");
+_Static_assert(sizeof(void*) != 4 || (offsetof(Camera, minDt) == 0xa4), "Camera.minDt");
+_Static_assert(sizeof(void*) != 4 || (offsetof(Camera, lookYaw) == 0xd0), "Camera.lookYaw");
+_Static_assert(sizeof(void*) != 4 || (offsetof(Camera, targetRef) == 0xf4), "Camera.targetRef");
+_Static_assert(sizeof(void*) != 4 || (offsetof(Camera, groundClearance) == 0xb8), "Camera.groundClearance");
 
-#define g_Cameras        (((Camera (*)[16])(RE_ADDR(0x00705520))))   // [player][slot]
-#define g_TrackCameras   (((Camera (*)[4])(RE_ADDR(0x007064C0))))   // [viewport][4]: 0 = hand-off blend, 1..3 tracking
+RE_VAR(0x00705520, Camera[1][16], g_Cameras);      // [player][slot]
+RE_VAR(0x007064C0, Camera[1][4], g_TrackCameras);  // [viewport][4]: 0 = hand-off blend, 1..3 tracking
 #define g_PauseActive    RE_GLOBAL(0x007051F5, u8)
 #define g_PauseRequested RE_GLOBAL(0x007051F6, u8)
 #define g_MissionOver    RE_GLOBAL(0x007064A0, u8)
@@ -132,7 +134,7 @@ _Static_assert(offsetof(Camera, groundClearance) == 0xb8, "Camera.groundClearanc
 
 static inline Camera* Viewport_ActiveCamera(s32 vp)
 {
-    return *((Camera**)(RE_ADDR(0x00705004) + vp * 0x12C));
+    return g_Viewports[vp].camera;
 }
 
 // 0x0045f109 (camera.c). vp is the viewport record (0x705000 + vp * 0x12c; +4 = active camera).
@@ -151,7 +153,7 @@ void __cdecl Camera_GroundClearance(Camera* cam);
 void __cdecl Camera_ClipToWorld(Camera* cam);
 void __cdecl Camera_UpdateOrbit(Camera* cam, f32 dt);
 void __cdecl Camera_UpdateFreeLook(Camera* cam, f32 dt);
-void __cdecl Camera_Respawn(s32 vp, s32 ref);
+void __cdecl Camera_Respawn(s32 vp, const char* ref);
 void __cdecl Camera_UpdateAll(f32 dt);
 void __cdecl Camera_Init(void);
 void __cdecl Camera_Frame(f32 dt);
@@ -178,7 +180,7 @@ void __cdecl Camera_ResetViewport(s32 vp);
 void __cdecl Camera_ResetState(Camera* cam);
 void __cdecl Camera_SetupForCraft(CameraDef* table, s32 vp, ObjBody* body, f32 scale, s32 num);
 void __cdecl Camera_UpdateLook(Camera* cam, f32 dt);
-void __cdecl Camera_Control(f32 dt);
+void __cdecl Camera_Control(void);
 void __cdecl Camera_Switch(s32 vp, s32 slot, u8 keepView);
 struct CraftVars;
 void __cdecl Camera_StartDeathView(struct CraftVars* craft);

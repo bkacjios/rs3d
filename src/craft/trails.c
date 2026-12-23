@@ -5,6 +5,9 @@
 #include "craft/trails.h"
 #include "weapons/weapons.h"
 #include "main/sfx.h"
+RE_VAR_DEF(0x00707FE0, 0x8, ModelNamedObj*[2], g_TrailGlowEntry);
+RE_VAR_DEF(0x007080E0, 0x18, TrailSet[1], g_Trails);
+RE_VAR_DEF(0x00707FF4, 0x40, TrailGlowVert*[TRAIL_GLOW_QUADS][4], g_TrailGlowVerts);
 
 static const char k_trailsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\trails.c";
 
@@ -13,7 +16,7 @@ static const char k_trailsFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\tr
 #define g_TrailBoostColour ((void*)RE_ADDR(0x005E9F78))
 #define g_TrailWorldUp    RE_GLOBAL(0x005EA0E8, HalVec3)   // (0, 1, 0)
 
-void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/main/object.c
+ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/main/object.c
 
 // Delete every trail object of list `which` (0 wing, 1 boost).
 static void Trails_DeleteList(TrailSet* t, u8 which)
@@ -68,7 +71,7 @@ void __cdecl Trails_Clear(CraftVars* cv)
 RE_HOOK(0x0041E8C9, Trails_Clear);
 
 // 0x0041e8e7
-void __cdecl Trails_Create(CraftVars* cv, u8 player, TrailParams* params)
+void __cdecl Trails_Create(CraftVars* cv, u8 player, const TrailParams* params)
 {
     TrailSet* t = &g_Trails[player];
     t->params = params;
@@ -95,12 +98,12 @@ void __cdecl Trails_SetupGlow(CraftVars* cv)
 {
     switch (cv->craftType) {
     case 0:
-        g_TrailGlowEntry[0] = (HalObject**)Model_FindNamed2C(cv->inst, (char*)"glw_a");
-        g_TrailGlowEntry[1] = (HalObject**)Model_FindNamed2C(cv->inst, (char*)"glw_b");
+        g_TrailGlowEntry[0] = Model_FindNamed2C(cv->inst, (char*)"glw_a");
+        g_TrailGlowEntry[1] = Model_FindNamed2C(cv->inst, (char*)"glw_b");
         g_TrailGlowCount = 2;
         break;
     case 1: case 2: case 3: case 7:
-        g_TrailGlowEntry[0] = (HalObject**)Model_FindNamed2C(cv->inst, (char*)"glw_a");
+        g_TrailGlowEntry[0] = Model_FindNamed2C(cv->inst, (char*)"glw_a");
         g_TrailGlowCount = 1;
         break;
     default:
@@ -109,7 +112,7 @@ void __cdecl Trails_SetupGlow(CraftVars* cv)
     }
     g_TrailGlowQuads = 0;
     for (u8 g = 0; g < g_TrailGlowCount; g++) {
-        HalObject* obj = *g_TrailGlowEntry[g];
+        HalObject* obj = g_TrailGlowEntry[g]->obj;
         obj->flags &= ~HALOBJ_CACHE;   // the vertices change every frame
         HalMesh* mesh = (HalMesh*)obj->prims;
         u32* poly = mesh->polys;
@@ -178,13 +181,13 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
     TrailSet* t = &g_Trails[player];
 
     if (t->params->count != 0) {
-        TrailDef* defs = t->params->defs;
+        const TrailDef* defs = Trail_Defs(t->params);
         switch (t->state) {
         case TRAILST_IDLE:
             if (t->sfoilSet == 0)
                 break;
             for (u8 i = 0; i < t->params->count; i++) {
-                TrailDef* d = &defs[i];
+                const TrailDef* d = &defs[i];
                 if ((d->flags & TRAILF_WING) == 0)
                     continue;
                 // On levels 5 and 0x11 only trails with a colour index are made.
@@ -192,11 +195,11 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
                     continue;
                 if (t->sfoilSet == 1)
                     t->loc[0][i] = (u16)Sfx_CreateTrailAtNode(t->cv->objId, d->width * 0.0035f,
-                                                              (u8)(s32)(d->life * 6.0f), (char*)d->node, d->sub,
+                                                              (u8)(s32)(d->life * 6.0f), (char*)RE_IMAGE_PTR(d->node), d->sub,
                                                               &g_TrailColoursA[(d->flags & 0xf0) >> 4], 1);
                 else
                     t->loc[0][i] = (u16)Sfx_CreateTrailAtNode(t->cv->objId, d->width * 0.0035f,
-                                                              (u8)(s32)(d->life * 7.0f), (char*)d->node, d->sub,
+                                                              (u8)(s32)(d->life * 7.0f), (char*)RE_IMAGE_PTR(d->node), d->sub,
                                                               &g_TrailColoursB[(d->flags & 0xf0) >> 4], 1);
             }
             t->state = TRAILST_ON;
@@ -243,17 +246,17 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
             if (boost) {
                 if (!t->boostOn) {
                     for (u8 i = 0; i < t->params->count; i++) {
-                        TrailDef* d = &t->params->defs[i];
+                        const TrailDef* d = &Trail_Defs(t->params)[i];
                         if ((d->flags & TRAILF_BOOST) != 0)
                             t->loc[1][i] = (u16)Sfx_CreateTrailAtNode(t->cv->objId, d->width * 0.008f,
-                                                                      (u8)(s32)(d->life * 3.0f), (char*)d->node,
+                                                                      (u8)(s32)(d->life * 3.0f), (char*)RE_IMAGE_PTR(d->node),
                                                                       d->sub, g_TrailBoostColour, 1);
                     }
                     t->boostOn = 1;
                 }
             } else if (t->boostOn) {
                 for (u8 i = 0; i < t->params->count; i++) {
-                    if ((t->params->defs[i].flags & TRAILF_BOOST) != 0 && t->loc[1][i] != 0xffff) {
+                    if ((Trail_Defs(t->params)[i].flags & TRAILF_BOOST) != 0 && t->loc[1][i] != 0xffff) {
                         Sfx_KillTrail((s16)t->loc[1][i]);
                         t->loc[1][i] = 0xffff;
                     }

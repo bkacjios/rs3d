@@ -31,7 +31,7 @@ RE_FUNC(0x00587A50, void, __cdecl, HAL_Log, (const char* fmt, ...));
 RE_FUNC(0x0043B49D, HighScoreEntry*, __cdecl, HighScores_GetTable, ());
 
 // ".\PlayerProfiles\highscores.dat"
-#define g_highScoresPath RE_GLOBAL(0x00602CE0, const char*)
+RE_VAR(0x00602CE0, const char*, g_highScoresPath);
 
 // Writes the table. True on success. Every record is attempted even after a
 // failed write, as in the original.
@@ -87,3 +87,6 @@ bool __cdecl HighScores_Load()
     return !failed;
 }
 RE_HOOK(0x004DBAD0, HighScores_Load);
+
+RE_VAR_DATA(0x00602CE0, 0x4, const char*, g_highScoresPath,
+".\\PlayerProfiles\\highscores.dat");

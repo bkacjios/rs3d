@@ -34,15 +34,15 @@ void* __fastcall hal_BlitP8ToP8Keyed(CONVERT_ARGS, const u8* palette, const u8* 
 void* __fastcall hal_BlitP4To32(CONVERT_ARGS, FORMAT_ARGS, const u8* palette, const u8* key, u8 paletteHasAlpha);
 void* __fastcall hal_BlitP8To32(CONVERT_ARGS, FORMAT_ARGS, const u8* palette, const u8* key, u8 paletteHasAlpha);
 void* __fastcall hal_Blit1555To32(u8* dst, u16 dstW, u16 dstH, const u16* src, u16 srcW, u16 srcH, FORMAT_ARGS, const u8* key,
-                                  u32 planeMode, const u32* alphaInfo);
+                                  u32 planeMode, const HalAlphaPlane* alphaInfo);
 void* __fastcall hal_BlitRGB24To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key);
 void* __fastcall hal_BlitRGBA32To32(CONVERT_ARGS, FORMAT_ARGS, u32 unused);
 void* __fastcall hal_BlitI4To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key, u32 flags);
 void* __fastcall hal_BlitI8To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key, u32 flags);
 void* __fastcall hal_BlitIA44To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key);
 void* __fastcall hal_BlitIA88To32(CONVERT_ARGS, FORMAT_ARGS, const u8* key);
-void* __fastcall hal_BlitI4AlphaPlaneTo32(CONVERT_ARGS, FORMAT_ARGS, u32 planeMode, const u32* alphaInfo);
-void* __fastcall hal_BlitI8AlphaPlaneTo32(CONVERT_ARGS, FORMAT_ARGS, u32 planeMode, const u32* alphaInfo);
+void* __fastcall hal_BlitI4AlphaPlaneTo32(CONVERT_ARGS, FORMAT_ARGS, u32 planeMode, const HalAlphaPlane* alphaInfo);
+void* __fastcall hal_BlitI8AlphaPlaneTo32(CONVERT_ARGS, FORMAT_ARGS, u32 planeMode, const HalAlphaPlane* alphaInfo);
 
 // d3dtex_ConvertImage for one level: indices for a paletted texture, else RGBA8.
 static void Convert(const ModernTex* t, u8* dst, u8** mip, const u8* palette, u8 alphaShift, const u32* key32)
@@ -51,7 +51,7 @@ static void Convert(const ModernTex* t, u8* dst, u8** mip, const u8* palette, u8
     const u8* key = (const u8*)key32;
     const u8* src = mip[0];
     const u16 w = t->w, h = t->h, sw = t->srcW, sh = t->srcH;
-    u32 alphaInfo[2] = {(fl & 0xc00) ? (u32)mip[1] : 0, alphaShift};
+    const HalAlphaPlane alphaInfo = {(fl & 0xc00) ? mip[1] : NULL, alphaShift};
     const u32 planeMode = 2 - ((fl & 0x800) != 0);
 
     hal_BlitSetInvertAlpha(0);
@@ -70,7 +70,7 @@ static void Convert(const ModernTex* t, u8* dst, u8** mip, const u8* palette, u8
         break;
     case HALTEX_RGBA16:
         hal_Blit1555To32(dst, w, h, (const u16*)src, sw, sh, RGBA8, (fl & 0xc00) ? NULL : key, (fl & 0xc00) ? planeMode : 0,
-                         (fl & 0xc00) ? alphaInfo : NULL);
+                         (fl & 0xc00) ? &alphaInfo : NULL);
         break;
     case HALTEX_RGBA32:
         if (fl & HALTEXF_ALPHA)
@@ -82,7 +82,7 @@ static void Convert(const ModernTex* t, u8* dst, u8** mip, const u8* palette, u8
         if (fl & HALTEXF_ALPHA)
             hal_BlitIA44To32(dst, w, h, src, sw, sh, RGBA8, NULL);
         else if (!(fl & HALTEXF_INTENSITY_A) && (fl & 0xc00))
-            hal_BlitI4AlphaPlaneTo32(dst, w, h, src, sw, sh, RGBA8, planeMode, alphaInfo);
+            hal_BlitI4AlphaPlaneTo32(dst, w, h, src, sw, sh, RGBA8, planeMode, &alphaInfo);
         else
             hal_BlitI4To32(dst, w, h, src, sw, sh, RGBA8, (fl & HALTEXF_INTENSITY_A) ? NULL : key, 0);
         break;
@@ -90,7 +90,7 @@ static void Convert(const ModernTex* t, u8* dst, u8** mip, const u8* palette, u8
         if (fl & HALTEXF_ALPHA)
             hal_BlitIA88To32(dst, w, h, src, sw, sh, RGBA8, NULL);
         else if (!(fl & HALTEXF_INTENSITY_A) && (fl & 0xc00))
-            hal_BlitI8AlphaPlaneTo32(dst, w, h, src, sw, sh, RGBA8, planeMode, alphaInfo);
+            hal_BlitI8AlphaPlaneTo32(dst, w, h, src, sw, sh, RGBA8, planeMode, &alphaInfo);
         else
             hal_BlitI8To32(dst, w, h, src, sw, sh, RGBA8, (fl & HALTEXF_INTENSITY_A) ? NULL : key, 0);
         break;

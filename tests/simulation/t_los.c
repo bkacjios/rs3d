@@ -11,7 +11,7 @@ int main(int argc,char**argv){
   h_malloc(4096,0); u16* tiles=h_malloc(W*W*2+4096,0); u8* recs=h_malloc(W*W*0x1e,0);
   for(int z=0;z<W;z++)for(int x=0;x<W;x++){ int i=z*W+x; tiles[i]=i; u8*r=recs+i*0x1e; memset(r,0,0x1e); s8 lo=127,hi=-128;
     for(int b=0;b<5;b++)for(int a=0;a<5;a++){ s8 h=(s8)hill(x*4+a,z*4+b); r[5+b*5+a]=h; if(h<lo)lo=h; if(h>hi)hi=h; } r[3]=lo; r[4]=hi; }
-  g_TileMap=tiles; g_TileRecords=recs; g_MapWidth=W; g_MapHeight=W; g_LevelBoxMinX=-40; g_LevelBoxMinZ=-40; g_LevelBoxMaxX=40; g_LevelBoxMaxZ=40; g_HeightBase=0; g_HeightScale=8;
+  g_WorldMap.tiles=tiles; g_WorldMap.recs=(void*)recs; g_MapWidth=W; g_MapHeight=W; g_LevelBoxMinX=-40; g_LevelBoxMinZ=-40; g_LevelBoxMaxX=40; g_LevelBoxMaxZ=40; g_HeightBase=0; g_HeightScale=8;
 
   LosFn O=(LosFn)0x4C9973; void*cache=(void*)0x7064A4;
   for(int cw=0;cw<2;cw++){ setcw(cw?0x007f:0x027f);

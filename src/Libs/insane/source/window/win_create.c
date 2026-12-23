@@ -48,7 +48,7 @@ static inline __attribute__((always_inline)) u32 Win_MapControlFlags(GuiWindow *
 
 // 00565ad0: label control (record 0x10 bytes, class proc 00565c1d).
 s32 __cdecl Win_CreateLabel(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                            s32 cookie, u32 flags)
+                            intptr_t cookie, u32 flags)
 {
     GuiWindow *win;
     s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_LABEL, 0, Win_MapControlFlags(parent, flags), 0, sizeof(GuiLabelCtl));
@@ -68,7 +68,7 @@ RE_HOOK(0x00565AD0, Win_CreateLabel);
 // 005645c0: frame control (record 0x24 bytes, class proc 00564739), window flag GWF_BACK always set. The owner
 // callback and cookie arguments are not stored (the frame proc reads the callback at +4, which stays 0).
 s32 __cdecl Win_CreateFrame(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                            s32 cookie, u32 flags, const GuiColors *colors, s32 lightIdx, s32 midIdx, s32 darkIdx)
+                            intptr_t cookie, u32 flags, const GuiColors *colors, s32 lightIdx, s32 midIdx, s32 darkIdx)
 {
     GuiWindow *win;
     s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_FRAME, 0, Win_MapControlFlags(parent, flags) | GWF_BACK, 0, sizeof(GuiFrameCtl));
@@ -89,7 +89,7 @@ RE_HOOK(0x005645C0, Win_CreateFrame);
 
 // 00564ca0: button control (record 0x28 bytes, class proc 00564e23). `text` / `key` go through Win_ButtonSetText.
 s32 __cdecl Win_CreateButton(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                             s32 cookie, u32 flags, const GuiColors *colors, const char *text, s32 key)
+                             intptr_t cookie, u32 flags, const GuiColors *colors, const char *text, s32 key)
 {
     GuiWindow *win;
     s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_BUTTON, 0, Win_MapControlFlags(parent, flags), 0, sizeof(GuiButtonCtl));
@@ -112,8 +112,8 @@ RE_HOOK(0x00564CA0, Win_CreateButton);
 // first, then to 0 from below (a count of 0 gives -1). The row layout is the one Win_RadioGroupProc recomputes on
 // reshape; the title height comes from the TEXT service (0 without a title).
 s32 __cdecl Win_CreateRadioGroup(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                                 s32 cookie, u32 flags, const GuiColors *colors, const char *title, s32 v28,
-                                 const char **items, s32 count, s32 v24, s32 selected)
+                                 intptr_t cookie, u32 flags, const GuiColors *colors, const char *title, s32 v28,
+                                 const char **items, s32 count, intptr_t v24, s32 selected)
 {
     GuiWindow *win;
     s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_RADIOGROUP, 0, Win_MapControlFlags(parent, flags), 0, sizeof(GuiRadioGroupCtl));
@@ -160,7 +160,7 @@ RE_HOOK(0x00563C10, Win_CreateRadioGroup);
 // it with n - first). The cell size and position are those of Win_PaletteProc's reshape, except that the cell size
 // is not raised to 1 here.
 s32 __cdecl Win_CreatePalette(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                              s32 cookie, u32 flags, const GuiColors *colors, s32 first, s32 count, s32 maxMarked, u8 *marks)
+                              intptr_t cookie, u32 flags, const GuiColors *colors, s32 first, s32 count, s32 maxMarked, u8 *marks)
 {
     GuiWindow *win;
     s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_PALETTE, 0, Win_MapControlFlags(parent, flags), 0, sizeof(GuiPaletteCtl));
@@ -195,7 +195,7 @@ RE_HOOK(0x00563130, Win_CreatePalette);
 // Win_ResolveRect with only the five relative-position flags mapped. Quirk kept: the window itself gets only the
 // "has parent" flag, the control flags go to the record only.
 s32 __cdecl Win_CreatePicture(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                              s32 cookie, u32 flags, const GuiColors *colors, const char *text, s32 fgIdx, s32 bgIdx,
+                              intptr_t cookie, u32 flags, const GuiColors *colors, const char *text, s32 fgIdx, s32 bgIdx,
                               u32 textFlags)
 {
     u32 wflags = parent != 0 ? GWF_IN_PARENT : 0;
@@ -236,10 +236,10 @@ RE_HOOK(0x005648D0, Win_CreatePicture);
 // capacity is `userSize` characters. With control flag 1 the field takes the focus (and starts with everything
 // selected unless it is empty).
 s32 __cdecl Win_CreateField(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                            s32 cookie, u32 flags, const GuiColors *colors, const char *str, s32 userSize)
+                            intptr_t cookie, u32 flags, const GuiColors *colors, const char *str, s32 userSize)
 {
     GuiWindow *win;
-    s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_FIELD, 0, Win_MapControlFlags(parent, flags), 0, userSize + 0x28);
+    s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_FIELD, 0, Win_MapControlFlags(parent, flags), 0, userSize + sizeof(GuiFieldCtl) + 4);
     if (r != 0)
         return r;
     GuiFieldCtl *ctl = win->classData;
@@ -266,7 +266,7 @@ RE_HOOK(0x005614D0, Win_CreateField);
 // 00565c70: dialog window (record 0x30 bytes, class proc 00565f4f). `bitmap` is the window's bitmap argument and, when
 // set, flag 1 (GWF_SURFACE_GIVEN). Margins 4+2; flag 0x80000 adds a close button.
 s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                             s32 cookie, u32 flags, const GuiColors *colors, InsaneBitmap *bitmap, const char *title)
+                             intptr_t cookie, u32 flags, const GuiColors *colors, InsaneBitmap *bitmap, const char *title)
 {
     u32 wf = bitmap != 0 ? GWF_SURFACE_GIVEN : 0;
     wf |= (flags & 0x4000) ? GWF_IN_CLIENT : 0;
@@ -314,7 +314,7 @@ s32 __cdecl Win_CreateDialog(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x
         Win_ActivatePrevious(win);
     if ((flags & 0x80000) != 0)
         Win_CreateButton(&ctl->closeButton, GCK_PUSH_BUTTON, win, -6, 5, ctl->titleBarH - 9, ctl->titleBarH - 9,
-                         GUI_NOTIFY_DIALOG_CLOSE, (s32)win, 0x1010, colors, (const char *)RE_ADDR(0x006D00FC), 0);
+                         GUI_NOTIFY_DIALOG_CLOSE, (intptr_t)win, 0x1010, colors, (const char *)RE_ADDR(0x006D00FC), 0);
     return ret;
 }
 RE_HOOK(0x00565C70, Win_CreateDialog);
@@ -325,7 +325,7 @@ RE_HOOK(0x00565C70, Win_CreateDialog);
 // choice as cookie) next to it: for kind 0x1f flags 0x1002 and a width computed from the button text, else 0xc00 with
 // size 0 (the layout does it). The button gets `buttonText` and `buttonKey`.
 s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                             s32 cookie, u32 flags, const GuiColors *colors, const char *buttonText, s32 buttonKey,
+                             intptr_t cookie, u32 flags, const GuiColors *colors, const char *buttonText, s32 buttonKey,
                              const char **items, s32 count, const s32 *keys)
 {
     u32 wf = Win_MapControlFlags(parent, flags) | ((flags & 8) ? GWF_CAPTURE : 0);
@@ -357,10 +357,10 @@ s32 __cdecl Win_CreateChoice(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x
         s32 t = g_svcText->GetWidth(g_guiFont, buttonText) + 3;
         s32 bw = t > w ? w : (t < h ? h : t);
         ctl->buttonW = bw;
-        return Win_CreateButton(&ctl->button, GCK_PUSH_BUTTON, win, 0, 0, bw, h, GUI_NOTIFY_CHOICE_BUTTON, (s32)win, 0x1002,
+        return Win_CreateButton(&ctl->button, GCK_PUSH_BUTTON, win, 0, 0, bw, h, GUI_NOTIFY_CHOICE_BUTTON, (intptr_t)win, 0x1002,
                                 colors, buttonText, buttonKey);
     }
-    return Win_CreateButton(&ctl->button, GCK_PUSH_BUTTON, win, 0, 0, 0, 0, GUI_NOTIFY_CHOICE_BUTTON, (s32)win, 0xc00, colors,
+    return Win_CreateButton(&ctl->button, GCK_PUSH_BUTTON, win, 0, 0, 0, 0, GUI_NOTIFY_CHOICE_BUTTON, (intptr_t)win, 0xc00, colors,
                             buttonText, buttonKey);
 }
 RE_HOOK(0x00562160, Win_CreateChoice);
@@ -369,7 +369,7 @@ RE_HOOK(0x00562160, Win_CreateChoice);
 // kind 0x28 horizontal / 0x29 vertical; `value` is clamped into 0 .. max (a value above max wins over a negative max);
 // the thumb is track * pageNum / pageDen long; an arrow click changes the value by `step`.
 s32 __cdecl Win_CreateScrollBar(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                                s32 cookie, u32 flags, const GuiColors *colors, s32 value, s32 max, s32 pageNum, s32 pageDen,
+                                intptr_t cookie, u32 flags, const GuiColors *colors, s32 value, s32 max, s32 pageNum, s32 pageDen,
                                 s32 step)
 {
     GuiWindow *win;
@@ -401,7 +401,7 @@ RE_HOOK(0x0055DA60, Win_CreateScrollBar);
 // "Drives" and "Goto..." and a filter choice in a row below the grid; the grid size follows from the window size and the
 // size of the font (cell = 18 characters wide).
 s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32 x, s32 y, s32 w, s32 h, GuiNotifyFn notify,
-                               s32 cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter)
+                               intptr_t cookie, u32 flags, const GuiColors *colors, DlgFileFilter *filter)
 {
     GuiWindow *win;
     s32 r = Win_Create(&win, parent, x, y, w, h, GUI_PROC_FILELIST, 0, Win_MapControlFlags(parent, flags), 0, sizeof(DlgFileList));
@@ -429,12 +429,12 @@ s32 __cdecl Win_CreateFileList(GuiWindow **out, s32 kind, GuiWindow *parent, s32
     if (l->cols < 1)
         l->cols = 1;
     Win_CreateScrollBar(&l->vscroll, 0x29, win, -2, m10 + m16 + 2, m16, -(m10 + m16 + 2) - 2, GUI_NOTIFY_FILELIST_SCROLL,
-                        (s32)win, 0x1800, colors, 0, 0x64, 0xa, 0x64, 1);
-    Win_CreateButton(&l->drivesButton, GCK_PUSH_BUTTON, win, 0, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_DRIVES, (s32)win, 0x140,
+                        (intptr_t)win, 0x1800, colors, 0, 0x64, 0xa, 0x64, 1);
+    Win_CreateButton(&l->drivesButton, GCK_PUSH_BUTTON, win, 0, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_DRIVES, (intptr_t)win, 0x140,
                      colors, "Drives", 0x4064);
-    Win_CreateButton(&l->gotoButton, GCK_PUSH_BUTTON, win, 0x14e, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_GOTO, (s32)win, 0x140,
+    Win_CreateButton(&l->gotoButton, GCK_PUSH_BUTTON, win, 0x14e, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_GOTO, (intptr_t)win, 0x140,
                      colors, "Goto...", 0x4067);
-    Win_CreateChoice(&l->filterChoice, GCK_SCROLL_TEXT, win, 0x29b, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_FILTER, (s32)win,
+    Win_CreateChoice(&l->filterChoice, GCK_SCROLL_TEXT, win, 0x29b, m10, 0x14d, m16, GUI_NOTIFY_FILELIST_FILTER, (intptr_t)win,
                      0x140, colors, "\x1c", 0x4066, filter->patterns, filter->count, 0);
     GuiWindow *choice = l->filterChoice;
     if (choice->proc != 0)

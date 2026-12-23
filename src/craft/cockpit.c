@@ -10,11 +10,15 @@
 //    right (m0,m3,m6), up (m1,m4,m7) and forward (m2,m5,m8).
 #include <math.h>
 #include "craft/craft_fn.h"
+#include "main/viewport.h"
 #include "main/sfx.h"
 #include "ai/ai.h"   // Obj_SetFlag10 / Obj_ClearFlag10
 #include "craft/cockpit_view.h"
+#include "world/level_actors.h"
 #include "main/camera.h"
 #include "main/frame_step.h"
+#include "world/world_map.h"
+#include "world/level_actors.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -132,7 +136,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
         sfxSize = -0.2f;
         sfxScale = 0.2f;
         if (clearance < scrapeHeight) {
-            if (Viewport_Camera(0)[2] != 3)
+            if (Viewport_Camera(0)->mode != 3)
                 Sfx_SpawnSurfaceImpact(cv->objId, &cv->body.frame.pos, sfxSize, 4.0f, -85.0f,
                                        0.05f, 0.2f, &zero, sfxScale);
             Craft_PlayScrapeSound(cv);
@@ -163,7 +167,7 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
 #endif
     }
     if (clearance < scrapeHeight) {
-        if (Viewport_Camera(0)[2] != 3)
+        if (Viewport_Camera(0)->mode != 3)
             Sfx_SpawnSurfaceImpact(cv->objId, &cv->body.frame.pos, sfxSize, 10.0f, 60.0f, 0.2f,
                                    0.5f, &zero, sfxScale);
         Craft_PlayScrapeSound(cv);
@@ -359,7 +363,7 @@ void __cdecl Craft_UpdateMatrix(CraftVars* cv)
         hal_MtxSetScale(&scale, 0.021875f, 0.021875f, 0.021875f);   // Falcon
     else
         hal_MtxSetScale(&scale, 0.0125f, 0.0125f, 0.0125f);
-    hal_MtxMul(m, &scale, ((HalMatrix*)(((u8*)(cv->inst)) + 0x28)));
+    hal_MtxMul(m, &scale, ModelInst_Matrix(cv->inst));
     CraftVars* p = Player_Craft(cv->player);
     p->eulerCopy[0] = cv->yaw;
     p->eulerCopy[1] = cv->pitch;
@@ -435,7 +439,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     } else {
         pitchIn = 0.0f;
     }
-    if (Viewport_Camera(p)[2] == 3 || Viewport_Camera(p)[2] == 2) {   // cockpit views
+    if (Viewport_Camera(p)->mode == 3 || Viewport_Camera(p)->mode == 2) {   // cockpit views
         turnIn = turnIn * 0.85f;
         pitchIn = pitchIn * 0.85f;
     }
@@ -447,7 +451,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     HalMatrix* m = &Player_Craft(p)->orient;
     Craft_TickWarningTimer(cv, dt);
 
-    if (g_PlayerDying != 0 && (Viewport_Camera(p)[0] & 0x80))
+    if (g_PlayerDying != 0 && (Viewport_Camera(p)->flags & CAMF_FREE_LOOK))
         return;
     if (Player_Craft(p)->statusFlags & CRAFTST_DYING) {
         Craft_UpdateDying(cv, dt);
@@ -534,8 +538,8 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
         }
     }
 
-    if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)[2] != 3 &&
-        Viewport_Camera(p)[2] != 2)
+    if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)->mode != 3 &&
+        Viewport_Camera(p)->mode != 2)
         bankPull = 0.0f;
     if ((rightDown && turnIn > 0.0f) || (!rightDown && turnIn < 0.0f))
         bankPull = 0.0f;
@@ -661,7 +665,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     u8 hit = Craft_Collide(cv, dt, &pitch0, &yaw0, &roll0, &groundHit);
     if (hit == 1) {
         g_AutoPitchActive = 0;
-        if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & 0x78)) {
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED | CRAFTST_INVULN))) {
             f32 damage = Craft_InCrashGrace(cv) ? 0.0f : 20.0f;
             cv->health = cv->health - damage;
             if (cv->health > 0.0f) {
@@ -687,7 +691,7 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     } else if (hit == 2) {
         g_AutoPitchActive = 0;
         Craft_PlayWindSound(cv);
-        if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & 0x78)) {
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_NO_CRASH) && !(Player_Craft(p)->statusFlags & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED | CRAFTST_INVULN))) {
             if (!groundHit) {
                 Craft_PlayCrashSound(cv, 1);
             } else {
@@ -791,8 +795,8 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     case 8:
 #endif
     case 0: case 1: case 2: case 5: case 6: case 7:
-        if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)[2] != 3 &&
-            Viewport_Camera(p)[2] != 2) {
+        if (!(g_PlayerCtrlFlags[p] & CTRLF_ALT_MODE) && Viewport_Camera(p)->mode != 3 &&
+            Viewport_Camera(p)->mode != 2) {
             // Pitch about a horizontal axis (perpendicular to the heading); near vertical
             // flight it blends into the craft's right axis.
             HalVec3 axis;
@@ -905,7 +909,7 @@ void __cdecl Craft_StopScrapeSound(CraftVars* cv)
 {
     if (cv->scrapeEmitterActive != 0) {
         cv->scrapeEmitterActive = 0;
-        sndRemoveEmitter(cv->scrapeEmitter);
+        sndRemoveEmitter(&cv->scrapeEmitter);
     }
 }
 RE_HOOK(0x0040E4CE, Craft_StopScrapeSound);
@@ -993,10 +997,10 @@ void __cdecl Craft_PlayScrapeSound(CraftVars* cv)
     cv->scrapeEmitterActive = 1;
     s32 surface = World_GetSurfaceType(cv->body.frame.pos.x, cv->body.frame.pos.z, g_HeightCache);
     if (surface == 1)
-        sndAddEmitter(cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.vel, 18.0f, 0.6f, 0xf, 0x7f,
+        sndAddEmitter(&cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.vel, 18.0f, 0.6f, 0xf, 0x7f,
                       0x7d, 0x50);
     else
-        sndAddEmitter(cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.vel, 18.0f, 0.6f, 0xf, 0x7e,
+        sndAddEmitter(&cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.vel, 18.0f, 0.6f, 0xf, 0x7e,
                       0x7d, 0x50);
 }
 RE_HOOK(0x00412441, Craft_PlayScrapeSound);
@@ -1008,7 +1012,7 @@ void __cdecl Craft_UpdateScrapeSound(CraftVars* cv)
         return;
     if (!(Player_Craft(cv->player)->statusFlags & CRAFTST_PLAYER))
         return;
-    snd3d_SetEmitter(cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.frame.fwd, 0x7d);
+    snd3d_SetEmitter(&cv->scrapeEmitter, &cv->body.frame.pos, &cv->body.frame.fwd, 0x7d);
 }
 RE_HOOK(0x00412514, Craft_UpdateScrapeSound);
 
@@ -1089,9 +1093,9 @@ u8 __cdecl Craft_Collide(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll,
         do {
             pts[0] = cv->body;
             for (i = 1; i < 6; i++)
-                Model_GetLocator(cv->inst, g_CollideLocators[i], 0, &pts[i].frame, 0, 0);
+                Model_GetLocator(cv->inst, Collide_Locator(i), 0, &pts[i].frame, 0, 0);
 
-            if (Viewport_Camera(0)[2] == 3) {
+            if (Viewport_Camera(0)->mode == 3) {
                 // Cockpit view: the zf probe moves along the craft's up axis
                 f32 r, u, f;
                 switch (cv->craftType) {
@@ -1297,7 +1301,7 @@ finish:
                     damage = 40.0f;
                 ObjHitMsg hit;
                 hit.sourceId = -1;
-                hit.unk_02 = 0xffff;
+                hit.shooterId = 0xffff;
                 hit.type = 0;
                 hit.damage = (result == 2) ? 500 : (u16)(s32)damage;
                 hit.pos = 0;
@@ -1331,7 +1335,7 @@ u16 __cdecl Craft_SweepObjects(ObjFrame* pt, HalVec3* delta, u16 selfId, f32 dt,
         struct {
             u16 unk_00;   // not set
             s16 answer;   // +2
-            s32 unk_04;
+            s32 health;   // not read
         } q;
         q.answer = -1;
         msg_SendToList(id, 0xb, &q);
@@ -1350,7 +1354,6 @@ RE_HOOK(0x004165BC, Craft_SweepObjects);
 #define g_LoopEventsC    RE_GLOBAL(0x00704D38, u32)    // g_LoopEvents
 #define g_CurPlayer      RE_GLOBAL(0x00704D34, u8)
 // Per-viewport fixed camera objects, stride 0x3e0 (the default chase camera of each player). [I]
-#define g_ViewCameras    (((u8*)(RE_ADDR(0x007065B8))))
 
 void __cdecl Secondary_FreeAll(void);   // xwing.c
 void __cdecl Speeder_NotifyCableCut(void);   // speeder.c
@@ -1385,7 +1388,7 @@ void __cdecl Craft_Explode(CraftVars* cv, s8 inWater)
     Craft_FreeAttached(cv);
     cv->attachedList = List_Create(NULL);
     Craft_ClampToGround(cv);
-    g_LoopFlagsC |= 0x100;
+    g_LoopFlagsC |= LOOP_NO_HUD;
     cv->statusFlags &= ~(CRAFTST_PLAYER | CRAFTST_DYING);
     cv->statusFlags |= CRAFTST_HIDDEN | CRAFTST_NO_SHADOW | CRAFTST_CRASHED;
     cv->invulnTimer = 0.5f;
@@ -1394,21 +1397,21 @@ void __cdecl Craft_Explode(CraftVars* cv, s8 inWater)
     cv->rollImpulseDecay = 0.0f;
 
     // Explosion view unless the player's own fixed camera is watching from elsewhere.
-    u16* cam = Viewport_Camera(cv->player);
+    Camera* cam = Viewport_Camera(cv->player);
     HalVec3 d;
-    d.x = cv->body.frame.pos.x - ((f32*)(cam))[4];
-    d.y = cv->body.frame.pos.y - ((f32*)(cam))[5];
-    d.z = cv->body.frame.pos.z - ((f32*)(cam))[6];
+    d.x = cv->body.frame.pos.x - cam->pos.x;
+    d.y = cv->body.frame.pos.y - cam->pos.y;
+    d.z = cv->body.frame.pos.z - cam->pos.z;
     f32 dist = hal_VecLength(&d);
-    u8* ownCamera = g_ViewCameras + cv->player * 0x3e0;
-    if (Viewport_Camera(cv->player)[2] == 3 || (!(cam[0] & 0x10) && cam[2] == 2 && dist < 0.75f)) {
+    Camera* ownCamera = &g_TrackCameras[cv->player][1];
+    if (Viewport_Camera(cv->player)->mode == 3 || (!(cam->flags & CAMF_NO_SNAP) && cam->mode == 2 && dist < 0.75f)) {
         Camera_StartExplodeView(cv);
-    } else if (((u8*)(cam)) != ownCamera) {
-        if (!(cam[0] & 0x10))
+    } else if (cam != ownCamera) {
+        if (!(cam->flags & CAMF_NO_SNAP))
             Camera_StartExplodeView(cv);
-        else if (cam[1] != 4)
+        else if (cam->type != CAMTYPE_BLEND)
             Camera_StartExplodeView(cv);
-        else if (*((u8**)(((u8*)(cam)) + 0xc0)) != ownCamera)
+        else if (cam->blendB != ownCamera)
             Camera_StartExplodeView(cv);
     }
 
@@ -1461,7 +1464,7 @@ void __cdecl Craft_Die(CraftVars* cv)
         return;
     Secondary_FreeAll();
     Speeder_NotifyCableCut();
-    g_LoopFlagsC |= 0x100;
+    g_LoopFlagsC |= LOOP_NO_HUD;
     cv->statusFlags &= ~CRAFTST_PLAYER;
     cv->statusFlags |= CRAFTST_DYING;
     if ((f32)(crt_rand() & 0x3f) / 64.0f < 0.5f)
@@ -1595,9 +1598,9 @@ void __cdecl Craft_UpdateCrashed(CraftVars* cv, f32 dt)
     Frame_Orthonormalize(&cv->body.frame);
     Frame_ToMatrix(&Player_Craft(player)->orient, &cv->body.frame, 1.0f);
     Craft_UpdateMatrix(cv);
-    u16* cam = Viewport_Camera(cv->player);
-    if (cam[2] == 4) {
-        f32* v = ((f32*)(((u8*)(Viewport_Camera(cv->player))) + 0xd8));
+    Camera* cam = Viewport_Camera(cv->player);
+    if (cam->mode == 4) {
+        f32* v = &Viewport_Camera(cv->player)->orbitYawRate;
         if (*v >= 0.0f) {
             *v = *v - 0.5f * Frame_Steps(dt);
             if (*v < 0.0f)
@@ -1625,7 +1628,7 @@ void __cdecl Craft_SettleOnGround(CraftVars* cv)
     Craft_ClampToGround(cv);
     if (g_LoopMode == 0) {
         g_CurPlayer = (u8)cv->player;
-        g_LoopEventsC |= 2;
+        g_LoopEventsC |= LOOPEV_PLAYER_DIED;
     }
 }
 RE_HOOK(0x004134BC, Craft_SettleOnGround);
@@ -1688,7 +1691,7 @@ RE_HOOK(0x0040E450, Craft_FreeAttached);
 // Quirk: the validity test is given the player index, not the effect handle.
 void __cdecl Craft_PlayForceEffect(CraftVars* cv, s32 effect)
 {
-    if ((g_GameInfoFlags1 & 0x20) || (g_GameInfoFlags1 & 0x40))
+    if ((g_GameInfoFlags1 & GAMEF_DEMO) || (g_GameInfoFlags1 & 0x40))
         return;
     if (g_LoopMode != 0)
         return;
@@ -1842,15 +1845,15 @@ void __cdecl Craft_Reset(CraftVars* cv)
     Craft_FreeAttached(cv);
     cv->attachedList = List_Create(NULL);
     // cheat bit 0x400 doubles this factor [I]
-    cv->damageScale = (g_PlayerCtrlFlags[cv->player] & 0x400) ? 2.0f : 1.0f;
-    cv->crashGrace = (g_SavedCheatFlags & 0x20000) ? 1.0f : 0.0f;
+    cv->damageScale = (g_PlayerCtrlFlags[cv->player] & CTRLF_ADV_BLASTERS) ? 2.0f : 1.0f;
+    cv->crashGrace = (g_SavedCheatFlags & CTRLF_ADV_SHIELD) ? 1.0f : 0.0f;
     cv->unk_188 = 0.0f;
     cv->explodeTimer = 0.0f;
     cv->unk_17c = 0.0f;
     Camera_Setup(cv->player, cv->craftType, &cv->body);
     Craft_ClearGroundBlend();
     Craft_ClearKnockback(cv);
-    g_LoopFlagsC &= ~0x100u;
+    g_LoopFlagsC &= ~LOOP_NO_HUD;
     Craft_ResetControls(cv);
     Craft_ResetGlobals();
     // Ground craft (types 3, 4) never use the roll button.
@@ -1879,7 +1882,7 @@ void __cdecl Craft_OnHit(CraftVars* cv, ObjHitMsg* hit)
     if (g_PlayerDying || g_MissionOver)
         return;
     if ((g_PlayerCtrlFlags[cv->player] & CTRLF_NO_CRASH) ||
-        (Player_Craft(cv->player)->statusFlags & 0x78))
+        (Player_Craft(cv->player)->statusFlags & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED | CRAFTST_INVULN)))
         return;
 
     if (at) {
@@ -1951,34 +1954,12 @@ RE_HOOK(0x00413AD6, Craft_OnHit);
 // ---------------------------------------------------------------------------------------------
 // Start position (0x0040e765, 0x0040eaea)
 
-// Level actor fields read by the start code (records of g_LevelActors, see types/40_mission.h).
-typedef struct StartActor StartActor;
-struct StartActor {
-    u16  type;          // +0x00 2 = checkpoint (respawn point)
-    u8   pad_02[0xe];
-    HalVec3 pos;        // +0x10
-    HalVec3 euler;      // +0x1c rotations about x, y, z in degrees
-    u8   pad_28[0x38];
-    s32  flag;          // +0x60 checkpoint: game flag that must be set (0 none)
-    s32  counter;       // +0x64 checkpoint: game counter ... (0 none)
-    s32  counterMin;    // +0x68 ... that must be >= this
-    u8   pad_6c[0x18];
-    f32  flightMinY;    // +0x84 player_StartPosition: altitude band (used when min < max)
-    f32  flightMaxY;    // +0x88
-    f32  border;        // +0x8c inset of the level box
-};
-typedef struct ActorTable ActorTable;
-struct ActorTable {
-    u32 count;
-    StartActor** actors;
-};
-#define g_LevelActors    RE_GLOBAL(0x00704040, ActorTable*)
 #define g_GameFlags      RE_ARRAY(0x0070547F, u8)      // indexed 1..0x80
 #define g_GameCounters   RE_ARRAY(0x0070525C, s32)     // indexed 1..0x80
-#define g_LevelBoxMinX   RE_GLOBAL(0x00703FC0, f32)
-#define g_LevelBoxMaxX   RE_GLOBAL(0x00703FC4, f32)
-#define g_LevelBoxMinZ   RE_GLOBAL(0x00703FCC, f32)
-#define g_LevelBoxMaxZ   RE_GLOBAL(0x00703FD0, f32)
+#define g_LevelBoxMinX   g_WorldMap.boxMinX
+#define g_LevelBoxMaxX   g_WorldMap.boxMaxX
+#define g_LevelBoxMinZ   g_WorldMap.boxMinZ
+#define g_LevelBoxMaxZ   g_WorldMap.boxMaxZ
 RE_FUNC(0x004CBA48, StartActor*, __cdecl, Actor_Find, (const char* name));
 
 // 0x0040eaea: the nearest enabled checkpoint (actor type 2) to pos, or null. A checkpoint is
@@ -1988,13 +1969,13 @@ StartActor* __cdecl Craft_FindCheckpoint(f32* pos)
 {
     f32 best = 1.0e7f;
     StartActor* found = NULL;
-    for (u32 i = 0; i < g_LevelActors->count; i++) {
+    for (u32 i = 0; i < g_LevelActors->numActors; i++) {
         if (g_LevelActors->actors[i]->type != 2)
             continue;
-        StartActor* a = g_LevelActors->actors[i];
-        if (a->flag != 0 && g_GameFlags[a->flag] == 0)
+        StartActor* a = (StartActor*)g_LevelActors->actors[i];
+        if (a->gate.flag != 0 && g_GameFlags[a->gate.flag] == 0)
             continue;
-        if (a->counter != 0 && g_GameCounters[a->counter] < a->counterMin)
+        if (a->gate.counter != 0 && g_GameCounters[a->gate.counter] < a->gate.counterMin)
             continue;
         HalVec3 d;
         d.x = pos[0] - a->pos.x;
@@ -2079,17 +2060,18 @@ RE_HOOK(0x0040E765, Craft_PlaceAtStart);
 // Cockpit model of the first-person view (0x0040d660..0x0040e38b), types in craft/cockpit_view.h.
 
 #include "craft/craft_ctrl.h"   // ACT_*
+RE_VAR_DEF(0x00645A3C, 0x4, CockpitVars *, g_Cockpit);
 
-RE_FUNC(0x0047A3AB, void, __cdecl, Hud_SetupFace, (void* face, HalObject** obj, s8 flag));
+RE_FUNC(0x0047A3AB, void, __cdecl, Hud_SetupFace, (void* face, ModelNamedObj* obj, s8 flag));
 RE_FUNC(0x0047A664, void, __cdecl, Hud_SetText, (void* face, u16 material, u8* colour));
 RE_FUNC(0x004D9D56, u32, __cdecl, Player_GetCraftType, (s32 player));
-#define g_ParticleSprites RE_GLOBAL(0x00704CC4, u16*)
+RE_VAR(0x00704CC4, u16 *, g_ParticleSprites);
 u8 __cdecl Secondary_IsType4Active(void);   // xwing.c
 RE_FUNC(0x004706D7, ModelInst*, __cdecl, Model_CreateInst, (const char* name));
 void __cdecl Model_FreeInst(ModelInst* inst);   // src/main/object.c
 void __cdecl Model_SetDrawFlags(ModelInst* inst, void* objList, u32 set, u32 clear);   // src/main/object.c
 u8 __cdecl Secondary_GetAmmo(void);         // xwing.c
-void* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/main/object.c
+ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);   // src/main/object.c
 
 static const char k_cockpitFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\cockpit.c";
 
@@ -2147,7 +2129,7 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
         ck->inst = Model_CreateInst(g_CockpitModels[Player_GetCraftType(ck->player)]);
         if (ck->inst == NULL)
             Assert_Fail("cv->cockpit_inst != NULL", k_cockpitFile, 0x180);
-        hal_MtxIdentity(&((ModelNode*)((u8*)ck->inst + 0xc))->local);
+        hal_MtxIdentity(&ck->inst->nodes[0].local);
         List_Insert(g_ObjListIds[10], obj);
         Model_SetDrawFlags(ck->inst, NULL, 0x10008, 0);
         ck->sway.x = 0.0f;
@@ -2156,7 +2138,7 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
         ck->hideTimer = 0.0f;
         g_CockpitHideTimer = ck->hideTimer;
         g_Cockpit = ck;
-        hal_MtxIdentity(&((ModelNode*)((u8*)ck->inst + 0xc))->local);
+        hal_MtxIdentity(&ck->inst->nodes[0].local);
         Cockpit_InitLights(ck, (u8)Player_GetCraftType(ck->player));
         break;
 
@@ -2218,7 +2200,7 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
         hal_MtxSetScale(&sc, scale, scale, scale);
         hal_MtxMul(&m, &sc, &m);   // as in the original: out is the first input
         m.t = pos;
-        ((ModelNode*)((u8*)ck->inst + 0xc))->local = m;
+        ck->inst->nodes[0].local = m;
         Cockpit_UpdateLights(ck, (u8)Player_GetCraftType(p), *dt);
         break;
     }
@@ -2227,17 +2209,17 @@ s32 __cdecl Cockpit_Handler(GameObj* obj, s16 msg, void* data)
         s32 p = ck->player;
         CraftVars* cv = Player_Craft(p);
         f32 t = ck->hideTimer;
-        if (Viewport_ActiveCamera(p)->mode == 3 && (g_PlayerCtrlFlags[p] & 0x20) &&
+        if (Viewport_ActiveCamera(p)->mode == 3 && (g_PlayerCtrlFlags[p] & CTRLF_COCKPIT) &&
             !(cv->statusFlags & CRAFTST_HIDDEN) && !(t < 0.0f || t > 0.0f) &&
             (!Secondary_IsType4Active() || !Secondary_GetAmmo() || !(cv->statusFlags & CRAFTST_PLAYER))) {
             g_CockpitClipFar = g_CockpitFarZ[Player_GetCraftType(p)];
             g_CockpitClipNear = g_CockpitNearZ[Player_GetCraftType(p)];
-            // Link the model at the head of the draw list (DrawMsgArgs[3]).
-            void*** list = (void***)((void**)data)[3];
+            // Link the model at the head of the draw list (DrawMsgArgs).
+            HalNode** list = ((DrawMsgArgs*)data)->drawList[VPLIST_COCKPIT];
             ck->inst->drawNext = *list;
             if (ck->inst->drawNext != NULL)
-                ((void**)ck->inst->drawNext)[1] = &ck->inst->drawNext;
-            *list = &ck->inst->drawNext;
+                ((ModelNode*)ck->inst->drawNext)->drawPrev = &ck->inst->drawNext;
+            *list = (HalNode*)&ck->inst->drawNext;
         }
         break;
     }
@@ -2257,12 +2239,12 @@ void __cdecl Cockpit_InitLights(CockpitVars* ck, u8 craftType)
     if (defs == NULL)
         return;
     ck->numLights = 0;
-    for (u8 i = 0; defs[i].name != NULL; i++) {
-        HalObject** o = Cockpit_FindNamed((char*)defs[i].name);
+    for (u8 i = 0; defs[i].name != 0; i++) {
+        ModelNamedObj* o = Cockpit_FindNamed(RE_IMAGE_PTR(defs[i].name));
         if (o == NULL)
             continue;
         Hud_SetupFace(ck->lights[ck->numLights], o, 1);
-        ck->lightTimer[ck->numLights] = g_CockpitBlink[defs[i].blink][0];
+        ck->lightTimer[ck->numLights] = g_CockpitBlink[defs[ck->numLights].blink][0];
         ck->lightPhase[ck->numLights] = 0;
         ck->numLights++;
     }
@@ -2292,7 +2274,7 @@ void __cdecl Cockpit_UpdateLights(CockpitVars* ck, u8 craftType, f32 dt)
         case 2: alpha = 0xff; break;
         case 3: alpha = (u8)(s32)(f * 255.0f); break;
         }
-        switch (defs[i].name[5]) {
+        switch (((const char*)RE_IMAGE_PTR(defs[i].name))[5]) {
         case 'r': colour = g_CockpitRed; break;
         case 'g': colour = g_CockpitGreen; break;
         case 'w': colour = g_CockpitWhite; break;
@@ -2307,16 +2289,16 @@ void __cdecl Cockpit_UpdateLights(CockpitVars* ck, u8 craftType, f32 dt)
 RE_HOOK(0x0040E09D, Cockpit_UpdateLights);
 
 // 0x0040e33a: a named mesh of the cockpit model (Model_FindNamed2C).
-HalObject** __cdecl Cockpit_FindNamed(char* name)
+ModelNamedObj* __cdecl Cockpit_FindNamed(char* name)
 {
-    return (HalObject**)Model_FindNamed2C(g_Cockpit->inst, name);
+    return Model_FindNamed2C(g_Cockpit->inst, name);
 }
 RE_HOOK(0x0040E33A, Cockpit_FindNamed);
 
 // 0x0040e354: the cockpit model's matrix (radar).
 void __cdecl Cockpit_GetMatrix(HalMatrix* out)
 {
-    *out = ((ModelNode*)((u8*)g_Cockpit->inst + 0xc))->local;
+    *out = g_Cockpit->inst->nodes[0].local;
 }
 RE_HOOK(0x0040E354, Cockpit_GetMatrix);
 
@@ -2327,3 +2309,12 @@ void __cdecl Cockpit_GetClipRange(f32* nearZ, f32* farZ)
     *farZ = g_CockpitClipFar;
 }
 RE_HOOK(0x0040E371, Cockpit_GetClipRange);
+
+RE_VAR_DATA(0x005E9080, 0x24, CockpitLightDef*[9], g_CockpitLights,
+{
+    (CockpitLightDef*)RE_ADDR(0x005E8E90), (CockpitLightDef*)RE_ADDR(0x005E8EC8),
+    (CockpitLightDef*)RE_ADDR(0x005E8F00), (CockpitLightDef*)RE_ADDR(0x005E8F38),
+    (CockpitLightDef*)RE_ADDR(0x005E8F70), (CockpitLightDef*)RE_ADDR(0x005E8FA0),
+    (CockpitLightDef*)RE_ADDR(0x005E8FD0), (CockpitLightDef*)RE_ADDR(0x005E9000),
+    (CockpitLightDef*)RE_ADDR(0x005E9038),
+});

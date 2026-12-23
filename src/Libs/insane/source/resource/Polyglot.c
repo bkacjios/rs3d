@@ -18,14 +18,19 @@
 static const char kSrcFile[] = "F:\\btm\\insane\\source\\resource\\Polyglot.c";
 
 // ---- original globals -------------------------------------------------------------------------
-#define g_polyMemory        RE_GLOBAL(0x006CF62C, MemoryVtbl *)
-#define g_polyFile          RE_GLOBAL(0x006CF630, FilioVtbl *)     // "FILE.io"
-#define g_polyDefaultTable  RE_GLOBAL(0x006CF634, PolyglotTable *)
-#define g_polyHost          RE_GLOBAL(0x006CF638, LecShareHost *)
-#define g_polyHostParam     RE_GLOBAL(0x006CF63C, void *)
+RE_VAR(0x006CF62C, MemoryVtbl *, g_polyMemory);
+RE_VAR_DEF(0x006CF62C, 0x4, MemoryVtbl *, g_polyMemory);
+RE_VAR(0x006CF630, FilioVtbl *, g_polyFile);  // "FILE.io"
+RE_VAR_DEF(0x006CF630, 0x4, FilioVtbl *, g_polyFile);
+RE_VAR(0x006CF634, PolyglotTable *, g_polyDefaultTable);
+RE_VAR_DEF(0x006CF634, 0x4, PolyglotTable *, g_polyDefaultTable);
+RE_VAR(0x006CF638, LecShareHost *, g_polyHost);
+RE_VAR_DEF(0x006CF638, 0x4, LecShareHost *, g_polyHost);
+RE_VAR(0x006CF63C, void *, g_polyHostParam);
+RE_VAR_DEF(0x006CF63C, 0x4, void *, g_polyHostParam);
 
-#define g_polyModuleTable   RE_ARRAY(0x006392A8, void *)           // LECMODULE=insane_polyglot
-#define g_polyTable         RE_ARRAY(0x006392B8, void *)           // POLYGLOT=insane_polyglot (PolyglotVtbl)
+RE_VAR(0x006392A8, void *[4], g_polyModuleTable);  // LECMODULE=insane_polyglot
+RE_VAR(0x006392B8, void *[4], g_polyTable);  // POLYGLOT=insane_polyglot (PolyglotVtbl)
 #define kNameModule         RE_ARRAY(0x006392C8, char)             // "LECMODULE=insane_polyglot"
 #define kNamePolyglot       RE_ARRAY(0x006392E4, char)             // "POLYGLOT=insane_polyglot"
 
@@ -126,7 +131,7 @@ s32 __cdecl Polyglot_Load(PolyglotTable **table, const char *fileName)
         t->count++;
     } while (p < t->data - 1 + size);
 
-    t->lines = (char **)g_polyMemory->Alloc(t->count * 4, kSrcFile, 0xF0);
+    t->lines = (char **)g_polyMemory->Alloc(t->count * sizeof *t->lines, kSrcFile, 0xF0);
     p = t->data;
     s32 n = 0;
     do {
@@ -143,7 +148,7 @@ s32 __cdecl Polyglot_Load(PolyglotTable **table, const char *fileName)
         p = cr + 2;
     } while (p < t->data - 1 + size);
 
-    game_qsort(t->lines, t->count, 4, (int(__cdecl *)(const void *, const void *))Polyglot_CompareKeys);
+    game_qsort(t->lines, t->count, sizeof *t->lines, (int(__cdecl *)(const void *, const void *))Polyglot_CompareKeys);
     return 0;
 }
 RE_HOOK(0x00550E4D, Polyglot_Load);
@@ -209,7 +214,7 @@ const char *__cdecl Polyglot_Translate(PolyglotTable *table, const char *s)
     if (slash)
         *slash = '\0';
     game_strupr(key);
-    char **hit = (char **)game_bsearch(&keyPtr, table->lines, table->count, 4,
+    char **hit = (char **)game_bsearch(&keyPtr, table->lines, table->count, sizeof *table->lines,
                                        (int(__cdecl *)(const void *, const void *))Polyglot_CompareKeys);
     if (!hit)
         return def;
@@ -232,3 +237,13 @@ s32 __cdecl Polyglot_SetOption(PolyglotTable *table, s32 option, s32 value)
     return 0;
 }
 RE_HOOK(0x00551354, Polyglot_SetOption);
+
+RE_VAR_DATA(0x006392A8, 0x10, void *[4], g_polyModuleTable,
+{
+    (void*)Polyglot_Register, (void*)Polyglot_Unregister, (void*)Polyglot_Startup, (void*)Polyglot_Shutdown,
+});
+
+RE_VAR_DATA(0x006392B8, 0x10, void *[4], g_polyTable,
+{
+    (void*)Polyglot_Load, (void*)Polyglot_Unload, (void*)Polyglot_Translate, (void*)Polyglot_SetOption,
+});

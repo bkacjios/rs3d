@@ -1,0 +1,78 @@
+# Functions that differ from the original in the automatic test: name, "ok" (looked at, harmless) or "open" (not explained), why.
+# --- the original's return value is whatever the register held: the function returns nothing
+JpegDec_ParseDQT ok returns nothing
+JpegDec_ParseSOF ok returns nothing
+JpegDec_BuildHuffTable ok returns nothing
+JpegDec_Init ok returns nothing
+JpegDec_ComputeMcus ok returns nothing
+FettField_Draw ok returns nothing
+FettNavMap_Draw ok returns nothing
+FettAnim_Draw ok returns nothing
+FettMapNode_Draw ok returns nothing
+FettObject_DrawOne ok returns nothing
+FettAnim_ChooseFileDialog ok returns nothing
+FettDb_ReadRecordRefImpl ok returns nothing
+hal_MaterialReload ok the upper half of the returned u16 is junk
+Actor_SpawnAlt ok the upper half of the returned u16 is junk
+hwIsActive ok passes on a value the called original leaves undefined
+SpeechPlayer_Exit ok the lock's return value is junk in the original and unused
+SpeechPlayer_Play ok the lock's return value is junk in the original and unused
+SpeechPlayer_SetMix ok the lock's return value is junk in the original and unused
+JoyMod_GetFullState ok Ctrl_GetPovButtons leaves its result undefined on one path
+# --- temporary values: static variables in the original, locals in ours
+MouseMod_Update ok the new position is in static variables that nothing else reads
+dataGetMacro ok search key in static variables
+dataGetSample ok search key in static variables
+dataGetCurve ok search key in static variables
+dataGetKeymap ok search key in static variables
+dataGetLayer ok search key in static variables
+dataGetFX ok search key in static variables
+# --- the same work in another order, or through another function
+FettRadio_Refresh ok the original measures the larger text a second time
+FettText_Draw ok the text service is read before it is needed
+LogWin_Create ok order of the GetSystemMetrics calls
+hal_HookInit ok winmm is loaded with GetProcAddress
+hwCpuHasMMX ok the tester compares the junk above the returned byte
+HighScores_Load ok own file functions
+HighScores_Save ok own file functions
+HAL_GetAppName ok own file functions
+re_AssertFail ok own file functions
+re_CrtMessageWindow ok own file functions
+hwdExit ok own free()
+Bundle_AskInsertDisk ok own printf
+Trooper_UpdateMove ok another copy of the constant vector 0,0,1
+TankDroid_UpdateMove ok another copy of the constant vector 0,0,1
+Font_SetLayerColour ok text of the assertion
+Falcon_FindNodes ok a missing node is stored before the assertion, not after
+Awing_Init ok a missing node is stored before the assertion, not after
+Speeder_Init ok a missing node is stored before the assertion, not after
+Slider_Alloc ok the structure is larger (its shadow was cut short in the original)
+Timer_DispatchDeferred ok longjmp
+FettGui_FontsProc open -
+# --- rounding: the last bit of a float, or a truncated value one lower
+hal_MtxInverse ok rounding
+salInvertMatrix ok rounding
+salCalcVolume ok rounding
+Hud_DrawHealth ok rounding
+Missile_Turn ok rounding
+TileCache_GetOutside ok only for a cell inside the map, for which it is never called
+AiMove_UpdateFollow ok the last bits of tiny floats
+Radar_DrawPointer ok the test computes in double precision, Direct3D sets the game to single; copying the double rounding makes the arc get stuck at segment borders
+light_ShadeVertices ok next to nothing (denormal floats) or nothing at all
+# --- values that the game never has: the test's memory is random
+Backdrop_DecodeTiles ok the texture's name pointer always points to texName, which ours writes directly
+FettScroll_Refresh ok a font number with more digits than the text buffer holds
+Bundle_HashName ok toupper of letters outside ASCII with a random locale; the game's is always "C"
+Timer_Tick ok registers saved by setjmp
+StdFile_Gets ok a read that reports a byte without writing one
+Bl16_BuildOffsetTables ok lists longer than their arrays, which run into the next ones
+Bl16_DecodeHalfRes8 ok heights above 65535 and buffers that overlap; no callers
+Gsm_DecodeFrame ok a grid position above 3 writes outside the 40 samples; the format has 2 bits for it
+HighScores_Insert ok medals above 3 count outside the array
+Starfield_BuildMesh ok ours reads the picture's size first, also in the modes that do not use it
+Cockpit_InitLights ok more than 6 lights, which run into the count after the array; no craft has more
+App_SelectVideoDevice ok the empty default name is a variable in the original, which the test fills
+# --- a limit of the test
+d3d_DrawQuad ok it cannot know how many bytes a device call inside the original d3d_ClipTriangle pops
+Cache_DebugDump ok the "extra" arguments are what earlier calls left on the stack
+FileList_ScrollIntoView ok without a scroll bar function it returns 0, the original a leftover that nobody reads

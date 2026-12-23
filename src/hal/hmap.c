@@ -6,9 +6,12 @@
 RE_FUNC(0x005846F0, void*, __stdcall, gsys_malloc, (u32 size, u32 flags));
 RE_FUNC(0x00584960, void, __stdcall, gsys_free, (void* ptr));
 
-#define g_hmapBufA RE_GLOBAL(0x0072b570, void*)   // 0x144 bytes
-#define g_hmapBufB RE_GLOBAL(0x0072b564, void*)   // 0x510 bytes
-#define g_hmapBufC RE_GLOBAL(0x0072b56c, void*)   // 0x3cc bytes
+RE_VAR(0x0072B570, void *, g_hmapBufA);  // 0x144 bytes
+RE_VAR_DEF(0x0072B570, 0x4, void *, g_hmapBufA);
+RE_VAR(0x0072B564, f32 *, g_hmapBufB);  // 0x510 bytes
+RE_VAR_DEF(0x0072B564, 0x4, f32 *, g_hmapBufB);
+RE_VAR(0x0072B56C, f32 *, g_hmapBufC);  // 0x3cc bytes
+RE_VAR_DEF(0x0072B56C, 0x4, f32 *, g_hmapBufC);
 
 // 00583880: returns 1 on success; on failure frees what was allocated and returns 0.
 u32 hmap_Init(void)

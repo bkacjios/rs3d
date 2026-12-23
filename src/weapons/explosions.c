@@ -72,7 +72,7 @@ void __cdecl Explosion_SpawnSmall(HalVec3* pos)
     EffectParams p;
     p.pos = pos;
     p.size = 1.0f;
-    if (Obj_Create(((void*)(Explosion_Handler)), &p, 1, 10) == 0xffff)
+    if (Obj_Create(((void*)(Explosion_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x1d9);
 }
 RE_HOOK(0x004C2D50, Explosion_SpawnSmall);
@@ -84,7 +84,7 @@ void __cdecl Explosion_Spawn(HalVec3* pos, f32 scale)
     p.pos = pos;
     p.size = scale;
     p.growth = scale;
-    if (Obj_Create(((void*)(Explosion_Handler)), &p, 1, 10) == 0xffff)
+    if (Obj_Create(((void*)(Explosion_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x1e8);
 }
 RE_HOOK(0x004C300B, Explosion_Spawn);
@@ -96,8 +96,8 @@ s32 __cdecl Explosion_Handler(GameObj* obj, s16 msg, void* data)
     switch ((u16)msg) {
     case MSG_CREATE: {
         EffectParams* p = (EffectParams*)data;
-        v->sprite.flags = 0x100;
-        v->sprite.flags |= (u16)(crt_rand() & 0x1c00);
+        v->sprite.flags = HALSPR_TRANSLUCENT;
+        v->sprite.flags |= (u16)(crt_rand() & HALSPR_RANDOM_FLIP);
         f32 r = Effect_RandomSize(p->size);
         v->sprite.height = r;
         v->sprite.width = r;
@@ -114,8 +114,8 @@ s32 __cdecl Explosion_Handler(GameObj* obj, s16 msg, void* data)
         }
         break;
     case MSG_DRAW: {
-        u8* args = (u8*)data;
-        if (!(u8)hal_SphereInView(*(void**)args, NULL, &v->pos, 1.0f, NULL))
+        DrawMsgArgs* args = data;
+        if (!(u8)hal_SphereInView(args->view, NULL, &v->pos, 1.0f, NULL))
             break;
         v->sprite.sprite = g_ExplosionTex[(s32)v->frame];
         // Past the middle of a frame (but not in the last one) the in-between frame is shown.
@@ -145,7 +145,7 @@ void __cdecl Fireball_Spawn(HalVec3* pos, f32 size)
     p.growth = size * 0.85f;
     p.kind = 0;
     p.colour = NULL;
-    if (Obj_Create(((void*)(Fireball_Handler)), &p, 1, 10) == 0xffff)
+    if (Obj_Create(((void*)(Fireball_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x1f8);
 }
 RE_HOOK(0x004C3068, Fireball_Spawn);
@@ -159,7 +159,7 @@ void __cdecl Fireball_SpawnEx(HalVec3* pos, f32 size, f32 growth, const u8* colo
     p.growth = growth;
     p.kind = 1;
     p.colour = colour;
-    if (Obj_Create(((void*)(Fireball_Handler)), &p, 1, 10) == 0xffff)
+    if (Obj_Create(((void*)(Fireball_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x208);
 }
 RE_HOOK(0x004C3534, Fireball_SpawnEx);
@@ -171,8 +171,8 @@ s32 __cdecl Fireball_Handler(GameObj* obj, s16 msg, void* data)
     switch ((u16)msg) {
     case MSG_CREATE: {
         EffectParams* p = (EffectParams*)data;
-        v->sprite.flags = 0x300;
-        v->sprite.flags |= (u16)(crt_rand() & 0x1c00);
+        v->sprite.flags = HALSPR_TRANSLUCENT | HALSPR_OWN_COLOUR;
+        v->sprite.flags |= (u16)(crt_rand() & HALSPR_RANDOM_FLIP);
         v->sprite.rgba[2] = 0xff;
         v->sprite.rgba[1] = 0xff;
         v->sprite.rgba[0] = 0xff;
@@ -230,8 +230,8 @@ s32 __cdecl Fireball_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case MSG_DRAW: {
-        u8* args = (u8*)data;
-        if (!(u8)hal_SphereInView(*(void**)args, NULL, &v->pos, 1.0f, NULL))
+        DrawMsgArgs* args = data;
+        if (!(u8)hal_SphereInView(args->view, NULL, &v->pos, 1.0f, NULL))
             break;
         if (v->kind != 1)
             v->sprite.sprite = g_FireballTex[(s32)v->frame % 6];
@@ -258,7 +258,7 @@ void __cdecl Flash_Spawn(HalVec3* pos, f32 size, const u8* rgba)
     p.pos = pos;
     p.size = size;
     p.rgba = rgba;
-    if (Obj_Create(((void*)(Flash_Handler)), &p, 1, 10) == 0xffff)
+    if (Obj_Create(((void*)(Flash_Handler)), &p, OBJF_SMALL_MEM, 10) == 0xffff)
         Assert_Fail("tmp_id != NODE_NIL", kExplosionsFile, 0x216);
 }
 RE_HOOK(0x004C359B, Flash_Spawn);
@@ -270,8 +270,8 @@ s32 __cdecl Flash_Handler(GameObj* obj, s16 msg, void* data)
     switch ((u16)msg) {
     case MSG_CREATE: {
         FlashParams* p = (FlashParams*)data;
-        v->sprite.flags = 0x300;
-        v->sprite.flags |= (u16)(crt_rand() & 0x1c00);
+        v->sprite.flags = HALSPR_TRANSLUCENT | HALSPR_OWN_COLOUR;
+        v->sprite.flags |= (u16)(crt_rand() & HALSPR_RANDOM_FLIP);
         *(u32*)&v->sprite.unk_14[8] = 0;   // +0x1c
         v->sprite.rgba[0] = p->rgba[0];
         v->sprite.rgba[1] = p->rgba[1];
@@ -304,8 +304,8 @@ s32 __cdecl Flash_Handler(GameObj* obj, s16 msg, void* data)
         break;
     }
     case MSG_DRAW: {
-        u8* args = (u8*)data;
-        if ((u8)hal_SphereInView(*(void**)args, NULL, &v->pos, 1.0f, NULL))
+        DrawMsgArgs* args = data;
+        if ((u8)hal_SphereInView(args->view, NULL, &v->pos, 1.0f, NULL))
             View_PushSprite(&v->sprite, &v->pos, args);
         break;
     }

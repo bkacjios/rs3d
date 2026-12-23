@@ -8,11 +8,12 @@ RE_FUNC(0x005A3C30, char*, __cdecl, CRT_getenv, (const char* name));
 RE_FUNC(0x005A3EE0, int, __cdecl, CRT_putenv, (const char* str));
 
 #define g_glideModeLists  ((u8*)RE_ADDR(0x006D12FA))    // per board 0xc bytes (2 GlideModeEntry; a third spills into the next board)
-#define g_glideDll        (*(HMODULE*)RE_ADDR(0x006D132C))
+RE_VAR(0x006D132C, HMODULE, g_glideDll);
+RE_VAR_DEF(0x006D132C, 0x4, HMODULE, g_glideDll);
+RE_VAR_DEF(0x006D1330, 0x1e4, void *[121], g_glideSlots);
 #define g_glideDllLoaded  (*(u8*)RE_ADDR(0x006D1514))
 u8 glide_IsDllPresent(void);
 s32 glide_LoadDll(void);
-#define g_glideFirstSlot  ((void**)RE_ADDR(0x006D1330))
 
 // 00576850: is glide2x.dll anywhere on the search path?
 u8 glide_IsDllPresent(void)
@@ -250,7 +251,7 @@ s32 glide_LoadDll(void)
         return 0;
     for (u32 i = 0; i < 121; i++) {
         void* p = (void*)GetProcAddress(g_glideDll, k_glideExports[i]);
-        g_glideFirstSlot[i] = p;
+        g_glideSlots[i] = p;
         if (p == NULL)
             return 0;
     }

@@ -12,7 +12,7 @@ COV=
 if [ "$1" = "-C" ]; then COV=--coverage; shift; fi
 T=${OUT:-${TMPDIR:-/tmp}/re_diff7}_$1
 N=$1; shift
-CF="-m32 -std=gnu23 ${OPT:--O1} -fno-strict-aliasing -fwrapv -w -DRE_ROOT=\"$(dirname "$D")\" -I$D/include -I$D/types -I$D/src -g $COV"
+CF="-m32 -fno-pie -include $D/src/re/prelude.h -std=gnu23 ${OPT:--O1} -fno-strict-aliasing -fwrapv -w -DRE_ROOT=\"$(dirname "$D")\" -I$D/include -I$D/types -I$D/src -g $COV"
 OBJ=$(mktemp -d)
 EXTRA=${EXTRA_SRC:-}
 for f in Code Exec Symbol $EXTRA; do
@@ -20,7 +20,7 @@ for f in Code Exec Symbol $EXTRA; do
   gcc $CF -include "$W/sys.h" -c "$SRC/$f.c" -o "$OBJ/$f.o" || exit 1
 done
 gcc ${CF/-O1/-O0} -I"$W" -c "$W/$N.c" -o "$OBJ/$N.o" || exit 1
-gcc -m32 $COV "$OBJ"/*.o -o "$T" -lm || exit 1
+gcc -m32 -no-pie -fno-pie $COV "$OBJ"/*.o -o "$T" -lm || exit 1
 if [ -n "$COV" ]; then mkdir -p "$OBJ/cov"; fi
 JOBS=${JOBS:-1}
 if [ "$JOBS" -gt 1 ]; then

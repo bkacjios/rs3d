@@ -18,18 +18,27 @@
 static const char kTextSrc[] = "F:\\btm\\INSANE\\source\\TEXT\\Text.c";
 
 // ---- original globals ----
-#define g_textMemory          RE_GLOBAL(0x006CF9D8, MemoryVtbl *)
-#define g_textRenderer        RE_GLOBAL(0x006CF9DC, TextAnimResVtbl *)
-#define g_textCurFont         RE_GLOBAL(0x006CF9E0, TextFont *)
-#define g_textHost            RE_GLOBAL(0x006CF9E4, LecShareHost *)
+RE_VAR(0x006CF9D8, MemoryVtbl *, g_textMemory);
+RE_VAR_DEF(0x006CF9D8, 0x4, MemoryVtbl *, g_textMemory);
+RE_VAR(0x006CF9DC, TextAnimResVtbl *, g_textRenderer);
+RE_VAR_DEF(0x006CF9DC, 0x4, TextAnimResVtbl *, g_textRenderer);
+RE_VAR(0x006CF9E0, TextFont *, g_textCurFont);
+RE_VAR_DEF(0x006CF9E0, 0x4, TextFont *, g_textCurFont);
+RE_VAR(0x006CF9E4, LecShareHost *, g_textHost);
+RE_VAR_DEF(0x006CF9E4, 0x4, LecShareHost *, g_textHost);
 #define g_textForeignFontName RE_ARRAY(0x006CF9E8, char)
-#define g_textHostParam       RE_GLOBAL(0x006CFA4C, void *)
-#define g_textResource        RE_GLOBAL(0x006CFA50, ResourceVtbl *)
+RE_VAR(0x006CFA4C, void *, g_textHostParam);
+RE_VAR_DEF(0x006CFA4C, 0x4, void *, g_textHostParam);
+RE_VAR(0x006CFA50, ResourceVtbl *, g_textResource);
+RE_VAR_DEF(0x006CFA50, 0x4, ResourceVtbl *, g_textResource);
 #define g_textFormatBuf       RE_ARRAY(0x006CFA58, char)
-#define g_textForeignFont     RE_GLOBAL(0x006CFC5C, void *)
-#define g_textDefaultFontSet  RE_GLOBAL(0x006CFC60, TextFont *)
+RE_VAR(0x006CFC5C, void *, g_textForeignFont);
+RE_VAR_DEF(0x006CFC5C, 0x4, void *, g_textForeignFont);
+RE_VAR(0x006CFC60, TextFont *, g_textDefaultFontSet);
+RE_VAR_DEF(0x006CFC60, 0x4, TextFont *, g_textDefaultFontSet);
 #define g_textRawMode         RE_GLOBAL(0x006CFC64, u32)
-#define g_textForeignRes      RE_GLOBAL(0x006CFC68, ResourceVtbl *)
+RE_VAR(0x006CFC68, ResourceVtbl *, g_textForeignRes);
+RE_VAR_DEF(0x006CFC68, 0x4, ResourceVtbl *, g_textForeignRes);
 #define g_textForeignFontType RE_GLOBAL(0x00639BC0, s32)
 #define g_textForeignGlyphW   RE_GLOBAL(0x00639BC4, s32)
 #define g_textForeignGlyphH   RE_GLOBAL(0x00639BC8, s32)
@@ -38,8 +47,8 @@ static const char kTextSrc[] = "F:\\btm\\INSANE\\source\\TEXT\\Text.c";
 #define g_textBuiltinOffsets  RE_ARRAY(0x00639C0C, s32)   // [128] offsets from g_textBuiltinFont
 #define g_textForeignWidthCopy  RE_GLOBAL(0x0063A3B4, s32)
 #define g_textForeignHeightCopy RE_GLOBAL(0x0063A3B8, s32)
-#define g_textModule          RE_GLOBAL(0x00639BD0, LecModule)
-#define g_textVtbl            RE_GLOBAL(0x00639BE0, TextVtbl)
+RE_VAR(0x00639BD0, LecModule, g_textModule);
+RE_VAR(0x00639BE0, TextVtbl, g_textVtbl);
 
 RE_FUNC(0x00550ABD, void, __cdecl, LecList_Insert, (LecNode *node, void *where, s32 before));
 RE_FUNC(0x00550B29, void, __cdecl, LecList_Remove, (LecNode *node));
@@ -826,7 +835,7 @@ s32 __cdecl Text_DrawLine(TextFont *set, InsaneBitmap *bm, InsaneRect *clip, s32
             if (flags & 0x10)
                 Bitmap_FillRect(bm, clip, x, y, glyphW, g_textCurFont->height, bg);
             g_textRenderer->DrawFrame(g_textCurFont->anim, bm, clip, x, y, *curColor, bg, (s32)c, 2,
-                                      (s32)(uintptr_t)(s - 1));
+                                      (uintptr_t)(s - 1));
         }
         x += glyphW;
     }
@@ -991,3 +1000,15 @@ void __cdecl Text_FreeForeignFont(void **data)
         g_textForeignRes->Free(data);
 }
 RE_HOOK(0x00555E23, Text_FreeForeignFont);
+
+RE_VAR_DATA(0x00639BD0, 0x10, LecModule, g_textModule,
+{
+    (void*)Text_Register, (void*)Text_Unregister, (void*)Text_Startup, (void*)Text_Shutdown,
+});
+
+RE_VAR_DATA(0x00639BE0, 0x24, TextVtbl, g_textVtbl,
+{
+    (void*)Text_OpenFontSet, (void*)Text_CloseFontSet, (void*)Text_GetWidth, (void*)Text_GetHeight,
+    (void*)Text_GetWidthN, (void*)Text_GetHeightN, (void*)Text_DrawString, (void*)Text_DrawStringF,
+    (void*)Text_DrawChar,
+});

@@ -8,11 +8,14 @@
 
 #include "re/hook.h"
 #include "Fett/source/fett.h"
+#include "Libs/insane/source/image/image.h"
 
 RE_FUNC(0x0059EFB0, int, __cdecl, CrtStrcmpi, (const char *a, const char *b));
 
 // Per-module copy of the FILE service table (slot 0 open, 1 close, 2 read).
-#define g_pcxFile RE_GLOBAL(0x006C53F0, void **)
+typedef struct FilioVtbl FilioVtbl;
+RE_VAR(0x006C53F0, FilioVtbl *, g_pcxFilio);
+#define g_pcxFilio_slots RE_VIEW(void**, g_pcxFilio)
 #define PCX_EXT_STR RE_ARRAY(0x006370B4, char)    // ".pcx"
 #define PCX_MODE_STR RE_ARRAY(0x006370BC, char)   // "rb"
 
@@ -45,11 +48,11 @@ s32 __cdecl ImgPcx_Accepts(const char *name, s32 pass)
     if (len > 4 && CrtStrcmpi(name + len - 4, PCX_EXT_STR) == 0)
         return 1;
     if (pass != 0) {
-        void *f = ((OpenFn)g_pcxFile[0])(name, PCX_MODE_STR);
+        void *f = ((OpenFn)g_pcxFilio_slots[0])(name, PCX_MODE_STR);
         if (f != NULL) {
             u32 header[32];
-            ((ReadFn)g_pcxFile[2])(f, header, 0x80);
-            ((CloseFn)g_pcxFile[1])(f);
+            ((ReadFn)g_pcxFilio_slots[2])(f, header, 0x80);
+            ((CloseFn)g_pcxFilio_slots[1])(f);
             if ((header[0] & 0xff) == 10)
                 return 1;
         }
@@ -65,19 +68,25 @@ s32 __cdecl ImgAuto_GetFrame(void *handle, u8 *pixels, u32 *palette);
 void __cdecl ImgAuto_Close(void **handle);
 
 // ---- ImgAuto: Startup acquires the services, Shutdown releases them ----
-#define ImgAuto_host RE_GLOBAL(0x006C5C08, LecShareHost *)
-#define ImgAuto_param RE_GLOBAL(0x006C5C0C, void *)
+RE_VAR(0x006C5C08, LecShareHost *, ImgAuto_host);
+RE_VAR_DEF(0x006C5C08, 0x4, LecShareHost *, ImgAuto_host);
+RE_VAR(0x006C5C0C, void *, ImgAuto_param);
+RE_VAR_DEF(0x006C5C0C, 0x4, void *, ImgAuto_param);
+RE_VAR(0x006C5C00, MemoryVtbl *, g_rdAutoMem);
+RE_VAR_DEF(0x006C5C00, 0x4, MemoryVtbl *, g_rdAutoMem);
+RE_VAR(0x006C5C04, void *, g_rdAutoFile);
+RE_VAR_DEF(0x006C5C04, 0x4, void *, g_rdAutoFile);
 // 0053ca07
 s32 __cdecl ImgAuto_Startup(void)
 {
-    RE_GLOBAL(0x006C5C00, void *) = ImgAuto_host->Acquire(STR(RE_ADDR(0x00637994)), ImgAuto_param);   // "MEMORY.workspace"
-    RE_GLOBAL(0x006C5C04, void *) = ImgAuto_host->Acquire(STR(RE_ADDR(0x006379A8)), ImgAuto_param);   // "FILE.io"
+    RE_VIEW(void *, g_rdAutoMem) = ImgAuto_host->Acquire(STR(RE_ADDR(0x00637994)), ImgAuto_param);   // "MEMORY.workspace"
+    g_rdAutoFile = ImgAuto_host->Acquire(STR(RE_ADDR(0x006379A8)), ImgAuto_param);   // "FILE.io"
     
-    if (RE_GLOBAL(0x006C5C00, void *) == 0) {
+    if (RE_VIEW(void *, g_rdAutoMem) == 0) {
         ImgAuto_host->Error(STR(RE_ADDR(0x006379B0)));
         return -1;
     }
-    else if (RE_GLOBAL(0x006C5C04, void *) == 0) {
+    else if (g_rdAutoFile == 0) {
         ImgAuto_host->Error(STR(RE_ADDR(0x006379E4)));
         return -1;
     }
@@ -88,8 +97,8 @@ RE_HOOK(0x0053CA07, ImgAuto_Startup);
 // 0053ca84
 void __cdecl ImgAuto_Shutdown(void)
 {
-    ImgAuto_host->Release(RE_GLOBAL(0x006C5C00, void *));
-    ImgAuto_host->Release(RE_GLOBAL(0x006C5C04, void *));
+    ImgAuto_host->Release(RE_VIEW(void *, g_rdAutoMem));
+    ImgAuto_host->Release(g_rdAutoFile);
 }
 RE_HOOK(0x0053CA84, ImgAuto_Shutdown);
 
@@ -107,14 +116,11 @@ s32 __cdecl ImgAuto_ReadImage(u8 *pixels, u32 *palette, char *name)
 RE_HOOK(0x0053CC05, ImgAuto_ReadImage);
 
 
-#define g_rdAutoMem RE_GLOBAL(0x006C5C00, MemoryVtbl *)
-#define READAUTO_VTBL RE_ADDR(0x00637910)
-
 // 0053cc53: like the writer dispatcher, but tries every READANIM module twice: pass 0 matches by
 // extension, pass 1 by file contents (Accepts(name, pass)).
 s32 __cdecl ImgAuto_Open(void **handle, const char *name)
 {
-    void **h = g_rdAutoMem->Alloc(8, STR(RE_ADDR(0x00637BAC)), 0xfb);
+    void **h = g_rdAutoMem->Alloc(2 * sizeof(void *), STR(RE_ADDR(0x00637BAC)), 0xfb);
     if (h == 0)
         return -1;
     s32 count = ImgAuto_host->Exists(STR(RE_ADDR(0x00637BD4)));
@@ -127,8 +133,8 @@ s32 __cdecl ImgAuto_Open(void **handle, const char *name)
             if (h[0] == 0)
                 continue;
             ImgReadVtbl *vt = (ImgReadVtbl *)h[0];
-            if ((u32)(uintptr_t)vt != READAUTO_VTBL && vt->Accepts(name, pass) != 0) {
-                s32 r = vt->Open(&h[1], name);
+            if ((void *)vt != g_imgAutoTable && vt->Accepts(name, pass) != 0) {
+                s32 r = vt->Open((void *)&h[1], name);
                 if (r == 0) {
                     *handle = h;
                     return 0;
@@ -150,7 +156,7 @@ RE_HOOK(0x0053CC53, ImgAuto_Open);
 void __cdecl ImgAuto_Close(void **handle)
 {
     void **h = *handle;
-    ((ImgReadVtbl *)h[0])->Close(&h[1]);
+    ((ImgReadVtbl *)h[0])->Close((void *)&h[1]);
     ImgAuto_host->Release(h[0]);
     if (*handle != 0)
         g_rdAutoMem->Free(*handle, STR(RE_ADDR(0x00637C7C)), 0x136);
@@ -225,3 +231,14 @@ s32 __cdecl ImgAuto_CountChain(void *fileSvc, const char *name)
     return count;
 }
 RE_HOOK(0x0053CEC0, ImgAuto_CountChain);
+
+RE_VAR_DATA(0x00637900, 0x10, void *[4], g_imgAutoModule,
+{
+    (void*)ImgAuto_Register, (void*)ImgAuto_Unregister, (void*)ImgAuto_Startup, (void*)ImgAuto_Shutdown,
+});
+
+RE_VAR_DATA(0x00637910, 0x1c, void *[7], g_imgAutoTable,
+{
+    (void*)ImgAuto_Describe, (void*)ImgAuto_Open, (void*)ImgAuto_Close, (void*)ImgAuto_GetInfo, (void*)ImgAuto_GetFrame,
+    (void*)ImgAuto_ReadImage, (void*)ImgAuto_Accepts,
+});

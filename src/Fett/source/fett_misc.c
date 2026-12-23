@@ -1,11 +1,20 @@
 // Fett/source/*: script natives for strings (str_*), drawing (gra_*), records (dbs_*) and a few
-// shell service wrappers. Natives take their arguments (and pointers) as 32 bit integers.
+// shell service wrappers. The interpreter passes their pointer arguments as full pointers (ClamiFunction.pointerArgs);
+// it makes script values of returned pointers.
 // Decompiled from ROGUE SQUADRON.EXE v1.0. See docs/fett.md.
 #include <string.h>
 
 #include "re/hook.h"
 #include "Libs/insane/source/clami/script.h"
 #include "Fett/source/fett.h"
+RE_VAR(0x00708608, void* *, g_fettShell);
+RE_VAR(0x00708610, void* *, g_animSvc_d);
+RE_VAR(0x0070861C, void* *, g_videoSvc);
+RE_VAR(0x0070862C, void* *, g_fettTextSvc);
+typedef struct FettFileSvc FettFileSvc;
+RE_VAR(0x00708644, FettFileSvc *, g_fettFile);
+#define g_fettFile_slots RE_VIEW(void* *, g_fettFile)
+RE_VAR(0x0070864C, void* *, g_inputSvc_m);
 
 RE_FUNC(0x005A24A0, int, __cdecl, Crt_Sscanf, (const char *buf, const char *fmt, ...));
 RE_FUNC(0x005A2B90, int, __cdecl, Crt_Toupper, (int c));
@@ -31,7 +40,7 @@ static inline bool IsSpace(schar c) { return c > 0 && c < '!'; }
 static inline bool IsWord(schar c) { return c < 0 || c > ' '; }
 
 // 00505307: skips leading blanks, then n whitespace separated tokens.
-s32 __cdecl str_SkipTokens(s32 text, s32 n)
+char *__cdecl str_SkipTokens(const char *text, s32 n)
 {
     const schar *p = (const schar *)text;
     while (IsBlank(*p))
@@ -43,43 +52,43 @@ s32 __cdecl str_SkipTokens(s32 text, s32 n)
         while (*p != 0 && !IsBlank(*p))
             p++;
     }
-    return (s32)p;
+    return (char *)p;
 }
 RE_HOOK(0x00505307, str_SkipTokens);
 
 // 0050538e / 005053f4: sscanf one number (formats at 0x619ca0 / 0x619ca4) into *out, then step past
 // the token and the white space before it.
-s32 __cdecl str_ReadLong(s32 text, s32 out)
+char *__cdecl str_ReadLong(const char *text, s32 *out)
 {
     const schar *p = (const schar *)text;
-    *(s32 *)out = 0;
-    Crt_Sscanf((const char *)text, RE_ARRAY(0x00619CA0, char), out);
+    *out = 0;
+    Crt_Sscanf(text, RE_ARRAY(0x00619CA0, char), out);
     while (IsSpace(*p))
         p++;
     while (IsWord(*p))
         p++;
-    return (s32)p;
+    return (char *)p;
 }
 RE_HOOK(0x0050538E, str_ReadLong);
 
-s32 __cdecl str_ReadHexLong(s32 text, s32 out)
+char *__cdecl str_ReadHexLong(const char *text, s32 *out)
 {
     const schar *p = (const schar *)text;
-    *(s32 *)out = 0;
-    Crt_Sscanf((const char *)text, RE_ARRAY(0x00619CA4, char), out);
+    *out = 0;
+    Crt_Sscanf(text, RE_ARRAY(0x00619CA4, char), out);
     while (IsSpace(*p))
         p++;
     while (IsWord(*p))
         p++;
-    return (s32)p;
+    return (char *)p;
 }
 RE_HOOK(0x005053F4, str_ReadHexLong);
 
 // 0050545a: copies the next token (at most max-1 characters) into dst.
-s32 __cdecl str_ReadToken(s32 text, s32 dst, s32 max)
+char *__cdecl str_ReadToken(const char *text, char *dst, s32 max)
 {
     const schar *p = (const schar *)text;
-    char *d = (char *)dst;
+    char *d = dst;
     while (IsSpace(*p))
         p++;
     if (max > 0) {
@@ -87,15 +96,15 @@ s32 __cdecl str_ReadToken(s32 text, s32 dst, s32 max)
             *d++ = *p++;
         *d = 0;
     }
-    return (s32)p;
+    return (char *)p;
 }
 RE_HOOK(0x0050545A, str_ReadToken);
 
 // 005054db: copies the rest of the line (control characters end it), then skips the line break.
-s32 __cdecl str_ReadLine(s32 text, s32 dst, s32 max)
+char *__cdecl str_ReadLine(const char *text, char *dst, s32 max)
 {
     const schar *p = (const schar *)text;
-    char *d = (char *)dst;
+    char *d = dst;
     if (max > 0) {
         while ((*p < 0 || *p > 0x1f) && --max != 0)
             *d++ = *p++;
@@ -103,12 +112,12 @@ s32 __cdecl str_ReadLine(s32 text, s32 dst, s32 max)
             p++;
         *d = 0;
     }
-    return (s32)p;
+    return (char *)p;
 }
 RE_HOOK(0x005054DB, str_ReadLine);
 
 // 00505553: skips n lines (LF, CR or CRLF terminated).
-s32 __cdecl str_SkipLines(s32 text, s32 n)
+char *__cdecl str_SkipLines(const char *text, s32 n)
 {
     const schar *p = (const schar *)text;
     while (n != 0) {
@@ -118,22 +127,22 @@ s32 __cdecl str_SkipLines(s32 text, s32 n)
         while (*p == '\n' || *p == '\r')
             p++;
     }
-    return (s32)p;
+    return (char *)p;
 }
 RE_HOOK(0x00505553, str_SkipLines);
 
 // 00503e74: case insensitive strstr; returns the match pointer or 0. An empty needle matches at once
 // (unless the text is empty).
-s32 __cdecl FettApi_strstri(s32 text, s32 needle)
+char *__cdecl FettApi_strstri(const char *text, const char *needle)
 {
-    s32 len = (s32)strlen((const char *)needle);
-    const char *t = (const char *)text;
-    const char *n = (const char *)needle;
+    s32 len = (s32)strlen(needle);
+    const char *t = text;
+    const char *n = needle;
     for (; *t != 0; t++) {
         s32 i = 0;
         for (;; i++) {
             if (i >= len)
-                return (s32)t;
+                return (char *)t;
             if (Crt_Toupper(t[i]) != Crt_Toupper(n[i]))
                 break;
         }
@@ -206,30 +215,30 @@ RE_HOOK(0x00503D22, gra_DrawLine);
 // 00503ded: formatted text through the text service (0x70862c slot 7). The original forwards 12 stack
 // words after ctx unchanged (a1 is the y position; the rest are the format string and its arguments),
 // then marks the rows it drew (y .. returned bottom) dirty across the bitmap width.
-s32 __cdecl gra_XYPrintf(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, s32 a5, s32 a6, s32 a7,
-                         s32 a8, s32 a9, s32 a10, s32 a11)
+s32 __cdecl gra_XYPrintf(ClamiNativeCtx *ctx, s32 a0, s32 a1, s32 a2, s32 a3, s32 a4, const char *a5, uintptr_t a6,
+                         uintptr_t a7, uintptr_t a8, uintptr_t a9, uintptr_t a10, uintptr_t a11)
 {
     FettDrawTarget *t = (FettDrawTarget *)ctx->user;
-    s32 bottom = ((SvcFn)RE_GLOBAL(0x0070862C, void **)[7])(-1, t->bitmap, t->clip, a0, a1, a2, a3, a4, t->clip,
+    s32 bottom = ((SvcFn)g_fettTextSvc[7])((void *)(intptr_t)-1, t->bitmap, t->clip, a0, a1, a2, a3, a4, t->clip,
                                                             a5, a6, a7, a8, a9, a10, a11);
-    FettDirty_AddXYWH(0, a1, *(s32 *)((u8 *)t->bitmap + 4), bottom - a1 + 1);
+    FettDirty_AddXYWH(0, a1, t->bitmap->width, bottom - a1 + 1);
     return 0;
 }
 RE_HOOK(0x00503DED, gra_XYPrintf);
 
 // ---- records and shell services -----------------------------------------------------------------
 // 00504bcc: size in bytes of the current record: seeks to the next record and measures with FILE
-// service tell (+0x10) / seek (+0x14) on the handle at +0x10c, restores position and cursor (+0x110).
-s32 __cdecl dbs_RecordSize(s32 rec)
+// service tell / seek on its file, restores position and cursor.
+s32 __cdecl dbs_RecordSize(void *rec)
 {
-    u8 *r = (u8 *)rec;
-    void **file = RE_GLOBAL(0x00708644, void **);
-    s32 start = ((SvcFn)file[4])(*(s32 *)(r + 0x10c));
-    s32 cursor = *(s32 *)(r + 0x110);
+    FettDb *r = (FettDb *)rec;
+    void **file = g_fettFile_slots;
+    s32 start = ((SvcFn)file[4])(r->file);
+    s32 cursor = r->cursor;
     dbs_RecordSeek(r, 1, 1);
-    s32 end = ((SvcFn)file[4])(*(s32 *)(r + 0x10c));
-    ((SvcFn)file[5])(*(s32 *)(r + 0x10c), start, 0);
-    *(s32 *)(r + 0x110) = cursor;
+    s32 end = ((SvcFn)file[4])(r->file);
+    ((SvcFn)file[5])(r->file, start, 0);
+    r->cursor = cursor;
     return end - start;
 }
 RE_HOOK(0x00504BCC, dbs_RecordSize);
@@ -245,37 +254,37 @@ RE_HOOK(0x0050376F, wor_SetDiskMessage);
 // 0050386a: script native GetTicks: TIMER service +0x18 (PIT counts) in about 1/100 s... divided by 0x2e9b.
 s32 __cdecl FettApi_GetTicks(void)
 {
-    s32 t = ((SvcFn)RE_GLOBAL(0x00708608, void **)[6])();
+    s32 t = ((SvcFn)g_fettShell[6])();
     return t / 0x2e9b;
 }
 RE_HOOK(0x0050386A, FettApi_GetTicks);
 
 // 00503a34: copies the shell screen to a destination bitmap (VIDEO service +8) with the saved geometry
 // at 0x6a6ac0/4.
-s32 __cdecl FettDb_Fn503a34(s32 a0, s32 a1, s32 a2, s32 a3, s32 a4)
+s32 __cdecl FettDb_Fn503a34(InsaneBitmap *dst, InsaneRect *clip, s32 x, s32 y, InsaneBitmap *src)
 {
-    (void)a0; (void)a2; (void)a3;
-    ((SvcFn)RE_GLOBAL(0x0070861C, void **)[2])(a4, RE_GLOBAL(0x006A6AC0, s32), RE_GLOBAL(0x006A6AC4, s32), a1);
+    (void)dst; (void)x; (void)y;
+    ((SvcFn)g_videoSvc[2])(src, RE_GLOBAL(0x006A6AC0, s32), RE_GLOBAL(0x006A6AC4, s32), clip);
     return 0;
 }
 RE_HOOK(0x00503A34, FettDb_Fn503a34);
 
 // 005039a9: pause screen helper: ESC (0x1b) notifies service 0x708610 slot 7; SPACE waits for a key
 // release then a key press (polling the TIMER service, slot 5, with 0x9b5c) and notifies slot 11.
-s32 __cdecl FettDb_Fn5039a9(s32 arg)
+s32 __cdecl FettDb_Fn5039a9(void *player)
 {
-    void **keys = RE_GLOBAL(0x0070864C, void **);
-    void **timer = RE_GLOBAL(0x00708608, void **);
-    void **disp = RE_GLOBAL(0x00708610, void **);
+    void **keys = g_inputSvc_m;
+    void **timer = g_fettShell;
+    void **disp = g_animSvc_d;
     s32 key = ((SvcFn)keys[0])(1);
     if (key == 0x1b)
-        ((SvcFn)disp[7])(arg);
+        ((SvcFn)disp[7])(player);
     if (key == 0x20) {
         while (((SvcFn)keys[0])(1) != 0)
             ((SvcFn)timer[5])(0x9b5c);
         while (((SvcFn)keys[0])(1) == 0)
             ((SvcFn)timer[5])(0x9b5c);
-        ((SvcFn)disp[11])(arg);
+        ((SvcFn)disp[11])(player);
     }
     return 0;
 }

@@ -1,6 +1,7 @@
 // Missiles and torpedoes (src/weapons/wpn_missile.c, 0x004c6630..). Decompiled from
 // ROGUE SQUADRON.EXE v1.0 and checked against the disassembly. See docs/sim.md "Weapons".
 #include "weapons/weapons.h"
+#include "main/viewport.h"
 #include "main/sfx.h"
 #include "ai/ai.h"
 #include "craft/craft_fire.h"
@@ -26,9 +27,10 @@ struct MissileModifyMsg {
     f32 value;          // +0x18 kinds 1, 3, 4
 };
 
-static inline void* Missile_Emitter(u8 slot)
+RE_VAR_DEF(0x0064C608, 0x110, SND_EMITTER[4], g_MissileEmitters);
+static inline SND_EMITTER* Missile_Emitter(u8 slot)
 {
-    return g_MissileEmitters + slot * 0x44;
+    return &g_MissileEmitters[slot];
 }
 
 static inline void Missile_ReleaseEmitter(MissileVars* v)
@@ -57,8 +59,8 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     v->body.vel.x = src->fwd.x * p->speed;
     v->body.vel.y = src->fwd.y * p->speed;
     v->body.vel.z = src->fwd.z * p->speed;
-    // Start one frame ahead, pushed forward by the model length (def +0x48 squared [I]) * scale.z.
-    f32 ahead = (f32)(crt_sqrt((double)*((f32*)(((u8*)(v->inst->def)) + 0x48))) *
+    // Start one frame ahead, pushed forward by the model length (def->radiusSq [I]) * scale.z.
+    f32 ahead = (f32)(crt_sqrt((double)v->inst->def->radiusSq) *
                       v->scale.z);
     v->body.frame.pos.x = src->fwd.x * ahead + src->pos.x + v->body.vel.x * 1.0f / 30.0f;
     v->body.frame.pos.y = src->fwd.y * ahead + src->pos.y + v->body.vel.y * 1.0f / 30.0f;
@@ -102,35 +104,35 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
     lp.colour = g_LaserLightColour[v->type];
     lp.colour2 = (u8)(g_LaserLightColour[v->type] + 0x10);
     lp.rate = 60.0f;
-    lp.flags = 0x100;
-    v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, 2, (s8)(obj->priority + 10));
+    lp.flags = DLIGHT_PALETTE;
+    v->lightId = Obj_Create(((void*)(DLight_Handler)), &lp, OBJF_EXT_MEM, (s8)(obj->priority + 10));
 
     u8* colours;
     switch (v->type) {
     case 10: case 0xe:
-        colours = g_ParticleColours + 0x140;
+        colours = g_ParticleColors_bytes + 0x140;
         List_Insert(g_ObjListIds[3], obj);
         break;
     case 0xd:
-        colours = g_ParticleColours + 0x180;
+        colours = g_ParticleColors_bytes + 0x180;
         List_Insert(g_ObjListIds[3], obj);
 #ifndef RE_V10
         // Player 0's torpedo from the Naboo starfighter (craft type 8) gets its own colours.
         if ((u16)p->ownerId == Player_GetObjId(0) && Player_GetCraftType(0) == 8) {
-            colours = g_ParticleColours + 0x1a0;
+            colours = g_ParticleColors_bytes + 0x1a0;
             if (v->lightId != 0xffff) {
                 lp.palette = g_LightPalette;
                 lp.colour = 0x30;
                 lp.colour2 = 0x40;
                 lp.rate = 60.0f;
-                lp.flags = 0x102;
+                lp.flags = DLIGHT_COLOR | DLIGHT_PALETTE;
                 msg_SendToList(v->lightId, 0x1000, &lp);
             }
         }
 #endif
         break;
     default:
-        colours = g_ParticleColours + 0x160;
+        colours = g_ParticleColors_bytes + 0x160;
         List_Insert(g_ObjListIds[4], obj);
         break;
     }
@@ -144,16 +146,16 @@ static void Missile_Create(GameObj* obj, MissileVars* v, ProjectileParams* p)
 }
 
 #define g_MissileRayDelta  RE_GLOBAL(0x0064C468, HalVec3)    // Missile_FindTarget scratch
-#define g_MissileRayHit    RE_GLOBAL(0x0064C480, WorldHit)   // Missile_FindTarget scratch
+RE_VAR(0x0064C480, WorldHit, g_MissileRayHit);  // Missile_FindTarget scratch
+RE_VAR_DEF(0x0064C480, 0x28, WorldHit, g_MissileRayHit);
 
 // 0x004c64e4: unused (no callers). Casts a ray of half the frame's forward vector from the
-// frame of `vars` (pos at +0x4, fwd at +0x10: a CraftVars-like record, own object id at
-// +0xb6) against the models of `list`; the first object hit returns 1 and *out gets the hit
+// frame of `vars` against the models of `list`; the first object hit returns 1 and *out gets the hit
 // record's normal. A zero forward vector returns 0. `range` is not read.
-s32 __cdecl Missile_FindTarget(u8* vars, f32 range, HalVec3* out, u16 list)
+s32 __cdecl Missile_FindTarget(CraftVars* vars, f32 range, HalVec3* out, u16 list)
 {
     (void)range;
-    const ObjFrame* f = (const ObjFrame*)(vars + 4);
+    const ObjFrame* f = &vars->body.frame;
     g_MissileRayDelta.x = f->fwd.x * 0.5f;
     g_MissileRayDelta.y = f->fwd.y * 0.5f;
     g_MissileRayDelta.z = f->fwd.z * 0.5f;
@@ -164,7 +166,7 @@ s32 __cdecl Missile_FindTarget(u8* vars, f32 range, HalVec3* out, u16 list)
         return 0;
     ObjListIter it;
     for (u16 id = List_First(list, &it); id != 0xffff; id = List_Next(&it)) {
-        if (*(u16*)(vars + 0xb6) == id)
+        if (vars->objId == id)
             continue;
         GameObj* obj = Obj_Get(id);
         if (obj->inst && Model_RayTest(obj->inst, (HalVec3*)&f->pos, &g_MissileRayDelta, &g_MissileRayHit)) {
@@ -184,7 +186,7 @@ void __cdecl Missile_StopSound(MissileVars* v)
 {
     if (v->soundOn == 1) {
         v->soundOn = 0;
-        sndRemoveEmitter(v->emitter);
+        sndRemoveEmitter(&v->emitter);
     }
 }
 RE_HOOK(0x004C7657, Missile_StopSound);
@@ -194,7 +196,7 @@ void __cdecl Missile_PlaySound(MissileVars* v)
 {
     if (v->soundOn == 0) {
         v->soundOn = 1;
-        sndAddEmitterEx(v->emitter, &v->body.frame.pos, &v->body.vel, 24.0f, 0.1f, 7, 0x41, 1, 0x7f, 0x28);
+        sndAddEmitterEx(&v->emitter, &v->body.frame.pos, &v->body.vel, 24.0f, 0.1f, 7, 0x41, 1, 0x7f, 0x28);
     }
 }
 RE_HOOK(0x004C7C8C, Missile_PlaySound);
@@ -505,7 +507,7 @@ static void Missile_Update(GameObj* obj, MissileVars* v, f32 dt)
                 g_PlayerHitCount = g_PlayerHitCount + 1;
             ObjHitMsg m;
             m.sourceId = (s16)obj->id;
-            m.unk_02 = v->ownerId;
+            m.shooterId = v->ownerId;
             m.type = (u16)v->type;
             m.damage = v->damage;
             m.pos = &hit.pos.x;
@@ -528,7 +530,7 @@ static void Missile_Update(GameObj* obj, MissileVars* v, f32 dt)
         DLightParams lp;   // only pos, radius and flags (1: move)
         lp.pos = v->body.frame.pos;
         lp.radius = 1.3f;
-        lp.flags = 1;
+        lp.flags = DLIGHT_POS;
         msg_SendToList(v->lightId, 0x1000, &lp);
     }
     {
@@ -642,11 +644,11 @@ s32 __cdecl Missile_Handler(GameObj* obj, s16 msg, void* data)
         Missile_Update(obj, v, *((f32*)(data)));
         return 1;
     case MSG_DRAW:
-        Frame_ToMatrixScaled(((HalMatrix*)(((u8*)(v->inst)) + 0x28)), &v->body.frame,
+        Frame_ToMatrixScaled(ModelInst_Matrix(v->inst), &v->body.frame,
                              &v->scale);
-        Model_Draw(*((void**)(data)), v->inst, &v->body.frame, 1.0f);
+        Model_Draw(((DrawMsgArgs*)data)->view, v->inst, &v->body.frame, 1.0f);
         if (v->soundOn)
-            snd3d_SetEmitter(v->emitter, &v->body.frame.pos, &v->body.vel, 0x28);
+            snd3d_SetEmitter(&v->emitter, &v->body.frame.pos, &v->body.vel, 0x28);
         break;
     case MSG_HIT: {
         // Only type 11 missiles can be shot down. Quirk: the sound's direction is its position.

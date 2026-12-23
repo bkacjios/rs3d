@@ -19,13 +19,17 @@
 static const char kSrcFile[] = "D:\\Scoundrel\\Libs\\insane\\source\\FILE\\Cdstream.c";
 enum { kSector = 0x800 };
 
-#define g_streamerHost          RE_GLOBAL(0x006b899c, LecShareHost *)
-#define g_streamerHostParam     RE_GLOBAL(0x006b89a4, void *)
-#define g_streamerMemory        RE_GLOBAL(0x006b8998, MemoryVtbl *)
-#define g_streamerFilio         RE_GLOBAL(0x006b89a0, FilioCoreVtbl *)
+RE_VAR(0x006B899C, LecShareHost *, g_streamerHost);
+RE_VAR_DEF(0x006B899C, 0x4, LecShareHost *, g_streamerHost);
+RE_VAR(0x006B89A4, void *, g_streamerHostParam);
+RE_VAR_DEF(0x006B89A4, 0x4, void *, g_streamerHostParam);
+RE_VAR(0x006B8998, MemoryVtbl *, g_streamerMemory);
+RE_VAR_DEF(0x006B8998, 0x4, MemoryVtbl *, g_streamerMemory);
+RE_VAR(0x006B89A0, FilioCoreVtbl *, g_streamerFilio);
+RE_VAR_DEF(0x006B89A0, 0x4, FilioCoreVtbl *, g_streamerFilio);
 #define g_streamerFrameReleased RE_GLOBAL(0x006b89a8, s32)
-#define g_streamerModule        RE_GLOBAL(0x00634250, LecModule)
-#define g_streamerVtbl          RE_GLOBAL(0x00634260, StreamerVtbl)
+RE_VAR(0x00634250, LecModule, g_streamerModule);
+RE_VAR(0x00634260, StreamerVtbl, g_streamerVtbl);
 
 // @ 0x0051d5f0  Streamer_Register
 s32 __cdecl Streamer_Register(LecShareHost *host, void *param)
@@ -337,3 +341,14 @@ s32 __cdecl Streamer_GetFillPercent(CdStream *s)
     return (s32)((s->writePos - s->readPos) * 100) / s->size;
 }
 RE_HOOK(0x0051DF9F, Streamer_GetFillPercent);
+
+RE_VAR_DATA(0x00634250, 0x10, LecModule, g_streamerModule,
+{
+    (void*)Streamer_Register, (void*)Streamer_Unregister, (void*)Streamer_Startup, (void*)Streamer_Shutdown,
+});
+
+RE_VAR_DATA(0x00634260, 0x20, StreamerVtbl, g_streamerVtbl,
+{
+    (void*)Streamer_Create, (void*)Streamer_Destroy, (void*)Streamer_SetSource, (void*)Streamer_IsRestartReady,
+    (void*)Streamer_Pump, (void*)Streamer_GetFrame, (void*)Streamer_Reset, (void*)Streamer_GetFillPercent,
+});

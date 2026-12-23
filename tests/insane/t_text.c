@@ -17,7 +17,7 @@ static u32 hh(u32 a,u32 b){ u32 v=a*2654435761u^(b+0x9e3779b9u)*40503u; v^=v>>13
 static s32 __cdecl r_w(void*h,s32 f){ mix(1); mix((u32)h); mix(f); u32 v=hh((u32)h,f); s32 r=v%12; if(v%41==0) r=0x10003+(v>>8)%9; if(v%59==0) r=-2; return r; }
 static s32 __cdecl r_h(void*h,s32 f){ mix(2); mix((u32)h); mix(f); u32 v=hh((u32)h+5,f); s32 r=v%14; if(v%47==0) r=0x20002+(v>>8)%9; if(v%61==0) r=-3; if(v%7==0) r=0; return r; }
 static long ncall[8];
-static void __cdecl r_draw(void*h,InsaneBitmap*bm,InsaneRect*c,s32 x,s32 y,u32 col,u32 bg,s32 fr,s32 mode,s32 un){ ncall[3]++; mix(3); mix((u32)h); mixbmp(bm); mixrect(c); mix(x); mix(y); mix(col); mix(bg); mix(fr); mix(mode); mix(un); }
+static void __cdecl r_draw(void*h,InsaneBitmap*bm,InsaneRect*c,s32 x,s32 y,u32 col,u32 bg,s32 fr,s32 mode,uintptr_t un){ ncall[3]++; mix(3); mix((u32)h); mixbmp(bm); mixrect(c); mix(x); mix(y); mix(col); mix(bg); mix(fr); mix(mode); mix((u32)un); }
 static void __cdecl s_fillrect(InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,s32 w,s32 h,s32 col){ ncall[4]++; mix(4); mixbmp(b); mixrect(c); mix(x); mix(y); mix(w); mix(h); mix(col); }
 // the original passes garbage in the high bytes of the two character arguments
 static void __cdecl s_foreign(void*font,s32 type,InsaneBitmap*b,InsaneRect*c,s32 x,s32 y,u32*col,u32 bg,u32 fl,u32 c1,u32 c2){ ncall[5]++; mix(5); mix((u32)font); mix(type); mixbmp(b); mixrect(c); mix(x); mix(y); mix(*col); mix(bg); mix(fl); mix(c1&0xff); mix(c2&0xff); }

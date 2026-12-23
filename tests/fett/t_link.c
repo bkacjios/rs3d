@@ -11,7 +11,7 @@
 #include "Fett/source/fett_link.c"
 
 // functions of other files that fett_link.c uses: the originals
-s32 __cdecl str_SkipTokens(s32 text, s32 n) { return ((s32(__cdecl *)(s32, s32))0x505307)(text, n); }
+char *__cdecl str_SkipTokens(const char *text, s32 n) { return ((char *(__cdecl *)(const char *, s32))0x505307)(text, n); }
 
 static uint64_t acc; static uint64_t trb[2][400000]; static int trn[2], trsel = -1;
 static void mix(uint64_t v) { acc = (acc ^ v) * 0x100000001b3ull + 0x9e37; if (trsel >= 0 && trn[trsel] < 400000) trb[trsel][trn[trsel]++] = v; }

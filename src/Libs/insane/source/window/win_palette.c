@@ -93,14 +93,14 @@ static void __cdecl Win_PaletteClick(GuiWindow *win, GuiPaletteCtl *ctl, s32 x, 
         Win_Invalidate(win, 0, 0);
         Win_Update(win, 0, 0);
         if (ctl->notify != 0)
-            ctl->notify(win, 6, 0xb, ctl->cookie, (s32)ctl->marks, idx, 0, 0);
+            ctl->notify(win, 6, 0xb, ctl->cookie, (intptr_t)ctl->marks, idx, 0, 0);
     }
 }
 RE_HOOK(0x00563952, Win_PaletteClick);
 
 // 00563388: class proc of the colour grid. Message 4 (reshape) recomputes the cell size (at least 1 pixel) and centres
 // the grid in the new rectangle p2 (x, y, w, h, relative to the surface).
-s32 __cdecl Win_PaletteProc(GuiWindow *win, s32 msg, s32 a, s32 user, s32 p1, s32 p2, s32 p3, s32 p4)
+s32 __cdecl Win_PaletteProc(GuiWindow *win, s32 msg, s32 a, intptr_t user, intptr_t p1, intptr_t p2, intptr_t p3, intptr_t p4)
 {
     GuiPaletteCtl *ctl = win->classData;
     s32 res = 0;

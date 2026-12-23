@@ -214,8 +214,8 @@ typedef struct HalMaterial {
     u16  texture;               /* +0x02 backend texture handle (Glide 00732500 / D3D 0072bcc0 table index) */
     f32  scaleU;                /* +0x04 1.0 */
     f32  scaleV;                /* +0x08 1.0 */
-    u32  unk_0c;                /* +0x0c */
-    u8   unk_10;                /* +0x10 */
+    u32  unk_0c;                /* +0x0c 0; not read */
+    u8   unk_10;                /* +0x10 0 or 1; not read */
     u8   unk_11[3];
     char name[16];              /* +0x14 not NUL-terminated if 16 chars */
 } HalMaterial;
@@ -375,8 +375,8 @@ typedef struct HalNode {
     u32  unk_08;
     struct HalNode *children;   /* +0x0c */
     HalObject *objects;         /* +0x10 */
-    u32  unk_14;
-    u32  unk_18;
+    u32  unk_14;                /* +0x14 set to 0; not read */
+    u32  glowFlags;             /* +0x18 root node of a model: which engine and light glows it has (Sfx_AttachCraftGlows) */
     HalMatrix local;            /* +0x1c node to parent */
 } HalNode;                      /* 0x4c */
 
@@ -430,7 +430,7 @@ typedef struct HalFrameTiming {
     f32 renderTime;             /* +0x10 last DL execution */
     f32 avgFrameTime;           /* +0x14 */
     f32 avgRenderTime;          /* +0x18 */
-    f32 unk_1c;
+    f32 refreshPeriod;          /* +0x1c of the screen, which the front end rounds to; hal_GetFrameTiming gives 0 */
     f32 flipTime;               /* +0x20 */
     f32 sinceLastCall;          /* +0x24 dt used by the game loop */
 } HalFrameTiming;

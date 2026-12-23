@@ -4,7 +4,8 @@
 #include "frontend/common.h"
 #include <math.h>
 
-#define g_MedalInfo    RE_GLOBAL(0x00647CF4, u8*)
+RE_VAR(0x00647CF4, u8 *, g_MedalInfo);
+RE_VAR_DEF(0x00647CF4, 0x4, u8 *, g_MedalInfo);
 #define g_MedalReqTemp RE_GLOBAL(0x00647CE8, MedalRequirement)
 
 enum { MAX_LEVELS = 0x13 };
@@ -17,18 +18,30 @@ void __cdecl Medal_LoadRequirements(void)
 }
 RE_HOOK(0x0043E0F0, Medal_LoadRequirements);
 
-// 0043e124: record layout in the file: f32 time in minutes at +0, u16 score +4, u8 percent +6, u8 lives +8,
-// u8 other +10. The result is a shared static copy (g_MedalReqTemp), valid until the next call.
+// Record of the file "medal_info": three per level.
+typedef struct MedalRecord {
+    f32 time;               // +0x00 minutes
+    u16 score;              // +0x04
+    u8  percent;            // +0x06
+    u8  unk_07;
+    u8  lives;              // +0x08
+    u8  unk_09;
+    u8  other;              // +0x0a
+    u8  unk_0b;
+} MedalRecord;
+RE_LAYOUT(MedalRecord, 0xc);
+
+// 0043e124: The result is a shared static copy (g_MedalReqTemp), valid until the next call.
 MedalRequirement* __cdecl Medal_GetRequirement(u8 level, u8 medalType)
 {
     FE_ASSERT(medalType != 0 && medalType <= 3, "medal_type >= 1 && medal_type <= 3", "medals.c", 0x41);
     FE_ASSERT(level < MAX_LEVELS, "level < MAX_LEVELS", "medals.c", 0x42);
-    const u8* rec = g_MedalInfo + ((u32)level * 3 - 1 + medalType) * 0xc;
-    g_MedalReqTemp.maxTime = (u32)(s32)(*(const f32*)rec * 60.0f);   // minutes -> seconds
-    g_MedalReqTemp.minScore = *(const u16*)(rec + 4);
-    g_MedalReqTemp.minPercent = rec[6];
-    g_MedalReqTemp.minLives = rec[8];
-    g_MedalReqTemp.minOther = rec[10];
+    const MedalRecord* rec = (const MedalRecord*)g_MedalInfo + ((u32)level * 3 - 1 + medalType);
+    g_MedalReqTemp.maxTime = (u32)(s32)(rec->time * 60.0f);   // minutes -> seconds
+    g_MedalReqTemp.minScore = rec->score;
+    g_MedalReqTemp.minPercent = rec->percent;
+    g_MedalReqTemp.minLives = rec->lives;
+    g_MedalReqTemp.minOther = rec->other;
     return &g_MedalReqTemp;
 }
 RE_HOOK(0x0043E124, Medal_GetRequirement);

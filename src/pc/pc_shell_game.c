@@ -3,6 +3,7 @@
 // Decompiled from ROGUE SQUADRON.EXE v1.0.
 #include "re/hook.h"
 #include "gsys/base.h"
+#include "frontend/cheats.h"
 
 #include <string.h>
 
@@ -128,7 +129,7 @@ s32 __cdecl Shell_RequestResult12()
     g_ShellResult = 12;
     g_ShellQuitToggle = 0;
     g_ShellLeave = 1;
-    if ((g_ProgressFlags & 0x80000) || (g_ProgressFlags & 0x100000))
+    if ((g_ProgressFlags & CHEAT_BIT(CHEAT_CONCERT_HALL)) || (g_ProgressFlags & CHEAT_BIT(CHEAT_MOVIES)))
         g_ShellResult = 11;
     return 0;
 }
