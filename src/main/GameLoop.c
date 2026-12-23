@@ -18,6 +18,9 @@ void L3d_FreeFarScenery(void);
 #ifdef RE_EDITOR
 #include "editor/editor.h"
 #endif
+#ifdef __ANDROID__
+#include "linux/touch.h"
+#endif
 
 #define g_LoopSubState   RE_GLOBAL(0x00704D20, u8)
 #define g_LoopTimer      RE_GLOBAL(0x00704D30, f32)
@@ -384,6 +387,9 @@ void __cdecl GameLoop_Run()
     if (g_GameInfo.flags & GAMEF_DEMO)
         Demo_Start(g_GameInfo.demoIndex);
 
+#ifdef __ANDROID__
+    touch_inMission = 1;
+#endif
     while ((g_LoopFlags & LOOP_EXIT) == 0) {
         hal_GetFrameTiming(&timing);
         f32 since = timing.f[9];
@@ -594,6 +600,9 @@ void __cdecl GameLoop_Run()
         Particle_AdaptDetailLevel(dt);
         Debug_SetDetail(-1);
     }
+#ifdef __ANDROID__
+    touch_inMission = 0;
+#endif
     hal_BackendEndScene();
 }
 RE_HOOK(0x0046A3E4, GameLoop_Run);

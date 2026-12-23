@@ -409,17 +409,19 @@ static void SetExclusive(int on, u32 w, u32 h)
 // The gamepad on the screen, over the finished picture (linux/touch.c).
 static void DrawTouch(void)
 {
-    static struct { bgfx_texture_handle_t tex; int size; } images[TOUCH_MAX_IMAGES];
+    static struct { bgfx_texture_handle_t tex; int size; const char* name; } images[TOUCH_MAX_IMAGES];
     TouchQuad q[TOUCH_MAX_QUADS];
     const int n = touch_Quads((int)s_windowW, (int)s_windowH, q);
     for (int i = 0; i < n; i++) {
         typeof(&images[0]) m = &images[q[i].image];
-        if (m->size != q[i].size) {
+        if (m->size != q[i].size || m->name != q[i].name) {
             if (m->size)
                 bgfx_destroy_texture(m->tex);
-            void* pixels = (void*)touch_Image(q[i].image, q[i].size);
+            void* pixels = (void*)touch_Image(&q[i]);
+            m->size = 0;
             if (!pixels)
                 return;
+            m->name = q[i].name;
             m->size = q[i].size;
             m->tex = bgfx_create_texture_2d((u16)m->size, (u16)m->size, false, 1, BGFX_TEXTURE_FORMAT_BGRA8, 0,
                                             bgfx_copy(pixels, (u32)(m->size * m->size * 4)), 0);

@@ -283,6 +283,10 @@ s32 option_Get(s32 what, u32* out)
         *out = (u32)touch_Enabled();
         return 0;
     }
+    if (what == OPTION_TOUCH_KEY) {
+        *out = (u32)touch_Key();
+        return 0;
+    }
 #endif
 #endif
 #ifdef RE_MODERN_RENDERER
@@ -327,6 +331,10 @@ s32 option_Set(s32 what, s32 value)
 #ifdef __ANDROID__
     if (what == OPTION_TOUCH) {
         touch_Enable(!touch_Enabled());
+        return 0;
+    }
+    if (what == OPTION_TOUCH_KEY) {
+        touch_Wait(value);
         return 0;
     }
 #endif
@@ -686,6 +694,16 @@ static const PageEdit s_touchEdits[] = {
      "long show_touch()\n{\n   long on;\n   GetGameData(100,19,0,0,&on);\n   set_check_box(\"x26\",on);\n}\n"
      "long switch_touch()\n{\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,19,0,0,1);\n   show_touch();\n}\n\n"
      "// Main enter code.\n"},
+    // While the page waits for a button or an axis, that gamepad is there to press one (GetGameData 100, 20), with "cancel"
+    // and "none" for the keyboard's Escape and Shift+Delete.
+    {"long enableGetKey(long enabled) \n{\n",
+     "long enableGetKey(long enabled) \n{\n   if (enabled)\n      SetGameData(100,20,0,0,gFlags);\n   else\n"
+     "      SetGameData(100,20,0,0,0);\n"},
+    {"   scanCode=ctl_KeyboardReadScanCode();\n",
+     "   scanCode=ctl_KeyboardReadScanCode();\n   GetGameData(100,20,0,0,&touch_key);\n"
+     "   if (touch_key==1)\n      scanCode = DIK_ESCAPE;\n   if (touch_key==2)\n      scanCode = DIK_DELETE;\n"},
+    {"   long scanCode;\n   long newX,newY,newZ;\n", "   long scanCode,touch_key;\n   long newX,newY,newZ;\n"},
+    {"if((scanCode == DIK_DELETE) && shift_down()) ", "if((scanCode == DIK_DELETE) && ((touch_key==2) || shift_down())) "},
     {"long NUM_NAV_BUTTONS = 36;", "long NUM_NAV_BUTTONS = 37;"},
     {"      \"joybox_25\"\n   };", "      \"joybox_25\",\n      \"joybox_26\"\n   };"},
     {"31,32,33,34,0,11};", "31,32,33,34,36,11,0};"},

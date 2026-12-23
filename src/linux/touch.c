@@ -1,6 +1,7 @@
 // Android: a gamepad on the screen, for playing without a real one. To the game it is a pad like any other (SDL's virtual
-// joystick, sdl/input.c), so the pilot's bindings hold; the names on the buttons are those of the default ones (pc/pad.c).
-// It is there outside the shell's menus while no real pad is connected, unless the joystick page turned it off.
+// joystick, sdl/input.c), so the pilot's bindings hold, and the names on the buttons are what these say.
+// It is there outside the shell's menus while no real pad is connected, unless the joystick page turned it off. That page
+// shows it too, while it waits for a new button or axis (touch_Wait).
 #ifdef __ANDROID__
 #include "linux.h"
 
@@ -9,41 +10,69 @@
 #include <math.h>
 #include <stdlib.h>
 
+#include "gsys/input.h"
 #include "linux/touch.h"
+#include "main/actions.h"
 #include "main/game.h"
 #include "main/game_flags.h"
 #include "pc/option_pages.h"
 #include "re/globals.h"
 
 typedef struct Control {
-    const char* name;              // what tools/android/java/.../GameActivity.java draws
     float x, y, r;                 // in hundredths of the screen's height; x < 0: from the right edge
     int button, axis;              // SDL_GAMEPAD_*, or -1
+    u16 bit;                       // the button in the pilot's bindings (gsys/input.h), 0: a fixed name
+    const char* name;              // of the button itself
+    int key;                       // for the joystick page: TOUCH_KEY_*
 } Control;
 
 #define BUTTON(b) SDL_GAMEPAD_BUTTON_##b, -1
 #define TRIGGER(a) -1, SDL_GAMEPAD_AXIS_##a##_TRIGGER
-static const Control s_flight[] = {
-    {"FIRE",    -19, 63, 11,   BUTTON(WEST)},
-    {"SECOND",  -42, 73, 8,    BUTTON(EAST)},
-    {"BOOST",   -41, 52, 8,    BUTTON(SOUTH)},
-    {"THRUST",  -16, 38, 8.5f, TRIGGER(RIGHT)},
-    {"BRAKE",   -36, 32, 7.5f, TRIGGER(LEFT)},
-    {"ROLL",    -23, 87, 7.5f, BUTTON(RIGHT_SHOULDER)},
-    {"LINK",    -60, 86, 6.5f, BUTTON(LEFT_SHOULDER)},
-    {"SPECIAL", -44, 91, 6.5f, BUTTON(NORTH)},
-    {"||",      -10, 11, 6,    BUTTON(START)},
-    {"COCKPIT", 13,  11, 6.5f, BUTTON(DPAD_RIGHT)},
-    {"CLOSE",   28,  11, 6.5f, BUTTON(DPAD_LEFT)},
-    {"BEHIND",  43,  11, 6.5f, BUTTON(DPAD_UP)},
+// The joystick page, while it waits for a button, shows them with their own names; the missions with what they do.
+static const Control s_pads[] = {
+    {-19, 63, 11,   BUTTON(WEST), PAD_X, "X"},
+    {-42, 73, 8,    BUTTON(EAST), PAD_B, "B"},
+    {-41, 52, 8,    BUTTON(SOUTH), PAD_A, "A"},
+    {-16, 38, 8.5f, TRIGGER(RIGHT), PAD_RT, "RT"},
+    {-36, 32, 7.5f, TRIGGER(LEFT), PAD_LT, "LT"},
+    {-23, 87, 7.5f, BUTTON(RIGHT_SHOULDER), PAD_RB, "RB"},
+    {-60, 86, 6.5f, BUTTON(LEFT_SHOULDER), PAD_LB, "LB"},
+    {-44, 91, 6.5f, BUTTON(NORTH), PAD_Y, "Y"},
+    {13,  11, 6.5f, BUTTON(DPAD_RIGHT), PAD_RIGHT, "D-PAD\nRIGHT"},
+    {28,  11, 6.5f, BUTTON(DPAD_LEFT), PAD_LEFT, "D-PAD\nLEFT"},
+    {43,  11, 6.5f, BUTTON(DPAD_UP), PAD_UP, "D-PAD\nUP"},
+    {58,  11, 6.5f, BUTTON(DPAD_DOWN), PAD_DOWN, "D-PAD\nDOWN"},
+    {-10, 11, 6,    BUTTON(START), 0, "||"},                                      // missions
+    {13,  32, 6.5f, -1, -1, 0, "CANCEL", TOUCH_KEY_CANCEL},                       // the joystick page
+    {28,  32, 6.5f, -1, -1, 0, "NONE", TOUCH_KEY_NONE},
+    {-19, 63, 11,   BUTTON(SOUTH), 0, "OK"},                                      // the game's other menus
+    {-42, 75, 9,    BUTTON(EAST), 0, "BACK"},
 };
-static const Control s_menu[] = {
-    {"OK",      -19, 63, 11,   BUTTON(SOUTH)},
-    {"BACK",    -42, 75, 9,    BUTTON(EAST)},
+enum { PADS = SDL_arraysize(s_pads), PAUSE = 12, CANCEL, NONE, OK, BACK, IMAGE_STICK = 2 * PADS, IMAGE_KNOB };
+_Static_assert(IMAGE_KNOB < TOUCH_MAX_IMAGES && PADS + 2 <= TOUCH_MAX_QUADS, "room for them");
+static const Control s_stick = {25, 66, 17, -1, -1, 0, "stick"}, s_knob = {0, 0, 7.5f, -1, -1, 0, "knob"};
+
+// What a button does, by the pilot's bindings; the first one that fits.
+static const struct { u8 action, speeder; const char* name; } s_actions[] = {
+    {ACT_FIRE, 0, "FIRE"}, {ACT_SECONDARY, 0, "SECOND"}, {ACT_BOOST, 0, "BOOST"}, {ACT_AIRBRAKE_L, 1, "LEFT\nBRAKE"},
+    {ACT_AIRBRAKE_R, 1, "RIGHT\nBRAKE"}, {ACT_BRAKE, 0, "BRAKE"}, {ACT_VIEW, 0, "ROLL"}, {ACT_FIRE_MODE, 0, "LINK"},
+    {ACT_SPECIAL, 0, "SPECIAL"}, {ACT_NEXT_VIEW, 0, "CYCLE\nVIEW"}, {ACT_REAR_VIEW, 0, "DROP\nVIEW"}, {ACT_LOOK, 0, "ROTATE\nVIEW"},
+    {ACT_VIEW_SLOT_5, 0, "COCKPIT"}, {ACT_VIEW_SLOT_1, 0, "CLOSE"}, {ACT_VIEW_SLOT_2, 0, "BEHIND"},
+    {ACT_VIEW_LEFT, 0, "LOOK\nLEFT"}, {ACT_VIEW_RIGHT, 0, "LOOK\nRIGHT"}, {ACT_VIEW_FRONT, 0, "LOOK\nFRONT"},
+    {ACT_VIEW_SLOT_9, 0, "LOOK\nBACK"}, {ACT_LOOK_YAW_PLUS, 0, "PAN"}, {ACT_LOOK_YAW_MINUS, 0, "PAN"},
+    {ACT_LOOK_PITCH_MINUS, 0, "PAN"}, {ACT_LOOK_PITCH_PLUS, 0, "PAN"},
 };
-enum { FLIGHT = SDL_arraysize(s_flight), MENU = SDL_arraysize(s_menu), IMAGE_STICK = 2 * (FLIGHT + MENU), IMAGE_KNOB };
-_Static_assert(IMAGE_KNOB < TOUCH_MAX_IMAGES && FLIGHT + 2 <= TOUCH_MAX_QUADS, "room for them");
-static const Control s_stick = {"stick", 25, 66, 17, -1, -1}, s_knob = {"knob", 0, 0, 7.5f, -1, -1};
+
+static const char* Action(const Control* c)      // NULL: nothing
+{
+    const int speeder = g_GameInfo.craft == CRAFT_SPEEDER;
+    for (size_t i = 0; i < SDL_arraysize(s_actions); i++)
+        if (g_Settings.bindings[0][s_actions[i].action] == c->bit && (speeder || !s_actions[i].speeder))
+            return s_actions[i].name;
+    if (c->axis >= 0 && !speeder && g_Settings.axes[0][2] == 3)                   // both are the z axis
+        return c->bit == PAD_RT ? "THRUST" : "BRAKE";
+    return NULL;
+}
 
 typedef enum { NOTHING, STICK, LOOK, PRESS } Use;
 typedef struct Finger {
@@ -53,11 +82,13 @@ typedef struct Finger {
     const Control* on;             // PRESS
 } Finger;
 
-volatile int touch_inShell;
+volatile int touch_inShell, touch_inMission;
 static Finger s_fingers[10];
 static SDL_Mutex* s_lock;          // the fingers: the window's thread changes them, the renderer's draws them
 static SDL_JoystickID s_id;
 static SDL_Joystick* s_pad;
+static volatile int s_waiting;     // the joystick page: 1 for a button, 2 for an axis
+static volatile int s_key;
 static float s_width = 200;        // of the screen, in hundredths of its height
 
 void touch_Attach(void)
@@ -116,28 +147,57 @@ void touch_Enable(int on)
     option_Save("ScreenControls", REG_DWORD, &v, sizeof v);
 }
 
-static const Control* Layout(int* count)         // NULL: not now
+void touch_Wait(int what)
 {
-    *count = 0;
-    if (!s_pad || touch_inShell || !touch_Enabled() || RealPad())
-        return NULL;
-    const int flying = !g_InFrontend && (g_LoopMode == LOOPMODE_PLAY || g_LoopMode == LOOPMODE_DEATH);
-    *count = flying ? FLIGHT : MENU;
-    return flying ? s_flight : s_menu;
+    s_waiting = what;
+    s_key = 0;
+}
+
+int touch_Key(void)
+{
+    const int key = s_key;
+    s_key = 0;
+    return key;
+}
+
+typedef enum { OFF, FLIGHT, MENU, PAGE_BUTTON, PAGE_AXIS } Mode;
+
+static Mode Now(void)
+{
+    if (!s_pad || (touch_inShell && !s_waiting) || !touch_Enabled() || RealPad())
+        return OFF;
+    if (touch_inShell)
+        return s_waiting == 2 ? PAGE_AXIS : PAGE_BUTTON;
+    if (!g_InFrontend && !touch_inMission)       // black: the start, loading
+        return OFF;
+    return !g_InFrontend && (g_LoopMode == LOOPMODE_PLAY || g_LoopMode == LOOPMODE_DEATH) ? FLIGHT : MENU;
+}
+
+static const char* Name(Mode mode, int i)        // NULL: it is not there
+{
+    const Control* c = &s_pads[i];
+    switch (mode) {
+    case FLIGHT: return c->bit ? Action(c) : i == PAUSE ? c->name : NULL;
+    case MENU: return i == OK || i == BACK ? c->name : NULL;
+    case PAGE_BUTTON: return c->bit || c->key ? c->name : NULL;
+    case PAGE_AXIS: return c->axis >= 0 || c->key || i == OK ? c->name : NULL;    // OK takes the axis moved last
+    default: return NULL;
+    }
 }
 
 static float Left(const Control* c) { return c->x < 0 ? s_width + c->x : c->x; }
 
 static const Control* At(float x, float y)
 {
-    int n;
-    const Control* c = Layout(&n), * best = NULL;
+    const Mode mode = Now();
+    const Control* best = NULL;
     float least = 1.25f;                         // a little beside it counts too
-    for (int i = 0; i < n; i++) {
-        const float d = hypotf(x - Left(&c[i]), y - c[i].y) / c[i].r;
-        if (d < least) {
+    for (int i = 0; i < PADS; i++) {
+        const Control* c = &s_pads[i];
+        const float d = hypotf(x - Left(c), y - c->y) / c->r;
+        if (d < least && Name(mode, i)) {
             least = d;
-            best = &c[i];
+            best = c;
         }
     }
     return best;
@@ -158,7 +218,7 @@ static void Send(void)
         } else if (f->use == PRESS && f->on) {
             if (f->on->button >= 0)
                 buttons |= 1u << f->on->button;
-            else
+            else if (f->on->axis >= 0)
                 axes |= 1u << f->on->axis;
         }
     }
@@ -174,11 +234,10 @@ static void Send(void)
 
 int touch_Event(const SDL_Event* e)
 {
-    int n;
     if (e->type == SDL_EVENT_MOUSE_MOTION)       // SDL makes a mouse of the first finger: the shell's
-        return e->motion.which == SDL_TOUCH_MOUSEID && Layout(&n);
+        return e->motion.which == SDL_TOUCH_MOUSEID && Now();
     if (e->type == SDL_EVENT_MOUSE_BUTTON_DOWN)
-        return e->button.which == SDL_TOUCH_MOUSEID && Layout(&n);
+        return e->button.which == SDL_TOUCH_MOUSEID && Now();
     if (e->type < SDL_EVENT_FINGER_DOWN || e->type > SDL_EVENT_FINGER_CANCELED || !s_pad)
         return 0;
     Finger* f = NULL;
@@ -187,7 +246,7 @@ int touch_Event(const SDL_Event* e)
             f = &s_fingers[i];
     const float x = e->tfinger.x * s_width, y = e->tfinger.y * 100;
     SDL_LockMutex(s_lock);
-    if (e->type == SDL_EVENT_FINGER_DOWN && !f && Layout(&n)) {
+    if (e->type == SDL_EVENT_FINGER_DOWN && !f && Now()) {
         for (int i = 0; i < 10 && !f; i++)
             if (s_fingers[i].use == NOTHING)
                 f = &s_fingers[i];
@@ -196,6 +255,8 @@ int touch_Event(const SDL_Event* e)
             for (int i = 0; i < 10; i++)
                 stick |= s_fingers[i].use == STICK;
             const Control* on = At(x, y);
+            if (on && on->key)
+                s_key = on->key;
             *f = (Finger){e->tfinger.fingerID, on || x > s_width * 0.6f ? PRESS : x < s_width * 0.42f && !stick ? STICK : LOOK, x, y, x, y, on};
         }
     } else if (f && e->type == SDL_EVENT_FINGER_MOTION) {
@@ -213,18 +274,18 @@ int touch_Event(const SDL_Event* e)
 
 // ---- drawing ----
 
-static TouchQuad Quad(const Control* c, float x, float y, int image, int h)
+static TouchQuad Quad(const Control* c, float x, float y, int image, const char* name, int h)
 {
     const int size = (int)(c->r * 2 * (float)h / 100 + 0.5f);
-    return (TouchQuad){(int)(x * (float)h / 100) - size / 2, (int)(y * (float)h / 100) - size / 2, size, image};
+    return (TouchQuad){(int)(x * (float)h / 100) - size / 2, (int)(y * (float)h / 100) - size / 2, size, image, name};
 }
 
 int touch_Quads(int w, int h, TouchQuad* out)
 {
-    int n, count = 0;
+    int count = 0;
     s_width = 100.0f * (float)w / (float)h;
-    const Control* c = Layout(&n);
-    if (!c)
+    const Mode mode = Now();
+    if (!mode)
         return 0;
     SDL_LockMutex(s_lock);
     float x = s_stick.x, y = s_stick.y, dx = 0, dy = 0;
@@ -240,30 +301,33 @@ int touch_Quads(int w, int h, TouchQuad* out)
                 dy /= far;
             }
         }
-    out[count++] = Quad(&s_stick, x, y, IMAGE_STICK, h);
-    out[count++] = Quad(&s_knob, x + dx, y + dy, IMAGE_KNOB, h);
-    for (int i = 0; i < n; i++) {
+    out[count++] = Quad(&s_stick, x, y, IMAGE_STICK, s_stick.name, h);
+    out[count++] = Quad(&s_knob, x + dx, y + dy, IMAGE_KNOB, s_knob.name, h);
+    for (int i = 0; i < PADS; i++) {
+        const Control* c = &s_pads[i];
+        const char* name = Name(mode, i);
+        if (!name)
+            continue;
         int down = 0;
         for (int k = 0; k < 10; k++)
-            down |= s_fingers[k].use == PRESS && s_fingers[k].on == &c[i];
-        out[count++] = Quad(&c[i], Left(&c[i]), c[i].y, 2 * ((c == s_menu ? FLIGHT : 0) + i) + down, h);
+            down |= s_fingers[k].use == PRESS && s_fingers[k].on == c;
+        out[count++] = Quad(c, Left(c), c->y, 2 * i + down, name, h);
     }
     SDL_UnlockMutex(s_lock);
     return count;
 }
 
-const void* touch_Image(int image, int size)
+const void* touch_Image(const TouchQuad* q)
 {
-    const Control* c = image == IMAGE_STICK ? &s_stick : image == IMAGE_KNOB ? &s_knob :
-                       image / 2 < FLIGHT ? &s_flight[image / 2] : &s_menu[image / 2 - FLIGHT];
+    const int size = q->size;
     int* pixels = calloc((size_t)size * (size_t)size, sizeof *pixels);
     JNIEnv* env = SDL_GetAndroidJNIEnv();
     if (!pixels || !env || (*env)->PushLocalFrame(env, 8) != 0)
         return pixels;
     const jobject app = SDL_GetAndroidActivity();
     const jmethodID draw = app ? (*env)->GetMethodID(env, (*env)->GetObjectClass(env, app), "drawControl", "(Ljava/lang/String;IZ)[I") : NULL;
-    const jintArray drawn = draw ? (*env)->CallObjectMethod(env, app, draw, (*env)->NewStringUTF(env, c->name), (jint)size,
-                                                            (jboolean)(image < IMAGE_STICK && image & 1)) : NULL;
+    const jintArray drawn = draw ? (*env)->CallObjectMethod(env, app, draw, (*env)->NewStringUTF(env, q->name), (jint)size,
+                                                            (jboolean)(q->image < IMAGE_STICK && q->image & 1)) : NULL;
     if (drawn && !(*env)->ExceptionCheck(env))
         (*env)->GetIntArrayRegion(env, drawn, 0, size * size, pixels);     // 0xAARRGGBB
     (*env)->ExceptionClear(env);

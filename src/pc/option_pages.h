@@ -51,6 +51,7 @@ void keyboard_AskField(char* text, int max, int passcode);   // s30/s30_input.c,
 int  keyboard_FieldResult(void);
 #endif
 enum { OPTION_TOUCH = 19 };                             // Android, linux/touch.c: 0 or 1
+enum { OPTION_TOUCH_KEY = 20 };                         // set: touch_Wait, get: touch_Key
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours

@@ -106,8 +106,16 @@ public class GameActivity extends SDLActivity {
             paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
             paint.setTextAlign(Paint.Align.CENTER);
             paint.setTextSize(100);
-            paint.setTextSize(Math.min(size * 0.26f, 100 * size * 0.76f / paint.measureText(name)));
-            canvas.drawText(name, middle, middle - (paint.ascent() + paint.descent()) / 2, paint);
+            String[] lines = name.split("\n");
+            float widest = 1;
+            for (String part : lines)
+                widest = Math.max(widest, paint.measureText(part));
+            paint.setTextSize(Math.min(size * (lines.length > 1 ? 0.2f : 0.26f), 100 * size * 0.76f / widest));
+            float step = paint.getTextSize() * 1.05f, y = middle - (paint.ascent() + paint.descent()) / 2 - step * (lines.length - 1) / 2;
+            for (String part : lines) {
+                canvas.drawText(part, middle, y, paint);
+                y += step;
+            }
         }
         int[] pixels = new int[size * size];
         picture.getPixels(pixels, 0, size, 0, 0, size, size);
