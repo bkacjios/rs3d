@@ -9,7 +9,6 @@
 #include "re/hook.h"
 #include "Libs/insane/source/insane.h"
 
-#include <malloc.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -19,12 +18,18 @@
 #define CRT(fn) fn
 #define STDCALL(fn, bytes) fn@bytes
 #else
+#ifdef __APPLE__
+#define LIB_NAME(fn) "_" #fn
+#else
 #define LIB_NAME(fn) #fn
+#endif
 #define CRT(fn) re_##fn      // ours, with the behaviour of MSVC's or with Windows paths: src/linux
 #define STDCALL(fn, bytes) fn
 #endif
 #ifdef __arm__
 #define RE_LIB2(addr, fn) __asm__(".text\n.p2align 2\n.arm\n.globl re_fn_" #addr "\n.type re_fn_" #addr ", %function\nre_fn_" #addr ":\n\tb " LIB_NAME(fn) "\n");
+#elif defined(__aarch64__)
+#define RE_LIB2(addr, fn) __asm__(".text\n.p2align 2\n.globl re_fn_" #addr "\nre_fn_" #addr ":\n\tb " LIB_NAME(fn) "\n");
 #else
 #define RE_LIB2(addr, fn) __asm__(".text\n.p2align 2\n.globl re_fn_" #addr "\nre_fn_" #addr ":\n\tjmp " LIB_NAME(fn) "\n");
 #endif

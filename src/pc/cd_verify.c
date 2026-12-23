@@ -9,7 +9,7 @@
 RE_FUNC(0x0050376F, void, __cdecl, wor_SetDiskMessage, (const char* text));
 RE_FUNC(0x005036F0, void, __cdecl, Fett_PumpInput, (s32 a, s32 b));
 RE_FUNC(0x005A1F40, void, __cdecl, CRT_exit, (s32 code));
-RE_FUNC(0x0051E765, void, __cdecl, Bundle_Config, (s32 kind, const char* path, s32 arg));
+RE_FUNC(0x0051E765, void, __cdecl, Bundle_Config, (s32 kind, ...));
 RE_FUNC(0x00587A50, void, __cdecl, gsys_LogPrintf, (const char* fmt, ...));
 RE_FUNC(0x0059EC10, char*, __cdecl, CRT_strcpy, (char* dst, const char* src));
 RE_FUNC(0x0059EC20, char*, __cdecl, CRT_strcat, (char* dst, const char* src));

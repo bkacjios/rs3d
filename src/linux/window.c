@@ -670,6 +670,16 @@ int linux_InitWindows(void)
 
 SDL_Window* linux_SdlWindow(void) { return s_window; }
 
+#ifdef __APPLE__
+static SDL_MetalView s_metalView;   // made on the window thread, as Apple wants it
+
+int linux_NativeWindow(void** display, void** window)
+{
+    *display = NULL;
+    *window = SDL_Metal_GetLayer(s_metalView);
+    return 0;
+}
+#else
 int linux_NativeWindow(void** display, void** window)
 {
     const SDL_PropertiesID p = SDL_GetWindowProperties(s_window);
@@ -683,6 +693,7 @@ int linux_NativeWindow(void** display, void** window)
     *window = (void*)number;
     return 0;
 }
+#endif
 
 WORD WINAPI RegisterClassA(const WNDCLASSA* wc)
 {
@@ -706,6 +717,9 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_FULLSCREEN_BOOLEAN, s_fullscreen);
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_RESIZABLE_BOOLEAN, true);
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_HIGH_PIXEL_DENSITY_BOOLEAN, true);
+#ifdef __APPLE__
+    SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_METAL_BOOLEAN, true);
+#endif
     SDL_SetBooleanProperty(p, SDL_PROP_WINDOW_CREATE_EXTERNAL_GRAPHICS_CONTEXT_BOOLEAN, true);   // bgfx draws
     s_window = SDL_CreateWindowWithProperties(p);
     SDL_DestroyProperties(p);
@@ -717,6 +731,11 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
         if (!SDL_SetWindowIcon(s_window, icon))
             re_Log("window: no icon: %s", SDL_GetError());   // not every Wayland desktop takes one from a program
         SDL_DestroySurface(icon);
+#ifdef __APPLE__
+        s_metalView = SDL_Metal_CreateView(s_window);
+        if (!s_metalView)
+            re_Log("window: no Metal view: %s", SDL_GetError());
+#endif
         CountDisplays();
         u32 w = (u32)s_wantW, h = (u32)s_wantH;
         int maximized = 0;

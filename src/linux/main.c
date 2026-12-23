@@ -6,6 +6,9 @@
 
 #include <stdlib.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 
 #include "linux/sdl_window.h"
 
@@ -30,8 +33,14 @@ static int Run(int argc, char** argv)
     }
     if (!HasGame() && !dir) {
         char exe[LINUX_PATH];
+#ifdef __APPLE__
+        uint32_t size = sizeof exe;
+        if (_NSGetExecutablePath(exe, &size) != 0)
+            exe[0] = 0;
+#else
         const ssize_t n = readlink("/proc/self/exe", exe, sizeof exe - 1);
         exe[n > 0 ? n : 0] = 0;
+#endif
         char* slash = strrchr(exe, '/');
         if (slash) {
             *slash = 0;

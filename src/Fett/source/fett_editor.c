@@ -214,8 +214,7 @@ RE_HOOK(0x004EF890, FettObject_Fn4ef890);
 void __cdecl FettObject_MoveSelectedDialog(void)
 {
     s32 dx = 0, dy = 0;
-    typedef s32(__cdecl * ValueDlgFn)(void *, const char *, s32, const char *, s32 *, s32, s32, const char *, s32 *,
-                                      s32, s32);
+    typedef s32(__cdecl * ValueDlgFn)(void *, const char *, s32, ...);
     if (((ValueDlgFn)GUI_SLOT(0x78))(0, "Move selected objects", 2, "Horizontal Shift", &dx, -640, 640,
                                      "Vertical Shift", &dy, -480, 480) != 0)
         return;

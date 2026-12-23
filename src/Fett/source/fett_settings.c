@@ -174,7 +174,7 @@ s32 __cdecl FettGui_ReadFontFile(const char *dir, const char *name)
     g_fontCount++;
     ((void(__cdecl *)(void *))g_fettTextSvc[1])(0);
     char *p = g_fontPaths;
-    s32 r = ((s32(__cdecl *)(void *, s32, char *, char *, char *, char *, char *, char *, char *, char *, char *))g_fettTextSvc[0])(
+    s32 r = ((s32(__cdecl *)(void *, s32, char *, ...))g_fettTextSvc[0])(
         0, g_fontCount, p, p + 0x108, p + 0x210, p + 0x318, p + 0x420, p + 0x528, p + 0x630, p + 0x738, p + 0x840);
     if (g_fontsWin != 0) {
         ((void(__cdecl *)(void *, s32, s32))g_guiSlots[0x3c / 4])(g_fontsWin, 0, 0);

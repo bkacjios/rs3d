@@ -60,7 +60,7 @@ s32 __cdecl wor_FontFree(s32 all)
     for (s32 i = 0; i < g_fontCount; i++)
         Crt_Sprintf_d(g_fontPaths + i * 0x108, "%s%s", g_fontDirs + i * 0xc8, g_fontNames + i * 0x40);
     char *p = g_fontPaths;
-    s32 r = ((s32(__cdecl *)(void *, s32, char *, char *, char *, char *, char *, char *, char *, char *, char *))g_fettTextSvc[0])(
+    s32 r = ((s32(__cdecl *)(void *, s32, char *, ...))g_fettTextSvc[0])(
         0, g_fontCount, p, p + 0x108, p + 0x210, p + 0x318, p + 0x420, p + 0x528, p + 0x630, p + 0x738, p + 0x840);
     if (g_fontsWin != 0)
         Win_Show(g_fontsWin);
@@ -329,7 +329,7 @@ s32 __cdecl FettGui_BuildMenuBar(InsaneBitmap *screen, s32 editorFlags)
     s32 width, height;
     s32 r;
     ((void(__cdecl *)(s32 *, s32 *))g_videoSvc[0])(&width, &height);
-    ((void(__cdecl *)(void *, s32, void *, void *, void *, void *))g_fettTextSvc[0])(&g_menuFonts, 4, (void *)RE_ADDR(0x0061A648),
+    ((void(__cdecl *)(void *, s32, void *, ...))g_fettTextSvc[0])(&g_menuFonts, 4, (void *)RE_ADDR(0x0061A648),
                                                                                 (void *)RE_ADDR(0x0061EE50), (void *)RE_ADDR(0x006240A0),
                                                                                 (void *)RE_ADDR(0x00629B60));
     ((void(__cdecl *)(void *))g_guiSlots[2])(g_menuFonts);

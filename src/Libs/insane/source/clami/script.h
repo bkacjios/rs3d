@@ -94,7 +94,8 @@ typedef struct ClamiSymtabVtbl {
 enum ClamiFunctionFlags {
     CLAMI_FN_PASSCTX = 1,   /* native receives ClamiNativeCtx * as first argument */
     CLAMI_FN_RETSHORT = 4,  /* result sign-extended from 16 bits */
-    CLAMI_FN_RETCHAR = 8    /* result sign-extended from 8 bits */
+    CLAMI_FN_RETCHAR = 8,   /* result sign-extended from 8 bits */
+    CLAMI_FN_VARIADIC = 0x100   /* ours: the native is a C function with "...", after one parameter (argc -1) or two */
 };
 typedef enum ClamiFunctionFlags ClamiFunctionFlags;
 

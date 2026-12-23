@@ -1,15 +1,24 @@
 // Native Linux build: kernel objects and waiting, critical sections, threads, multimedia timers, time, memory.
 #include "linux.h"
 
-#if defined(__GLIBC__)
+#if defined(__GLIBC__) || defined(__APPLE__)
 #include <execinfo.h>
 #endif
 #include <pthread.h>
-#include <semaphore.h>
+#include <sched.h>
 #include <signal.h>
 #include <stdlib.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#include <sys/sysctl.h>
+#define SIGNAL_SUSPEND SIGUSR2
+#else
+#include <semaphore.h>
 #include <sys/sysinfo.h>
 #include <sys/uio.h>
+#define SIGNAL_SUSPEND (SIGRTMIN + 3)
+#endif
 #include <time.h>
 #include <unistd.h>
 #include <errno.h>
@@ -54,6 +63,22 @@ static __thread DWORD t_lastError;
 DWORD WINAPI GetLastError(void) { return t_lastError; }
 void WINAPI SetLastError(DWORD error) { t_lastError = error; }
 
+#ifdef __APPLE__
+// Its condition variables wait by the time of day or for a length of time, not by the monotonic clock.
+static void InitCond(pthread_cond_t* c) { pthread_cond_init(c, NULL); }
+static int WaitUntil(pthread_cond_t* c, pthread_mutex_t* m, const struct timespec* until)
+{
+    struct timespec now, left = {0, 0};
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const int64_t ns = ((int64_t)until->tv_sec - now.tv_sec) * 1000000000 + until->tv_nsec - now.tv_nsec;
+    if (ns > 0) {
+        left.tv_sec = (time_t)(ns / 1000000000);
+        left.tv_nsec = (long)(ns % 1000000000);
+    }
+    return pthread_cond_timedwait_relative_np(c, m, &left);
+}
+#else
+#define WaitUntil pthread_cond_timedwait
 static void InitCond(pthread_cond_t* c)
 {
     pthread_condattr_t a;
@@ -62,6 +87,7 @@ static void InitCond(pthread_cond_t* c)
     pthread_cond_init(c, &a);
     pthread_condattr_destroy(&a);
 }
+#endif
 
 static Object* Find(HANDLE h)   // s_lock held
 {
@@ -303,7 +329,7 @@ DWORD WINAPI WaitForMultipleObjects(DWORD count, const HANDLE* handles, BOOL all
         if (ms == INFINITE)
             pthread_cond_wait(&w.wake, &s_lock);
         else
-            timeout = pthread_cond_timedwait(&w.wake, &s_lock, &until) == ETIMEDOUT;
+            timeout = WaitUntil(&w.wake, &s_lock, &until) == ETIMEDOUT;
     }
     pthread_cleanup_pop(1);
     return result;
@@ -410,7 +436,19 @@ static void* ThreadMain(void* arg)
 
 // SuspendThread: the thread stops inside a signal handler. The signal is sent with s_lock held, so it never stops while it
 // holds that itself.
+#ifdef __APPLE__         // no unnamed semaphores; a signal handler may write to a pipe
+static int s_stopped[2];
+static void InitStopped(void) { if (pipe(s_stopped) != 0) abort(); }
+static void PostStopped(void) { while (write(s_stopped[1], "", 1) < 0 && errno == EINTR) {} }
+static void ForgetStopped(void) {}   // every signal sent is waited for
+static void WaitStopped(void) { char c; while (read(s_stopped[0], &c, 1) < 0 && errno == EINTR) {} }
+#else
 static sem_t s_stopped;
+static void InitStopped(void) { sem_init(&s_stopped, 0, 0); }
+static void PostStopped(void) { sem_post(&s_stopped); }
+static void ForgetStopped(void) { while (sem_trywait(&s_stopped) == 0) {} }
+static void WaitStopped(void) { while (sem_wait(&s_stopped) != 0) {} }
+#endif
 
 static void OnSuspend(int sig)
 {
@@ -419,7 +457,7 @@ static void OnSuspend(int sig)
     sigfillset(&wait);
     sigdelset(&wait, sig);   // ResumeThread sends it again
     if (t_self->suspended)
-        sem_post(&s_stopped);
+        PostStopped();
     while (t_self->suspended)
         sigsuspend(&wait);
     errno = e;
@@ -427,10 +465,10 @@ static void OnSuspend(int sig)
 
 __attribute__((constructor)) static void InitSuspend(void)
 {
-    sem_init(&s_stopped, 0, 0);
+    InitStopped();
     struct sigaction a = {.sa_handler = OnSuspend, .sa_flags = SA_RESTART};
     sigfillset(&a.sa_mask);
-    sigaction(SIGRTMIN + 3, &a, NULL);
+    sigaction(SIGNAL_SUSPEND, &a, NULL);
 }
 
 HANDLE WINAPI CreateThread(void* security, size_t stack, LPTHREAD_START_ROUTINE fn, void* param, DWORD flags, DWORD* id)
@@ -469,9 +507,9 @@ DWORD WINAPI SuspendThread(HANDLE h)
     if (o && o->type == THREAD && o->count == 0 && o != t_self) {
         before = (DWORD)o->suspended++;
         if (before == 0 && o->started) {
-            while (sem_trywait(&s_stopped) == 0) {}
-            pthread_kill(o->thread, SIGRTMIN + 3);
-            while (sem_wait(&s_stopped) != 0) {}
+            ForgetStopped();
+            pthread_kill(o->thread, SIGNAL_SUSPEND);
+            WaitStopped();
         }
     }
     pthread_mutex_unlock(&s_lock);
@@ -487,7 +525,7 @@ DWORD WINAPI ResumeThread(HANDLE h)
         before = (DWORD)o->suspended;
         if (before && --o->suspended == 0 && o->count == 0) {
             if (o->started) {
-                pthread_kill(o->thread, SIGRTMIN + 3);
+                pthread_kill(o->thread, SIGNAL_SUSPEND);
             } else {
                 pthread_cond_signal(&o->resume);
             }
@@ -525,7 +563,13 @@ void WINAPI Sleep(DWORD ms)
         return;
     }
     const struct timespec until = Deadline(ms);
+#ifdef __APPLE__
+    (void)until;
+    struct timespec left = {(time_t)(ms / 1000), (long)(ms % 1000) * 1000000};
+    while (nanosleep(&left, &left) != 0 && errno == EINTR) {}
+#else
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR) {}
+#endif
 }
 
 // ---- multimedia timers: winmm ----
@@ -565,7 +609,7 @@ __attribute__((noreturn)) static DWORD WINAPI TimerThread(LPVOID unused)
             pthread_mutex_lock(&s_timerLock);
         } else if (next) {
             const struct timespec until = {(time_t)(next->due / 1000), (long)(next->due % 1000) * 1000000};
-            pthread_cond_timedwait(&s_timerWake, &s_timerLock, &until);
+            WaitUntil(&s_timerWake, &s_timerLock, &until);
         } else {
             pthread_cond_wait(&s_timerWake, &s_timerLock);
         }
@@ -689,9 +733,20 @@ HGLOBAL WINAPI GlobalFree(HGLOBAL h)
 
 void WINAPI GlobalMemoryStatus(MEMORYSTATUS* ms)
 {
+    const uint64_t cap = 0x7fffffff;
+#ifdef __APPLE__
+    uint64_t total = 0, avail = 0;
+    size_t size = sizeof total;
+    sysctlbyname("hw.memsize", &total, &size, NULL, 0);
+    vm_statistics64_data_t vm;
+    mach_msg_type_number_t n = HOST_VM_INFO64_COUNT;
+    if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm, &n) == KERN_SUCCESS)
+        avail = ((uint64_t)vm.free_count + vm.inactive_count) * vm_kernel_page_size;
+#else
     struct sysinfo si;
     sysinfo(&si);
-    const uint64_t cap = 0x7fffffff, total = (uint64_t)si.totalram * si.mem_unit, avail = (uint64_t)si.freeram * si.mem_unit;
+    const uint64_t total = (uint64_t)si.totalram * si.mem_unit, avail = (uint64_t)si.freeram * si.mem_unit;
+#endif
     ms->dwMemoryLoad = total ? (DWORD)(100 - avail * 100 / total) : 0;
     ms->dwTotalPhys = ms->dwTotalPageFile = ms->dwTotalVirtual = (size_t)(total < cap ? total : cap);
     ms->dwAvailPhys = ms->dwAvailPageFile = ms->dwAvailVirtual = (size_t)(avail < cap ? avail : cap);
@@ -738,9 +793,15 @@ BOOL WINAPI IsBadReadPtr(const void* p, uintptr_t size)
 {
     for (uintptr_t a = (uintptr_t)p, end = a + size; a < end; a = (a | 4095) + 1) {
         char c;
+#ifdef __APPLE__
+        mach_vm_size_t n = 0;
+        if (mach_vm_read_overwrite(mach_task_self(), a, 1, (mach_vm_address_t)&c, &n) != KERN_SUCCESS || n != 1)
+            return TRUE;
+#else
         struct iovec to = {&c, 1}, from = {(void*)a, 1};
         if (process_vm_readv(getpid(), &to, 1, &from, 1, 0) != 1)
             return TRUE;
+#endif
     }
     return FALSE;
 }
@@ -757,7 +818,7 @@ USHORT WINAPI RtlCaptureStackBackTrace(ULONG skip, ULONG count, void** frames, U
 {
     (void)hash;
     void* all[64];
-#if defined(__GLIBC__)
+#if defined(__GLIBC__) || defined(__APPLE__)
     const int n = backtrace(all, 64);
 #else
     const int n = 0;   // musl has no backtrace()

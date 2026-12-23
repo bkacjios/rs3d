@@ -16,7 +16,11 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#ifdef __APPLE__
+#include "bgfx_glue/shaders/shaders_mtl.h"
+#else
 #include "bgfx_glue/shaders/shaders.h"
+#endif
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "gsys/gsys.h"
@@ -24,7 +28,7 @@
 #include "editor/editor.h"
 #include "editor/edui.h"
 #endif
-#ifdef __linux__
+#ifndef _WIN32
 #include "linux/native_window.h"
 #endif
 
@@ -43,8 +47,12 @@ static const struct Api {
 #define API(name, option, type, s) {name, option, type, vs_game_##s, fs_game_##s, fs_scene_##s, fs_post_##s, \
     fs_depth_##s, vs_sun_##s, fs_sun_##s, sizeof(vs_game_##s), sizeof(fs_game_##s), sizeof(fs_scene_##s), sizeof(fs_post_##s), \
     sizeof(fs_depth_##s), sizeof(vs_sun_##s), sizeof(fs_sun_##s)}
+#ifdef __APPLE__
+    API("Metal", "metal", BGFX_RENDERER_TYPE_METAL, mtl),
+#else
     API("OpenGL", "opengl", BGFX_RENDERER_TYPE_OPENGL, gl),
     API("Vulkan", "vulkan", BGFX_RENDERER_TYPE_VULKAN, vk),
+#endif
 #ifdef _WIN32
     API("Direct3D 12", "d3d12", BGFX_RENDERER_TYPE_DIRECT3D12, dx12),
     API("Direct3D 11", "d3d11", BGFX_RENDERER_TYPE_DIRECT3D11, dx11),
@@ -108,7 +116,7 @@ static u32 s_windowW, s_windowH, s_reset;
 static DWORD s_shown;                     // when the window last got a picture
 static int s_owed;                        // it has not got the newest one
 static bgfx_swap_chain_t s_chain;
-#if defined RE_ENHANCEMENTS && !defined __linux__
+#if defined RE_ENHANCEMENTS && defined _WIN32
 #define MODERN_EXCLUSIVE
 static int s_exclusive;                   // exclusive full screen was asked for, and not yet given back
 int* re_bgfx_exclusive(void);             // third_party/patches/bgfx-exclusive.patch: 1 it is, 0 not, -1 not done yet
@@ -481,7 +489,7 @@ static int StartApi(const struct Api* api)
     init.type = api->type;
     init.fallback = false;
     init.reset = s_reset = ResetFlags();
-#ifdef __linux__
+#ifndef _WIN32
     init.platformData.type = linux_NativeWindow(&init.swapChain.ndt, &init.swapChain.nwh) ?
         BGFX_NATIVE_WINDOW_HANDLE_TYPE_WAYLAND : BGFX_NATIVE_WINDOW_HANDLE_TYPE_DEFAULT;
 #else

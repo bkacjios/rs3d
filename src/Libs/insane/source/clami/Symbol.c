@@ -1633,6 +1633,19 @@ typedef uintptr_t(__cdecl *NativeFn)(NativeArg, NativeArg, NativeArg, NativeArg,
 typedef uintptr_t(__cdecl *NativeCtxFn)(ClamiNativeCtx *, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg,
                                   NativeArg, NativeArg, NativeArg, NativeArg, NativeArg, NativeArg);
 
+#if defined(__APPLE__) && defined(__aarch64__)
+// Apple's ARM convention puts the arguments behind the "..." of a printf on the stack, and the first eight of other functions
+// in registers. `fixed`: how many the function has in front of the "...".
+static uintptr_t CallVariadic(void *fn, s32 fixed, const NativeArg *a)
+{
+#define REST a[7], a[8], a[9], a[10], a[11], a[12], a[13], a[14], a[15]
+    if (fixed == 1)
+        return ((uintptr_t(*)(NativeArg, ...))fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], REST);
+    return ((uintptr_t(*)(NativeArg, NativeArg, ...))fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], REST);
+#undef REST
+}
+#endif
+
 enum { RESULT_IS_POINTER = 1 << 16 };   // ClamiFunction.pointerArgs
 
 #if UINTPTR_MAX > 0xffffffffu
@@ -1680,6 +1693,11 @@ s32 __cdecl Clami_CallFunction(ClamiExec *x, s32 fn, s32 len, s32 *out)
             const u32 *a = (const u32 *)f->args;
 #endif
             uintptr_t result;
+#if defined(__APPLE__) && defined(__aarch64__)
+            if (nf->flags & CLAMI_FN_VARIADIC)
+                result = CallVariadic(nf->fn, nf->argc == -1 ? 1 : 2, a);
+            else
+#endif
             if ((nf->flags & CLAMI_FN_PASSCTX) == 0)
                 result = ((NativeFn)nf->fn)(a[0], a[1], a[2], a[3], a[4], a[5], a[6], a[7], a[8], a[9],
                                           a[10], a[11], a[12], a[13], a[14], a[15]);

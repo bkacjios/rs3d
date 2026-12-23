@@ -86,6 +86,24 @@ functions, and also runs our code in place of the original's in 32 bits.
 `tools/same_code.py OLD_SRC BUILD_DIR` compares a change of notation with the source before it: it compiles both as the hook DLL
 is compiled and lists the functions whose machine code differs. There should be none, or only ones with a known reason.
 
+### Mac with an Apple chip
+
+Not yet run on a Mac: so far it is only known to compile and link for one. On the Mac, with Apple's Command Line Tools
+(`xcode-select --install`), CMake, Ninja and `python3 -m pip install pefile`:
+
+```sh
+cmake -S . -B build-macos -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm64-macos.cmake -DRE_ORIGINAL_EXE=<path>
+cmake --build build-macos                                 # -> build-macos/rogue_squadron_re
+```
+
+It is the 64-bit Linux build with `src/linux` for the system's functions (`#ifdef __APPLE__`), and draws with Metal
+(`tools/shaderc/build.sh metal` makes its shaders). `-DRE_ORIGINAL_EXE=none` compiles it without the game's data, which shows
+whether everything fits together; that program does not run. What Apple's ARM convention needs of the source:
+
+- a function with `...` is declared and called with `...` everywhere, also through function pointers: its other arguments go
+  on the stack
+- a function with more than eight arguments has the same types in all its declarations: the ninth and later are packed
+
 ### AppImage, for the Steam Deck
 
 ```sh

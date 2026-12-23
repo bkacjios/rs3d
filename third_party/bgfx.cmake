@@ -53,7 +53,10 @@ add_library(re_bgfx STATIC ${RE_BX_DIR}/src/amalgamated.cpp ${RE_BIMG_DIR}/src/i
     ${RE_BIMG_DIR}/src/image_encode_wic.cpp ${amalgamated} ${astc})
 # -mstackrealign: the game calls with a 4-byte aligned stack, SSE code needs 16.
 set_target_properties(re_bgfx PROPERTIES CXX_STANDARD 20 CXX_STANDARD_REQUIRED ON
-    COMPILE_OPTIONS "-w;-O2;-fno-exceptions;-fno-rtti;-msse4.2;-mstackrealign;-ffunction-sections;-fdata-sections")
+    COMPILE_OPTIONS "-w;-O2;-fno-exceptions;-fno-rtti;-ffunction-sections;-fdata-sections")
+if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")
+    target_compile_options(re_bgfx PRIVATE -msse4.2 -mstackrealign)
+endif()
 target_compile_definitions(re_bgfx PUBLIC BX_CONFIG_DEBUG=0 PRIVATE __STDC_FORMAT_MACROS __STDC_LIMIT_MACROS
     __STDC_CONSTANT_MACROS)
 target_include_directories(re_bgfx PUBLIC ${RE_BGFX_DIR}/include ${RE_BX_DIR}/include
@@ -68,6 +71,14 @@ if(WIN32)
     target_compile_options(re_bgfx PRIVATE "SHELL:-iquote \"${RE_BGFX_DIR}/src\"")
     target_include_directories(re_bgfx PRIVATE ${RE_BX_DIR}/include/compat/mingw)
     target_link_libraries(re_bgfx PUBLIC gdi32 user32 psapi ole32 windowscodecs dxguid uuid)
+elseif(APPLE)
+    target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_METAL=1 BGFX_CONFIG_RENDERER_OPENGL=0
+        BGFX_CONFIG_RENDERER_VULKAN=0 BGFX_CONFIG_RENDERER_WEBGPU=0)
+    target_compile_options(re_bgfx PRIVATE -fblocks)
+    target_include_directories(re_bgfx PRIVATE ${RE_BX_DIR}/include/compat/osx ${RE_BGFX_DIR}/3rdparty/metal-cpp)
+    foreach(framework Cocoa IOKit QuartzCore Metal MetalKit VideoToolbox CoreMedia CoreVideo)
+        target_link_libraries(re_bgfx PUBLIC "-framework ${framework}")
+    endforeach()
 else()
     target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_DIRECT3D11=0 BGFX_CONFIG_RENDERER_DIRECT3D12=0
         BGFX_CONFIG_RENDERER_OPENGL=1 BGFX_CONFIG_RENDERER_VULKAN=1 BGFX_CONFIG_RENDERER_WEBGPU=0

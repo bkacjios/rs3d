@@ -57,7 +57,7 @@ RE_FUNC(0x00556335, u32, __cdecl, Text_IsLeadByte, (u32 c, s32 type));
 // Double-byte glyph blit (gui_cjk.c); `color` is passed as a pointer (original), c1/c2 are the two bytes.
 RE_FUNC(0x00555E40, void, __cdecl, Text_BlitForeignGlyph,
         (void *fontData, s32 type, InsaneBitmap *bm, InsaneRect *clip, s32 x, s32 y, u32 *color, u32 bg,
-         u32 flags, u32 c1, u32 c2));
+         u32 flags, u8 c1, u8 c2));
 RE_FUNC(0x005A24A0, s32, __cdecl, Text_Sscanf, (const char *buf, const char *fmt, ...));
 
 s32 __cdecl Text_LoadForeignFont(const char *fileName, s32 type, void **data, s32 *width, s32 *height,

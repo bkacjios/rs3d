@@ -238,7 +238,10 @@ KEEP void* __cdecl re_bsearch(const void* key, const void* base, uint32_t num, u
 // of 0xfd behind every block. The game reads uninitialised memory in places, so the patterns are kept. The guard bytes
 // are not checked on free (the original reports a damaged block in a message box).
 #define RE_GUARD 4
-#ifndef _WIN32
+#ifdef __APPLE__
+#include <malloc/malloc.h>
+#define _msize malloc_size
+#elif !defined(_WIN32)
 #include <malloc.h>
 #define _msize malloc_usable_size   // may be more than was asked for
 #endif

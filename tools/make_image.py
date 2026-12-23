@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make the standalone build's data object from an original ROGUE SQUADRON.EXE.
 
-    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf|elf64]
+    tools/make_image.py ORIGINAL.exe SRC_DIR OUT.S [elf|elf64|macho64]
 
 OUT.S defines `re_image` (src/re/hook.h): the original .rdata, .data and the zeroed variables behind it, in one piece,
 as long as they are not C variables yet (RE_VAR_DEF, RE_VAR_DATA: nothing may use those here). Every pointer in it (found through the original's relocation table) is
@@ -14,8 +14,10 @@ written as a symbol, so the linker can put it anywhere:
 The import slots are zero: the source calls those functions by name (RE_IMPORT). The resources (icon, dialog, version)
 go into .rsrc. With "elf" the object is for the native Linux build: plain symbol names, and instead of the
 resources only the icon, as `re_icon` (32x32 RGBA). "elf64" is the same for RE_64: each pointer is the distance
-from re_image, in 32 bits (RE_IMAGE_PTR). The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
-Requires: python3 -m pip install pefile.
+from re_image, in 32 bits (RE_IMAGE_PTR). "macho64" is that for a Mac, where C names have an underscore in front. The bytes are in OUT.bin next to OUT.S; both hold copyrighted game data: do not publish them.
+With "none" for ORIGINAL.exe the data is all zeros: enough to see whether everything compiles and links, on a computer without the
+game. That program does not run, and holds nothing of the original.
+Requires: python3 -m pip install pefile (not with "none").
 """
 import glob
 import os
@@ -23,20 +25,42 @@ import re
 import struct
 import sys
 
-import pefile
+try:
+    import pefile
 
-import exe_icon
+    import exe_icon
+except ImportError:
+    pefile = None
 
 TIMESTAMP = 0x3777F753   # v1.0 CD, update 1.2, GOG and Steam
 BASE, START, END = 0x400000, 0x5BF000, 0x7E0274
 
 
+def blank(out, macho, elf):
+    if not elf:
+        sys.exit("none: only for Linux and Mac builds")
+    lines = [".section __DATA,__reimage" if macho else '.section .data.reimage, "aw", %progbits', ".balign 4096", ".globl re_image", "re_image:",
+             ".space %d" % (END - START),
+             ".section __TEXT,__const" if macho else '.section .rodata.reicon, "a", %progbits', ".globl re_icon", "re_icon:", ".space 4096"]
+    if not macho:
+        lines.append('.section .note.GNU-stack, "", %progbits')
+    with open(out, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
 def main():
-    elf = sys.argv[4:] in (["elf"], ["elf64"])
-    base = "-re_image" if sys.argv[4:] == ["elf64"] else ""
+    macho = sys.argv[4:] == ["macho64"]
+    elf = macho or sys.argv[4:] in (["elf"], ["elf64"])     # for src/linux
+    c = "_" if macho or not elf else ""                     # in front of the names of C variables
+    base = "-re_image" if sys.argv[4:] in (["elf64"], ["macho64"]) else ""
     if len(sys.argv) != (5 if elf else 4):
         sys.exit(__doc__)
     original, src, out = sys.argv[1:4]
+    if original == "none":
+        blank(out, macho, elf)
+        return
+    if not pefile:
+        sys.exit("needs pefile: python3 -m pip install pefile")
     if not os.path.exists(original):
         sys.exit("%s not found: give the path of your ROGUE SQUADRON.EXE (-DRE_ORIGINAL_EXE=...)" % original)
     pe = pefile.PE(original)
@@ -80,7 +104,7 @@ def main():
                             break
                         if to != start:
                             sys.exit("pointer at %#x to %#x, inside the variable %s (RE_VAR_DEF)" % (at, to, name))
-                        words[at] = ("" if elf else "_") + name + base
+                        words[at] = c + name + base
                 count["data"] += 1
             elif to in functions:
                 words[at] = "re_fn_0x%08X%s" % (to, base)
@@ -115,8 +139,9 @@ def main():
             if (w, h) != (32, 32):
                 sys.exit("the icon is %dx%d" % (w, h))
             f.write(icon)
-    lines = ["# Made by tools/make_image.py from an original EXE: copyrighted game data, do not publish.",
-             '.section .data.reimage, "aw", %progbits' if elf else '.section .reimage, "dw"', ".balign 4096", ".globl re_image", "re_image:"]
+    lines = [("//" if macho else "#") + " Made by tools/make_image.py from an original EXE: copyrighted game data, do not publish.",
+             ".section __DATA,__reimage" if macho else '.section .data.reimage, "aw", %progbits' if elf else '.section .reimage, "dw"',
+             ".balign 4096", ".globl re_image", "re_image:"]
 
     def emit(start, size, patches, skip):
         pos = 0
@@ -132,9 +157,10 @@ def main():
     emit(START, len(body), {a: ".long " + w for a, w in words.items()}, 0)
     lines.append(".skip %d" % (END - raw_end))
     if elf:
-        lines += ['.section .rodata.reicon, "a", %progbits', ".balign 4", ".globl re_icon", "re_icon:",
+        lines += [".section __TEXT,__const" if macho else '.section .rodata.reicon, "a", %progbits', ".balign 4", ".globl re_icon", "re_icon:",
                   '.incbin "%s", %d, %d' % (binary, len(body) + len(rbody), len(icon))]
-        lines.append('.section .note.GNU-stack, "", %progbits')
+        if not macho:
+            lines.append('.section .note.GNU-stack, "", %progbits')
     else:
         lines += ['.section .rsrc, "dw"', ".balign 4", "re_rsrc:"]
         emit(res.VirtualAddress, len(rbody), {a: ".rva re_rsrc+%#x" % o for a, o in rwords.items()}, len(body))

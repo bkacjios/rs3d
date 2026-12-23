@@ -77,7 +77,13 @@ void re_Log(const char* fmt, ...) __attribute__((__format__(__printf__, 1, 2)));
 //
 // The address must be written as 0x + 8 upper-case digits in RE_HOOK, RE_FUNC and RE_CODE: it is the symbol name.
 #ifdef RE_STANDALONE
-#if defined(__clang__) && !defined(__i386__)
+#ifdef __APPLE__
+// Its object format has no aliases in C, but the assembler makes them. C names have an underscore in front there. The pointer
+// keeps a static function: the compiler does not see what the assembler refers to.
+#define RE_HOOK(addr, fn)                                                                      \
+    static const void* const RE_CAT(re_keep_, addr) __attribute__((used)) = (const void*)(fn); \
+    __asm__(".globl re_fn_" #addr "\n.set re_fn_" #addr ", _" #fn);
+#elif defined(__clang__) && !defined(__i386__)
 // clang has no top-level asm with operands: the symbol is an alias of the function, which this file defines before.
 #define RE_HOOK_STR(x) #x
 #define RE_HOOK(addr, fn) extern __typeof__(fn) re_fn_##addr __attribute__((alias(RE_HOOK_STR(fn))));
@@ -163,6 +169,8 @@ extern unsigned char re_image[] __asm__("re_image");
 // its parameters (__stdcall). The name of its own keeps out of the way of windows.h.
 #ifdef _WIN32
 #define RE_IMPORT_SYMBOL(symbol, bytes) "_" #symbol "@" #bytes
+#elif defined(__APPLE__)
+#define RE_IMPORT_SYMBOL(symbol, bytes) "_" #symbol
 #else
 #define RE_IMPORT_SYMBOL(symbol, bytes) #symbol
 #endif

@@ -1,4 +1,4 @@
-# The native Linux program "rogue_squadron_re": the standalone build with src/linux in place of Windows, over SDL3.
+# The native Linux and Mac program "rogue_squadron_re": the standalone build with src/linux in place of Windows, over SDL3.
 # Included by CMakeLists.txt.
 
 # The game's own code: structures as MSVC lays them out, and the x87 for all calculations, as in the original. The other files
@@ -6,7 +6,11 @@
 target_include_directories(rogue_re PRIVATE src/linux/include)
 if(RE_64)
     # As the 32-bit builds: char is signed, long double is what MSVC has (double), and pointers may wrap and point to 0.
-    target_compile_options(rogue_re PRIVATE -fPIE -fms-extensions -mlong-double-64 -fsigned-char -fwrapv-pointer
+    # A multiplication and an addition stay two operations (-ffp-contract).
+    if(NOT CMAKE_SYSTEM_PROCESSOR MATCHES "arm64|aarch64")   # on a Mac long double is that already
+        target_compile_options(rogue_re PRIVATE -mlong-double-64)
+    endif()
+    target_compile_options(rogue_re PRIVATE -fPIE -fms-extensions -ffp-contract=off -fsigned-char -fwrapv-pointer
         -fno-delete-null-pointer-checks $<$<C_COMPILER_ID:Clang>:-Wno-unknown-attributes> -Wno-ignored-attributes -Wno-attributes)
     set_source_files_properties(src/re/libs64.c PROPERTIES INCLUDE_DIRECTORIES ${RE_JPEG_DIR})
     target_compile_definitions(re_third_party PRIVATE RE_64)
@@ -29,10 +33,15 @@ target_compile_definitions(re_third_party PRIVATE fopen=re_fopen)   # gzopen get
 
 enable_language(ASM)
 set(RE_IMAGE ${CMAKE_BINARY_DIR}/re_image.S)
+set(exe ${RE_ORIGINAL_EXE})
+if(exe MATCHES "(^|/)none$")   # without the game's data: only to see whether it compiles. CMake makes a path of the word.
+    set(RE_ORIGINAL_EXE none)
+    set(exe "")
+endif()
 add_custom_command(OUTPUT ${RE_IMAGE}
     COMMAND Python3::Interpreter ${CMAKE_CURRENT_SOURCE_DIR}/tools/make_image.py ${RE_ORIGINAL_EXE}
-        ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} $<IF:$<BOOL:${RE_64}>,elf64,elf>
-    DEPENDS tools/make_image.py tools/exe_icon.py ${RE_ORIGINAL_EXE} ${RE_SOURCES} VERBATIM)
+        ${CMAKE_CURRENT_SOURCE_DIR}/src ${RE_IMAGE} $<IF:$<BOOL:${APPLE}>,macho64,$<IF:$<BOOL:${RE_64}>,elf64,elf>>
+    DEPENDS tools/make_image.py tools/exe_icon.py ${exe} ${RE_SOURCES} VERBATIM)
 set_source_files_properties(${RE_IMAGE} PROPERTIES COMPILE_OPTIONS "-x;assembler")
 target_sources(rogue_re PRIVATE ${RE_IMAGE})
 
@@ -40,13 +49,18 @@ include(cmake/sdl.cmake)
 include(third_party/bgfx.cmake)
 
 set_target_properties(rogue_re PROPERTIES OUTPUT_NAME rogue_squadron_re POSITION_INDEPENDENT_CODE OFF)
-if(RE_64)
+if(APPLE)
+    # nothing: programs there are position independent
+elseif(RE_64)
     target_link_options(rogue_re PRIVATE -pie)
 else()
     target_compile_options(rogue_re PRIVATE -fno-pie)
     target_link_options(rogue_re PRIVATE -no-pie -static-libgcc -static-libstdc++)
 endif()
-target_link_libraries(rogue_re PRIVATE re_third_party re_bgfx SDL3::SDL3-static m pthread dl)
+target_link_libraries(rogue_re PRIVATE re_third_party re_bgfx SDL3::SDL3-static)
+if(NOT APPLE)
+    target_link_libraries(rogue_re PRIVATE m pthread dl)
+endif()
 if(RE_EDITOR)
     include(cmake/editor.cmake)
     target_link_libraries(rogue_re PRIVATE re_imgui)
