@@ -4,6 +4,8 @@
 
 extern volatile int touch_inShell;               // the menus of the shell, which take taps as a mouse (pc/pc_shell_fett.c)
 
+int  touch_Enabled(void);                        // the joystick page's choice (pc/option_pages.c)
+void touch_Enable(int on);
 void touch_Attach(void);                         // adds the pad to SDL's
 int  touch_IsVirtual(SDL_JoystickID id);
 int  touch_Event(const SDL_Event* e);            // window thread; 1: the event is ours

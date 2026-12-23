@@ -1,6 +1,6 @@
 // Android: a gamepad on the screen, for playing without a real one. To the game it is a pad like any other (SDL's virtual
 // joystick, sdl/input.c), so the pilot's bindings hold; the names on the buttons are those of the default ones (pc/pad.c).
-// It is there outside the shell's menus while no real pad is connected.
+// It is there outside the shell's menus while no real pad is connected, unless the joystick page turned it off.
 #ifdef __ANDROID__
 #include "linux.h"
 
@@ -12,6 +12,7 @@
 #include "linux/touch.h"
 #include "main/game.h"
 #include "main/game_flags.h"
+#include "pc/option_pages.h"
 #include "re/globals.h"
 
 typedef struct Control {
@@ -98,10 +99,27 @@ static int RealPad(void)
     return real = found;
 }
 
+static int s_enabled = -1;         // -1: not read yet
+
+int touch_Enabled(void)
+{
+    DWORD v = 1;
+    if (s_enabled < 0)
+        s_enabled = !option_Load("ScreenControls", REG_DWORD, &v, sizeof v) || v != 0;
+    return s_enabled;
+}
+
+void touch_Enable(int on)
+{
+    const DWORD v = on != 0;
+    s_enabled = on != 0;
+    option_Save("ScreenControls", REG_DWORD, &v, sizeof v);
+}
+
 static const Control* Layout(int* count)         // NULL: not now
 {
     *count = 0;
-    if (!s_pad || touch_inShell || RealPad())
+    if (!s_pad || touch_inShell || !touch_Enabled() || RealPad())
         return NULL;
     const int flying = !g_InFrontend && (g_LoopMode == LOOPMODE_PLAY || g_LoopMode == LOOPMODE_DEATH);
     *count = flying ? FLIGHT : MENU;

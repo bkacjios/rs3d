@@ -351,29 +351,8 @@ const char* modern_OptionHelp(const char* button)
     "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"  \
     "\t\t\t   TSTART\n\n\t\t\t   TEND\n"
 
-// A check box, as V-Sync's: its text, frame, tick and the button over them (label, x<n>, x<n>-x, videobox_<n>); a click
-// runs fn(). x: the box; lx, lw: the text; bw: the button's width.
-#define CHECK_BOX_AT(label, n, x, lx, lw, bw, y, text, fn)                                                                         \
-    "\t\tOBJECT " label "\n\t\t\tTEXT  1\n\t\t\t" lx " " y " " lw " 22\n\t\t\t207 204 307 204 307 304 207 304\n"                \
-    "\t\t\t1 8193 0 0 0\n\t\t\t0 0 ff828200\n\t\t\tffc8ff00 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n   CODE 0\n"         \
-    "\t\t\tTEXT\n\t\t\t\t1280 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"          \
-    "\t\t\t   TSTART\n" text "\n\t\t\t   TEND\n"                                                                      \
-    "\t\tOBJECT x" n "\n\t\t\tTEXT  1\n\t\t\t" x " " y " 22 22\n\t\t\t342 257 442 257 442 357 342 357\n"                     \
-    "\t\t\t1 8209 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tff0096ff 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n   CODE 0\n"         \
-    "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff0096ff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"           \
-    "\t\t\t   TSTART\n\n\t\t\t   TEND\n"                                                                              \
-    "\t\tOBJECT x" n "-x\n\t\t\tGRPH  0\n\t\t\t" x " " y " 22 22\n\t\t\t290 206 390 206 390 306 290 306\n"                   \
-    "\t\t\t0 8193 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tffffffff 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n   CODE 0\n"         \
-    "\t\t\tGRAPHIC\n\t\t\t\t0 0 22 22\n\t\t\t\t0 0 255 255\n\t\t\t\t0 0\n\t\t\t\t0 12289\n\t\t\t\t0 0 0 0\n\n\n"           \
-    "\t\t\t\t\\scoundrel\\data\\fett\\rogue\\images\\\n\t\t\t\tCheck.TGA\n"                                                \
-    "\t\tOBJECT videobox_" n "\n\t\t\tTEXT  1\n\t\t\t" x " " y " " bw " 22\n\t\t\t291 206 391 206 391 306 291 306\n"            \
-    "\t\t\t1 8209 0 0 0\n\t\t\t0 0 ffffffff\n\t\t\tffffffff 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n"                    \
-    "   FCODE Object Code\n      FCSTART -----------------\n{\n   " fn "();\n}\n      FCEND -------------------\n"        \
-    "\t\t\tTEXT\n\t\t\t\t0 ffff8080 ffffff00 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"             \
-    "\t\t\t   TSTART\n\t\t\t   TEND\n"
-
 // One of the grid under both columns: x of the box and of its text.
-#define CHECK_BOX(label, n, x, lx, y, text, fn) CHECK_BOX_AT(label, n, x, lx, "98", "143", y, text, fn)
+#define CHECK_BOX(label, n, x, lx, y, text, fn) CHECK_BOX_AT("videobox_" n, label, n, x, lx, "98", "143", y, text, fn)
 
 // A title over a group of the right column, as the page's own "Current Video Device" (which becomes "Display").
 #define HEADER(name, y, text)                                                                                           \

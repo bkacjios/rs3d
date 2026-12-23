@@ -18,6 +18,9 @@
 #include "main/game.h"
 #include "gsys/input.h"
 #include "sdl/registry.h"
+#ifdef __ANDROID__
+#include "linux/touch.h"
+#endif
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
@@ -275,6 +278,12 @@ s32 option_Get(s32 what, u32* out)
         *out = (u32)Clami_ValueOfPointer(DeviceText(s_deviceText[1], "Controller", there ? joy->name : "none", 30));
         return 0;
     }
+#ifdef __ANDROID__
+    if (what == OPTION_TOUCH) {
+        *out = (u32)touch_Enabled();
+        return 0;
+    }
+#endif
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_GetOption(what, out);
@@ -315,6 +324,12 @@ s32 option_Set(s32 what, s32 value)
         NextPad();
         return 0;
     }
+#ifdef __ANDROID__
+    if (what == OPTION_TOUCH) {
+        touch_Enable(!touch_Enabled());
+        return 0;
+    }
+#endif
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_SetOption(what);
@@ -332,6 +347,8 @@ const char* option_Help(const char* button)
         return "Click to choose where the sound plays. From the next start.";
     if (strcmp(button, "joybox_25") == 0)
         return "Click to choose the joystick or pad that the game uses.";
+    if (strcmp(button, "joybox_26") == 0)
+        return "Show a stick and buttons in the missions while no gamepad is connected.";
 #endif
 #ifdef RE_MODERN_RENDERER
     return modern_OptionHelp(button);
@@ -649,11 +666,44 @@ static const PageEdit s_padEdits[] = {
      "nav_move_30,nav_move_31,nav_move_32,nav_move_33,nav_move_34,nav_move_35\n"},
 };
 
+#ifdef __ANDROID__
+// After those: the gamepad on the screen (linux/touch.c), a check box (joybox_26, button 36) under "Force Feedback", which moves up a little.
+static const PageEdit s_touchEdits[] = {
+    {"\t\t\t271 360 126 22\n", "\t\t\t271 345 126 22\n"},
+    {"\t\t\t296 360 100 22\n", "\t\t\t296 345 100 22\n"},
+    {"\t\t\t271 360 22 22\n", "\t\t\t271 345 22 22\n", 2},
+    {"\tOBJLIST 116\n", "\tOBJLIST 120\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHECK_BOX_AT("joybox_26", "26", "26", "271", "296", "150", "176", "370", "On-screen Controls", "switch_touch")
+                                       "\t\tOBJECT popup_cover_box\n"},
+    {"   makeRollies();\n",
+     "   makeRollies();\n   roller_registerRoller(\"joybox_26\",\"26\",\"26\",\n"
+     "      global_rollover_plain_color,global_rollover_hilite_color);\n"},
+    {"      set_check_box(\"x2\",controlJoystickMiscData[FORCE_FEEDBACK_ENABLED]);\n",
+     "      set_check_box(\"x2\",controlJoystickMiscData[FORCE_FEEDBACK_ENABLED]);\n      show_touch();\n", 2},
+    {"      set_check_box(\"x2\", -1);\n", "      set_check_box(\"x2\", -1);\n      set_check_box(\"x26\", -1);\n"},
+    {"// Main enter code.\n",
+     "// The check box of the controls on the screen (GetGameData 100, 19).\n"
+     "long show_touch()\n{\n   long on;\n   GetGameData(100,19,0,0,&on);\n   set_check_box(\"x26\",on);\n}\n"
+     "long switch_touch()\n{\n   sou_SoundStart(109,127,64,0);\n   SetGameData(100,19,0,0,1);\n   show_touch();\n}\n\n"
+     "// Main enter code.\n"},
+    {"long NUM_NAV_BUTTONS = 36;", "long NUM_NAV_BUTTONS = 37;"},
+    {"      \"joybox_25\"\n   };", "      \"joybox_25\",\n      \"joybox_26\"\n   };"},
+    {"31,32,33,34,0,11};", "31,32,33,34,36,11,0};"},
+    {"long nav_move_30[4] = {29,34,1,10};", "long nav_move_30[4] = {29,36,1,10};"},
+    {"long nav_move_34[4] = {32,10,3,29};", "long nav_move_34[4] = {32,10,36,29};\nlong nav_move_36[4] = {34,10,3,30};"},
+    {"nav_move_34,nav_move_35\n", "nav_move_34,nav_move_35,nav_move_36\n"},
+};
+#endif
+
 static char* EditJoystickPage(const char* file, u32 size)
 {
     char* text = option_EditText(option_PageText(file, size), s_joystickEdits, sizeof s_joystickEdits / sizeof *s_joystickEdits,
                                  "joystick");
-    return option_EditText(text, s_padEdits, sizeof s_padEdits / sizeof *s_padEdits, "joystick");
+    text = option_EditText(text, s_padEdits, sizeof s_padEdits / sizeof *s_padEdits, "joystick");
+#ifdef __ANDROID__
+    text = option_EditText(text, s_touchEdits, sizeof s_touchEdits / sizeof *s_touchEdits, "joystick");
+#endif
+    return text;
 }
 #endif
 
