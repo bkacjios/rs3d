@@ -5,6 +5,7 @@
 #include "hal/hal.h"
 #include "main/camera.h"
 #include "main/game.h"
+#include "musyx/types.h"
 
 RE_FUNC(0x00469060, void*, __cdecl, Data_LoadResourceEx, (const char* name, u16 memFlags));
 RE_FUNC(0x00596DB2, u8, __fastcall, sndPushGroup, (void* proj, u16 groupId, void* samp, void* sdir, void* pool));
@@ -25,7 +26,7 @@ RE_VAR_DEF(0x0064AB18, 0x240, AnimHandleSlot[16], anim_Handles);
 #define g_texAnimSlots  RE_ARRAY(0x0064C1B4, u8)                                // [8] x 10 bytes, first word = in use
 typedef struct AudioSongSlot { s32 songId; void* song_data; } AudioSongSlot;  // main/audio.c
 RE_VAR(0x0064ADF0, AudioSongSlot[16], song_tab);                                 // song id -1: none
-#define g_audioListener RE_GLOBAL(0x0064AD58, u8)
+RE_VAR(0x0064AD58, SND_LISTENER, g_audioListener);
 RE_VAR(0x0064AE70, void *, g_sndSamp);
 RE_VAR_DEF(0x0064AE70, 0x4, void *, g_sndSamp);
 RE_VAR(0x00707A8C, void *, g_sndProj);

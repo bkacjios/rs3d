@@ -281,7 +281,7 @@ static int fs_sel;
 static void once(int which)
 {
     int s = which & 1; junk = which == 2; side = s; Res* r = &res[which]; r->state = RUNNING; r->nlog = r->nd = 0; r->npops = 0; r->st = 0; r->at = r->eip = 0;
-    pid_t p = fork(); if (!p) { g_fl = fs_sel; child(); }
+    pid_t p = fork(); if (!p) { prctl(PR_SET_DUMPABLE, 0); g_fl = fs_sel; child(); }   // a crash is a result here: no crash report from the system
     int st; waitpid(p, &st, 0); if (r->state == RUNNING) { r->state = CRASH; r->eip = st; }
 }
 static struct { u32 o, r; } rmap[FMAX]; static int nrmap;

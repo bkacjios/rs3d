@@ -9,6 +9,7 @@
 #include "main/game.h"
 #include "world/level_actors.h"
 #include "main/actions.h"
+#include "musyx/types.h"
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -33,7 +34,7 @@ RE_FUNC(0x004C8BA0, f32, __cdecl, cam_GetHeight, (f32 x, f32 z, void* cache, Wor
 void __cdecl Camera_UpdateChase(Camera* cam, f32 dt);   // camera.c
 
 #define g_ListenerVel      RE_GLOBAL(0x00707AC0, HalVec3)
-#define g_AudioListener    ((void*)RE_ADDR(0x0064AD58))   // SND_LISTENER
+RE_VAR(0x0064AD58, SND_LISTENER, g_audioListener);
 RE_FUNC(0x0058AEB7, u32, __fastcall, cam_sndUpdateListener, (void* li, HalVec3* pos, HalVec3* vel, HalVec3* heading,
                                                               HalVec3* up, u8 vol));   // sndUpdateListener
 
@@ -67,7 +68,7 @@ void __cdecl Camera_UpdateListener(f32 dt)
     g_ListenerUp.x = -cam->view.m[1];
     g_ListenerUp.y = -cam->view.m[4];
     g_ListenerUp.z = -cam->view.m[7];
-    cam_sndUpdateListener(g_AudioListener, &g_ListenerPos, &g_ListenerVel, &g_ListenerHeading,
+    cam_sndUpdateListener(&g_audioListener, &g_ListenerPos, &g_ListenerVel, &g_ListenerHeading,
                           &g_ListenerUp, 0x7f);
 }
 RE_HOOK(0x0045D6FF, Camera_UpdateListener);

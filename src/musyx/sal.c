@@ -439,7 +439,8 @@ uint8_t __cdecl hwCpuHasMMX(void)
     __cpuid(1, a, b, c, d);
     return (d & 0x800000) != 0;
 #else
-    return 0;   // no MMX: the float mixing path
+    return 1;   // the integer path is C as well: every build mixes as the game does on a CPU with MMX. The float path is not the
+                // same: a left sample that is too loud gets the sign of the right one (salOutFloat), which is heard as a click
 #endif
 }
 RE_HOOK(0x00599DA2, hwCpuHasMMX);

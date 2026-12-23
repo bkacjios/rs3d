@@ -2,6 +2,7 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\main\audio.c.
 #include "re/hook.h"
 #include "main/gsys_decl.h"
+#include "musyx/types.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -17,7 +18,8 @@ struct AudioSongName {          // g_songNameTable @ 005f4e50, terminated by son
     const char* name;           // used with "sound/%s_SNG"
 };
 
-#define g_audioListener RE_ARRAY(0x0064AD58, uint8_t)          // SND_LISTENER, 0x88 bytes
+RE_VAR(0x0064AD58, SND_LISTENER, g_audioListener);
+RE_VAR_DEF(0x0064AD58, 0x88, SND_LISTENER, g_audioListener);
 RE_VAR(0x0064ADF0, AudioSongSlot[16], song_tab);
 RE_VAR_DEF(0x0064ADF0, 0x80, AudioSongSlot[16], song_tab);
 RE_VAR(0x005F4E50, AudioSongName[97], g_songNameTable);
@@ -37,7 +39,7 @@ static const char kSrc[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\audio.c";
 // 0045d431
 void __cdecl Audio_RemoveListener()
 {
-    sndRemoveListener(g_audioListener);
+    sndRemoveListener(&g_audioListener);
 }
 RE_HOOK(0x0045D431, Audio_RemoveListener);
 
