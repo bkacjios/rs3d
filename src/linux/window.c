@@ -15,6 +15,9 @@
 #ifdef RE_EDITOR
 #include "editor/editor.h"
 #endif
+#ifdef __ANDROID__
+#include "linux/touch.h"
+#endif
 
 static SDL_Window* s_window;
 static WNDPROC s_proc;
@@ -527,6 +530,10 @@ static void Event(const SDL_Event* e)
 #ifdef RE_EDITOR
     EditorMouse(e);
 #endif
+#ifdef __ANDROID__
+    if (touch_Event(e))
+        return;
+#endif
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN:
     case SDL_EVENT_KEY_UP:
@@ -660,6 +667,13 @@ int linux_InitWindows(void)
         s_desktop.h = (int)((float)d->h * d->pixel_density + 0.5f);
         s_desktop.hz = (int)(d->refresh_rate + 0.5f);
     }
+#ifdef __ANDROID__
+    if (s_desktop.h > s_desktop.w) {         // started while the phone is locked, or before it has turned the picture
+        const int w = s_desktop.w;
+        s_desktop.w = s_desktop.h;
+        s_desktop.h = w;
+    }
+#endif
     int n = 0;
     SDL_DisplayMode** modes = SDL_GetFullscreenDisplayModes(display, &n);
     for (int i = 0; i < n && s_modeCount < 256; i++) {

@@ -156,8 +156,7 @@ leaves the installed game as it is; with `RE_GAME_DIR` it runs in that folder it
 
 ## Android
 
-An app for 64-bit ARM phones and tablets with Android 9 or newer and Vulkan 1.1. It is a build without the original's data, and it
-needs a gamepad for the missions: there are no touch controls. It takes the SDK from `ANDROID_HOME` or `~/Android/Sdk`, with an NDK, the build-tools
+An app for 64-bit ARM phones and tablets with Android 9 or newer and Vulkan 1.1. It is a build without the original's data. It takes the SDK from `ANDROID_HOME` or `~/Android/Sdk`, with an NDK, the build-tools
 and a platform installed (Android Studio's SDK Manager has all three), and a JDK; no Gradle.
 
 ```sh

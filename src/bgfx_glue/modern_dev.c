@@ -30,6 +30,9 @@
 #endif
 #ifndef _WIN32
 #include "linux/native_window.h"
+#ifdef __ANDROID__
+#include "linux/touch.h"
+#endif
 #endif
 
 RE_VAR(0x00796628, void *, g_hMainWnd);
@@ -292,7 +295,7 @@ static void SetView(u16 view, bgfx_frame_buffer_handle_t target, u32 w, u32 h)
 static void DrawQuad(u16 view, u32 viewW, u32 viewH, s32 x, s32 y, s32 w, s32 h, bgfx_texture_handle_t tex, int rendered,
                      bgfx_program_handle_t program, u64 state, u32 rgba)
 {
-    static const f32 env[4] = {1, 0, 0, 0};
+    const f32 env[4] = {1, state & BGFX_STATE_BLEND_MASK ? 1.0f : 0.0f, 0, 0};   // blended: by the texture's alpha
     static const u8 corner[6] = {0, 1, 2, 1, 3, 2};
     bgfx_transient_vertex_buffer_t vb;
     bgfx_alloc_transient_vertex_buffer(&vb, 6, &s_layout);
@@ -402,6 +405,33 @@ static void SetExclusive(int on, u32 w, u32 h)
 }
 #endif
 
+#ifdef __ANDROID__
+// The gamepad on the screen, over the finished picture (linux/touch.c).
+static void DrawTouch(void)
+{
+    static struct { bgfx_texture_handle_t tex; int size; } images[TOUCH_MAX_IMAGES];
+    TouchQuad q[TOUCH_MAX_QUADS];
+    const int n = touch_Quads((int)s_windowW, (int)s_windowH, q);
+    for (int i = 0; i < n; i++) {
+        typeof(&images[0]) m = &images[q[i].image];
+        if (m->size != q[i].size) {
+            if (m->size)
+                bgfx_destroy_texture(m->tex);
+            void* pixels = (void*)touch_Image(q[i].image, q[i].size);
+            if (!pixels)
+                return;
+            m->size = q[i].size;
+            m->tex = bgfx_create_texture_2d((u16)m->size, (u16)m->size, false, 1, BGFX_TEXTURE_FORMAT_BGRA8, 0,
+                                            bgfx_copy(pixels, (u32)(m->size * m->size * 4)), 0);
+            free(pixels);
+        }
+        DrawQuad(VIEW_WINDOW, s_windowW, s_windowH, q[i].x, q[i].y, q[i].size, q[i].size, m->tex, 0, s_program,
+                 BGFX_STATE_WRITE_RGB | BGFX_STATE_DEPTH_TEST_ALWAYS |
+                     BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_SRC_ALPHA, BGFX_STATE_BLEND_INV_SRC_ALPHA), 0);
+    }
+}
+#endif
+
 // Everything submitted since the last time, then, if show, the front picture to the window.
 static u32 Frame(int show)
 {
@@ -455,6 +485,9 @@ static u32 Frame(int show)
                          BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS, 0);
             }
         }
+#ifdef __ANDROID__
+        DrawTouch();
+#endif
 #ifdef RE_EDITOR
         if (editor_Enabled())
             edui_Render(VIEW_WINDOW + 1, s_windowW, s_windowH);
@@ -521,6 +554,10 @@ static int StartApi(const struct Api* api)
     init.fallback = false;
     init.reset = s_reset = ResetFlags();
 #ifndef _WIN32
+#ifdef __ANDROID__   // none while the phone is locked: until it is not
+    for (void* display; linux_NativeWindow(&display, &init.swapChain.nwh), !init.swapChain.nwh;)
+        Sleep(50);
+#endif
     init.platformData.type = linux_NativeWindow(&init.swapChain.ndt, &init.swapChain.nwh) ?
         BGFX_NATIVE_WINDOW_HANDLE_TYPE_WAYLAND : BGFX_NATIVE_WINDOW_HANDLE_TYPE_DEFAULT;
 #else

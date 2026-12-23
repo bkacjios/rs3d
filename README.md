@@ -19,7 +19,7 @@ Nintendo 64 version and how the engine works.
 - **Modern renderers**: Direct3D 11 and 12, OpenGL and Vulkan, with antialiasing, texture filtering, ambient occlusion,
   better lighting and fog (`RE_MODERN_RENDERER`).
 - **Native Linux** and a one-file **AppImage** for the Steam Deck.
-- An **Android** app, played with a gamepad.
+- An **Android** app, with controls on the screen or a gamepad.
 - **A level editor** with a model animator, and playback of the game's sounds, songs, voice lines and pictures.
 - **Other versions in the same source**: the first release, 1.0 (`RE_V10`), and the Nintendo 64 release's game code where it
   differs (`RE_N64`).

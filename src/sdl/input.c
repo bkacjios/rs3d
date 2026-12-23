@@ -24,6 +24,11 @@ typedef int64_t s64;
 
 #include "gsys/input.h"
 #include "sdl/input.h"
+#ifdef __ANDROID__
+#include "linux/touch.h"
+#else
+#define touch_IsVirtual(id) 0
+#endif
 
 #ifndef _WIN32
 // The data formats only have to be told apart from each other; the game passes their addresses on.
@@ -303,8 +308,9 @@ static s32 __stdcall EnumDevices(Input* di, u32 type, s32(__stdcall* callback)(u
     s_seenCount = n < 16 ? n : 16;
     for (int i = 0; i < s_seenCount; i++)
         s_seen[i] = ids[i];
-    for (int i = 0; i < 2 * n; i++) {                        // pads first: the game takes the first one
-        if ((i < n) != SDL_IsGamepad(ids[i % n]))
+    for (int i = 0; i < 3 * n; i++) {                        // pads first: the game takes the first one; the screen's last
+        const SDL_JoystickID id = ids[i % n];
+        if (i / n != (touch_IsVirtual(id) ? 2 : SDL_IsGamepad(id) ? 0 : 1))
             continue;
         DiDeviceInstance instance = {0};  // SDL's number stands in for the GUID
         instance.size = sizeof instance;
@@ -341,6 +347,9 @@ void* sdl_JoystickInput(void)
 #endif
     if (!SDL_InitSubSystem(SDL_INIT_JOYSTICK | SDL_INIT_GAMEPAD))
         re_Log("input: no joysticks: %s", SDL_GetError());
+#ifdef __ANDROID__
+    touch_Attach();
+#endif
     return &input;
 }
 

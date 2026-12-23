@@ -32,6 +32,11 @@ In the snowspeeder a trigger pulled half way opens that air brake for a tight tu
 
 ## On Android
 
+Without a gamepad connected, the missions show one on the screen: a stick on the left (it starts where the thumb goes down), the
+buttons on the right, the views at the top left and pause at the top right. A finger that moves in the middle of the screen looks
+around. The names on the buttons are those of the default controls; in the snowspeeder "thrust" and "brake" are the right and left air
+brake. The menus take taps.
+
 The app shows the system's keyboard for a pilot's name and for passcodes. The back button is Escape. A debuggable build, which the
 one of [Building](building.md#android) is, takes the `RE_*` switches from the command line, and keeps `rogue_re.log` with its saves:
 

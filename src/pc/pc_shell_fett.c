@@ -28,6 +28,9 @@ RE_FUNC(0x00587FF0, u8, __cdecl, gsys_IsQuitRequested, (void));
 #else
 #define g_Resolutions     ((u32(*)[3])RE_ADDR(0x00603520))                // {width, height, id}, ends with width 0
 #endif
+#ifdef __ANDROID__
+#include "linux/touch.h"
+#endif
 #define g_ResolutionMask  RE_GLOBAL(0x007035CC, u16)             // bit id set = mode usable
 #ifdef RE_ENHANCEMENTS
 static u8 s_resolutionUsable[129];      // by row: the list is longer than g_ResolutionMask
@@ -686,6 +689,9 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
         LecMain_LogMemory("FettMain_FruteLoop, before the main loop");
 
         while (!g_ShellExit) {
+#ifdef __ANDROID__
+            touch_inShell = 1;
+#endif
             gsys_PollInput();
             anyInput = MouseMod_Poll();
             anyInput = (KbdMod_Update() != 0 || anyInput != 0);
@@ -725,6 +731,9 @@ u16 __cdecl FettMain_FruteLoop(u32 arg, u32 freeMask)
     }
 
 turnOff:
+#ifdef __ANDROID__
+    touch_inShell = 0;
+#endif
     // leaving for a mission (or no front end at all): stop the music, free what freeMask names
     LecMain_LogMemory("FettMain_FruteLoop, turning off fett temporarily");
     g_fettShell_ServiceFn[2]();

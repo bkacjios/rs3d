@@ -1,6 +1,10 @@
 package org.rs3d.game;
 
 import android.app.AlertDialog;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Typeface;
 import android.os.Process;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -76,5 +80,38 @@ public class GameActivity extends SDLActivity {
             return null;
         }
         return typed[0];
+    }
+
+    /** A control of the gamepad on the screen (src/linux/touch.c): size x size pixels, ARGB. */
+    public int[] drawControl(String name, int size, boolean down) {
+        Bitmap picture = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(picture);
+        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        float middle = size / 2f, line = Math.max(2, getResources().getDisplayMetrics().density * 1.5f), r = middle - line;
+        boolean knob = name.equals("knob");
+        paint.setColor(knob ? 0xb0ffffff : down ? 0xc0ffffff : 0x50000000);
+        canvas.drawCircle(middle, middle, r, paint);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(line);
+        paint.setColor(0xa0ffffff);
+        if (!knob)
+            canvas.drawCircle(middle, middle, r, paint);
+        paint.setStyle(Paint.Style.FILL);
+        paint.setColor(down ? 0xff101218 : 0xe6ffffff);
+        if (name.equals("||")) {
+            float w = size * 0.09f, h = size * 0.17f, gap = size * 0.06f;
+            canvas.drawRoundRect(middle - gap - w, middle - h, middle - gap, middle + h, w / 4, w / 4, paint);
+            canvas.drawRoundRect(middle + gap, middle - h, middle + gap + w, middle + h, w / 4, w / 4, paint);
+        } else if (!knob && !name.equals("stick")) {
+            paint.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
+            paint.setTextAlign(Paint.Align.CENTER);
+            paint.setTextSize(100);
+            paint.setTextSize(Math.min(size * 0.26f, 100 * size * 0.76f / paint.measureText(name)));
+            canvas.drawText(name, middle, middle - (paint.ascent() + paint.descent()) / 2, paint);
+        }
+        int[] pixels = new int[size * size];
+        picture.getPixels(pixels, 0, size, 0, 0, size, size);
+        picture.recycle();
+        return pixels;
     }
 }
