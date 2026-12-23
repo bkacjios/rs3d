@@ -2,6 +2,9 @@
 #include "stub.h"
 #include "Objects/ProbeDroid.c"
 #include "thunks_probedroid.inc"
+// RadarDish.c: ours, with the length of the step; the original calls RadarDish_UpdateSpin, which is one step
+void __cdecl RadarDish_UpdateSpin(ProbeVars* vars);
+void RadarDish_StepSpin(ProbeVars* vars, f32 frames) { (void)frames; RadarDish_UpdateSpin(vars); }
 static Spec SP[] = {
 #include "specs_probedroid.inc"
 };

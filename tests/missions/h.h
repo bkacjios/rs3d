@@ -27,6 +27,7 @@ static void patch(uint32_t a, void* fn){ uint8_t*p=(uint8_t*)a; p[0]=0xe9; *(int
 #include "re/hook.h"
 #undef RE_HOOK
 #define RE_HOOK(a,f) _Static_assert(1,"")
+__attribute__((weak)) int32_t g_FrameTicks = 1;   // GameLoop.c; ours, not the original's: one step per frame
 static void h_init(void){
   void*m=mmap((void*)0x400000,0x3e6000,7,MAP_PRIVATE|MAP_ANONYMOUS|MAP_FIXED_NOREPLACE,-1,0);
   if(m!=(void*)0x400000){perror("mmap");exit(1);}
