@@ -101,7 +101,7 @@ is compiled and lists the functions whose machine code differs. There should be 
 
 ### Mac with an Apple chip
 
-Not yet played on a Mac: GitHub's machines compile it and start it without the game's data (`.github/workflows/macos.yml`). On the Mac, with Apple's Command Line Tools
+Not yet played on a Mac: GitHub's machines compile it, start it without the game's data and pack it as an app (`.github/workflows/release.yml`, `tools/macos/make_app.py`). On the Mac, with Apple's Command Line Tools
 (`xcode-select --install`), CMake, Ninja and `python3 -m pip install pefile`:
 
 ```sh
@@ -161,7 +161,7 @@ leaves the installed game as it is; with `RE_GAME_DIR` it runs in that folder it
 own for a tag such as `v1.0`. `tools/check_release.py` stops one with anything of the game in it: it compares every place of the
 programs with `tools/game_hashes.bin`, short hashes of samples of the original's files. `tools/licenses.py` collects the licenses of
 the libraries for `LICENSES.txt`. The icon is `tools/icon/rs3d.svg`, and `android.svg` for the app; after a change `tools/own_icon.py --make`
-makes `rs3d.ico`, and `rsvg-convert -w 432` makes `android.png`.
+makes `rs3d.ico`, `tools/macos/make_app.py --icon` `rs3d.icns`, and `rsvg-convert -w 432` `android.png`.
 
 ## Android
 

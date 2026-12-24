@@ -97,6 +97,37 @@ jobs:
         with:
           name: android
           path: out/
+  mac:       # GitHub has few Macs and it can wait long for one: its file joins the others after they are published
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - run: brew list ninja >/dev/null 2>&1 || brew install ninja
+      - name: Build
+        run: |
+          cmake -S . -B build-macos -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/arm64-macos.cmake -DRE_ORIGINAL_EXE=none
+          cmake --build build-macos -- -k 0
+      - name: Pack and check
+        run: |
+          case $GITHUB_REF in refs/tags/v*) version=${GITHUB_REF_NAME#v};; *) version=$(date -u +%Y.%m.%d);; esac
+          mkdir out
+          python3 tools/macos/make_app.py build-macos/rogue_squadron_re out/Rogue_Squadron_3D-macos-arm64.zip "$version"
+          python3 tools/check_release.py out/*
+      - name: The packed app starts and asks for the game's files
+        run: |
+          cd "$RUNNER_TEMP"
+          ditto -x -k "$GITHUB_WORKSPACE/out/Rogue_Squadron_3D-macos-arm64.zip" .
+          plutil -lint "Rogue Squadron 3D.app/Contents/Info.plist"
+          codesign --verify --strict "Rogue Squadron 3D.app"
+          export RE_GAME_DIR=$PWD      # no dialog
+          "Rogue Squadron 3D.app/Contents/MacOS/rogue_squadron_re" 2>&1 | tee out.txt || true
+          grep -q "The game's files" out.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mac
+          path: out/
   publish:
     needs: [pc, android]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -110,6 +141,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: out
+          pattern: '{pc-*,android}'
           merge-multiple: true
       - run: |
           rm -f out/*-debug.apk
@@ -122,3 +154,20 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" out/* --title "${GITHUB_REF_NAME#v}" --notes-file tools/release_notes.md
           fi
+  publish-mac:
+    needs: [publish, mac]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: mac
+          path: out
+      - run: |
+          tag=nightly
+          [ "$GITHUB_REF" = refs/heads/main ] || tag=$GITHUB_REF_NAME
+          gh release upload "$tag" out/*

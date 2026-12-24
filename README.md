@@ -6,7 +6,7 @@ Linux, and on the Steam Deck.
 
 You need your own copy of the game. The repository holds no game data, and the builds take it from your copy.
 
-**[Downloads](https://github.com/bkacjios/rs3d/releases)** for Windows, Linux with the Steam Deck, and Android: they have no game data in
+**[Downloads](https://github.com/bkacjios/rs3d/releases)** for Windows, Linux with the Steam Deck, Android, and Macs with an Apple chip (not yet played on one): they have no game data in
 them either and look for your copy when they start. "Nightly" is the newest state of the source.
 
 **[Documentation in the wiki](https://github.com/bkacjios/rs3d/wiki)**: building, running, passcodes, the level editor, the
