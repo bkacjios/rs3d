@@ -1,21 +1,34 @@
 // Draws eight 16x16 squares offscreen with the shaders of RE_MODERN_RENDERER and checks the pixels read back.
 // Usage: bgfx_shaders.exe <dx11|dx12|gl|vk>. The window it creates is never shown. Run by run_bgfx_shaders.sh.
+// With TEST_ES a native Linux program without a window, for Android's OpenGL ES: "es". It draws with the other programs too, for
+// bgfx's own checks. Run by run_es_shaders.sh.
+#ifndef TEST_ES
 #include <windows.h>
+#endif
 #include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
+#ifdef TEST_ES
+#include "bgfx_glue/shaders/shaders_es.h"
+#else
 #include "bgfx_glue/shaders/shaders.h"
+#endif
 
 typedef struct { float x, y, z, rhw; uint32_t color, specular; float u, v, pos[3], row, normal[3], view[4]; } Vertex;   // ModernVert
 
 static const struct { const char* name; bgfx_renderer_type_t type; const uint8_t *vs, *fs; uint32_t vsSize, fsSize; }
 s_apis[] = {
 #define API(name, type, s) {name, type, vs_game_##s, fs_game_##s, sizeof(vs_game_##s), sizeof(fs_game_##s)}
+#ifdef TEST_ES
+    API("es", BGFX_RENDERER_TYPE_OPENGLES, es),
+#else
     API("dx11", BGFX_RENDERER_TYPE_DIRECT3D11, dx11), API("dx12", BGFX_RENDERER_TYPE_DIRECT3D12, dx12),
     API("gl", BGFX_RENDERER_TYPE_OPENGL, gl), API("vk", BGFX_RENDERER_TYPE_VULKAN, vk),
+#endif
 };
+enum { API_COUNT = sizeof s_apis / sizeof *s_apis };
 
 static bgfx_vertex_layout_t s_layout;
 static bgfx_program_handle_t s_program;
@@ -42,23 +55,65 @@ static void Square(int cell, float z, uint32_t color, uint8_t fog, const float e
     bgfx_submit(0, s_program, 0, BGFX_DISCARD_ALL);
 }
 
+#ifdef TEST_ES
+// One triangle with each of the other programs, into the kinds of target modern_dev.c gives them. A shader that does not
+// compile or link, or a wrong call, stops the program or is in its trace (run_es_shaders.sh).
+static void OtherPrograms(void)
+{
+    const bgfx_caps_t* caps = bgfx_get_caps();
+    printf("es: blending per picture %s, RG32F targets %s\n", caps->supported & BGFX_CAPS_BLEND_INDEPENDENT ? "yes" : "no",
+           bgfx_is_texture_valid(0, false, 1, BGFX_TEXTURE_FORMAT_RG32F, BGFX_TEXTURE_RT) ? "yes" : "no");
+#define PROGRAM(v, f) bgfx_create_program(bgfx_create_shader(bgfx_copy(v, sizeof v)), bgfx_create_shader(bgfx_copy(f, sizeof f)), true)
+    const bgfx_program_handle_t programs[4] = {PROGRAM(vs_game_es, fs_scene_es), PROGRAM(vs_game_es, fs_post_es),
+                                               PROGRAM(vs_game_es, fs_depth_es), PROGRAM(vs_sun_es, fs_sun_es)};
+    for (uint16_t i = 0; i < 4; i++) {
+        const bgfx_texture_format_t color = i == 3 ? BGFX_TEXTURE_FORMAT_RG32F : BGFX_TEXTURE_FORMAT_RGBA8;
+        bgfx_texture_handle_t t[3];
+        int n = 0;
+        t[n++] = bgfx_create_texture_2d(16, 16, false, 1, color, BGFX_TEXTURE_RT, NULL, 0);
+        if (i == 0)
+            t[n++] = bgfx_create_texture_2d(16, 16, false, 1, color, BGFX_TEXTURE_RT, NULL, 0);
+        t[n++] = bgfx_create_texture_2d(16, 16, false, 1, BGFX_TEXTURE_FORMAT_D32F, BGFX_TEXTURE_RT_WRITE_ONLY, NULL, 0);
+        const uint16_t view = (uint16_t)(2 + i);
+        bgfx_set_view_frame_buffer(view, bgfx_create_frame_buffer_from_handles((uint8_t)n, t, true));
+        bgfx_set_view_rect(view, 0, 0, 16, 16, 0, 1);
+        bgfx_transient_vertex_buffer_t vb;
+        bgfx_alloc_transient_vertex_buffer(&vb, 3, &s_layout);
+        Vertex* v = (Vertex*)vb.data;
+        for (int k = 0; k < 3; k++)
+            v[k] = (Vertex){k == 1 ? 32 : 0, k == 2 ? 32 : 0, 0.5f, 1, ~0u, ~0u, 0, 0, {0}, -1, {0}, {0}};
+        bgfx_set_transient_vertex_buffer(0, &vb, 0, 3);
+        bgfx_set_texture(0, s_sampler, s_texture, BGFX_SAMPLER_POINT);
+        bgfx_set_state(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_DEPTH_TEST_ALWAYS |
+                           (i ? 0 : BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_ONE) | BGFX_STATE_BLEND_INDEPENDENT), 0);
+        bgfx_submit(view, programs[i], 0, BGFX_DISCARD_ALL);
+    }
+}
+#endif
+
 int main(int argc, char** argv)
 {
     int a = 0;
-    while (a < 4 && (argc < 2 || strcmp(argv[1], s_apis[a].name)))
+    while (a < API_COUNT && (argc < 2 || strcmp(argv[1], s_apis[a].name)))
         a++;
-    if (a == 4)
+    if (a == API_COUNT)
         return 2;
+#ifndef TEST_ES
     WNDCLASSA wc = {.lpfnWndProc = DefWindowProcA, .hInstance = GetModuleHandleA(NULL), .lpszClassName = "test"};
     RegisterClassA(&wc);
+#endif
     bgfx_render_frame(-1);   // no render thread
     bgfx_init_t init;
     bgfx_init_ctor(&init);
     init.type = s_apis[a].type;
     init.fallback = false;
+#ifndef TEST_ES
     init.swapChain.nwh = CreateWindowA("test", "", WS_POPUP, 0, 0, 64, 32, NULL, NULL, wc.hInstance, NULL);
     init.swapChain.width = 64;
     init.swapChain.height = 32;
+#else
+    init.swapChain.width = init.swapChain.height = 0;   // no window
+#endif
     if (!bgfx_init(&init)) {
         printf("%s: not available\n", argv[1]);
         return 1;
@@ -113,6 +168,9 @@ int main(int argc, char** argv)
     Square(7, 0.5f, 0xffff0000, 255, vertex, 0);     // half transparent green over red
     Square(7, 0.5f, 0x8000ff00, 255, vertex, blend);
 
+#ifdef TEST_ES
+    OtherPrograms();
+#endif
     static uint8_t out[32][64][4];
     bgfx_texture_region_t dst = {.handle = copy}, src = {.handle = target[0]};
     bgfx_set_view_mode(1, BGFX_VIEW_MODE_SEQUENTIAL);

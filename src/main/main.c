@@ -257,7 +257,7 @@ RE_FUNC(0x004752AD, u8, __cdecl, Start_DebugSetDetail, (s32 level));
 // value is missing; RE_FIXES clears it, which never compares equal to "FALSE").
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
-static char s_OptRenderer[16];   // -v d3d11, d3d12, opengl or vulkan
+static char s_OptRenderer[16];   // -v d3d11, d3d12, opengl or vulkan; on Android opengles or vulkan
 #endif
 AppDescriptor* __stdcall ParseCommandLine_GetAppDescriptor(char* cmdLine)
 {

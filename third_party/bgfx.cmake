@@ -1,6 +1,7 @@
 # bgfx (with bx and bimg): one drawing interface over Direct3D 11, Direct3D 12, OpenGL and Vulkan, for RE_MODERN_RENDERER.
-# The submodules stay unchanged; the three files that patches/bgfx-exclusive.patch changes are copied to the build directory
-# (BGFX_SWAP_CHAIN_FULLSCREEN for Direct3D, which bgfx itself does not support yet). Their own build (GENie) only targets native compilers, so the few files needed are
+# The submodules stay unchanged; the files that a patch changes are copied to the build directory: patches/bgfx-exclusive.patch
+# (Windows: BGFX_SWAP_CHAIN_FULLSCREEN for Direct3D, which bgfx itself does not support yet), patches/bgfx-es-blend.patch
+# (Android: OpenGL ES's blending per picture, which bgfx never looks for). Their own build (GENie) only targets native compilers, so the few files needed are
 # listed here. Defines the library re_bgfx.
 set(RE_BX_DIR ${CMAKE_CURRENT_LIST_DIR}/bx)
 set(RE_BIMG_DIR ${CMAKE_CURRENT_LIST_DIR}/bimg)
@@ -22,12 +23,17 @@ if(WIN32)
 endif()
 
 set(amalgamated ${RE_BGFX_DIR}/src/amalgamated.cpp)
-if(WIN32)
+if(WIN32 OR ANDROID)
     find_program(RE_PATCH patch REQUIRED)
     set(patched ${CMAKE_BINARY_DIR}/third_party/bgfx)
     set(patch ${CMAKE_CURRENT_LIST_DIR}/patches/bgfx-exclusive.patch)
+    set(changed dxgi.cpp renderer_d3d11.cpp renderer_d3d12.cpp)
+    if(ANDROID)
+        set(patch ${CMAKE_CURRENT_LIST_DIR}/patches/bgfx-es-blend.patch)
+        set(changed renderer_gl.cpp)
+    endif()
     set(stamp "")
-    foreach(f amalgamated.cpp dxgi.cpp renderer_d3d11.cpp renderer_d3d12.cpp)
+    foreach(f amalgamated.cpp ${changed})
         list(APPEND originals ${RE_BGFX_DIR}/src/${f})
     endforeach()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patch} ${originals})
@@ -81,9 +87,10 @@ elseif(APPLE)
         target_link_libraries(re_bgfx PUBLIC "-framework ${framework}")
     endforeach()
 elseif(ANDROID)
-    target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_VULKAN=1 BGFX_CONFIG_RENDERER_OPENGLES=0
+    target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_VULKAN=1 BGFX_CONFIG_RENDERER_OPENGLES=30
         BGFX_CONFIG_RENDERER_OPENGL=0 BGFX_CONFIG_RENDERER_WEBGPU=0 BGFX_CONFIG_VIDEO=0 ASTCENC_POPCNT=0)
-    target_link_libraries(re_bgfx PUBLIC android log)
+    target_link_libraries(re_bgfx PUBLIC android log EGL GLESv3)
+    target_compile_options(re_bgfx PRIVATE "SHELL:-iquote \"${RE_BGFX_DIR}/src\"")
 else()
     target_compile_definitions(re_bgfx PRIVATE BGFX_CONFIG_RENDERER_DIRECT3D11=0 BGFX_CONFIG_RENDERER_DIRECT3D12=0
         BGFX_CONFIG_RENDERER_OPENGL=1 BGFX_CONFIG_RENDERER_VULKAN=1 BGFX_CONFIG_RENDERER_WEBGPU=0

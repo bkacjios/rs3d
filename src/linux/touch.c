@@ -83,6 +83,7 @@ typedef struct Finger {
 } Finger;
 
 volatile int touch_inShell, touch_inMission;
+volatile unsigned touch_menuFrame;
 static Finger s_fingers[10];
 static SDL_Mutex* s_lock;          // the fingers: the window's thread changes them, the renderer's draws them
 static SDL_JoystickID s_id;
@@ -168,9 +169,10 @@ static Mode Now(void)
         return OFF;
     if (touch_inShell)
         return s_waiting == 2 ? PAGE_AXIS : PAGE_BUTTON;
-    if (!g_InFrontend && !touch_inMission)       // black: the start, loading
+    // g_InFrontend is for cutscenes. None of the three: black, the start or loading
+    if (!g_InFrontend && !touch_inMission && GetTickCount() - touch_menuFrame > 500)
         return OFF;
-    return !g_InFrontend && (g_LoopMode == LOOPMODE_PLAY || g_LoopMode == LOOPMODE_DEATH) ? FLIGHT : MENU;
+    return !g_InFrontend && touch_inMission && (g_LoopMode == LOOPMODE_PLAY || g_LoopMode == LOOPMODE_DEATH) ? FLIGHT : MENU;
 }
 
 static const char* Name(Mode mode, int i)        // NULL: it is not there

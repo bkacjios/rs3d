@@ -6,7 +6,8 @@
     <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
-    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="true" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <uses-feature android:name="android.hardware.vulkan.version" android:version="0x401000" android:required="false" />
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- allowBackup: the game's files are the player's own and stay on this device. -->
     <application android:label="Rogue Squadron 3D" android:icon="@mipmap/icon" android:allowBackup="false" android:isGame="true"

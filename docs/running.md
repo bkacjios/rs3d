@@ -7,7 +7,7 @@ and environment variables:
 
 | | |
 |---|---|
-| `-v d3d11`, `-v d3d12`, `-v opengl`, `-v vulkan` | the renderer (`RE_MODERN_RENDERER`); also on the video page of the options |
+| `-v d3d11`, `-v d3d12`, `-v opengl`, `-v vulkan` | the renderer (`RE_MODERN_RENDERER`; the Android app has Vulkan and OpenGL ES); also on the video page of the options |
 | `RE_WINDOWED=1` | start in a window; Alt+Enter or F11 switches between window and full screen |
 | `RE_LEVEL=N` | straight into mission N (1..19) |
 | `RE_LEVEL_SELECT=1` | straight to level select with the last pilot |

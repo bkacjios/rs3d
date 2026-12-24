@@ -1,0 +1,19 @@
+--- a/renderer_gl.cpp
++++ b/renderer_gl.cpp
+@@ -1012,7 +1012,7 @@
+ 		{ "OES_depth24",                              false,                                    true  },
+ 		{ "OES_depth32",                              false,                                    true  },
+ 		{ "OES_depth_texture",                        false,                                    true  },
+-		{ "OES_draw_buffers_indexed",                 BGFX_CONFIG_RENDERER_OPENGLES >= 32,      false },
++		{ "OES_draw_buffers_indexed",                 BGFX_CONFIG_RENDERER_OPENGLES >= 32,      true  },
+ 		{ "OES_element_index_uint",                   false,                                    true  },
+ 		{ "OES_fragment_precision_high",              false,                                    true  },
+ 		{ "OES_fbo_render_mipmap",                    false,                                    true  },
+@@ -2916,6 +2916,7 @@
+ 				g_caps.supported |= (false
+ 					|| s_extension[Extension::ARB_draw_buffers_blend  ].m_supported
+ 					|| s_extension[Extension::OES_draw_buffers_indexed].m_supported
++					|| (BX_ENABLED(BGFX_CONFIG_RENDERER_OPENGLES) && !bx::strFind(m_version, "OpenGL ES 3.2").isEmpty() )
+ 					)
+ 					&& NULL != glBlendFunci
+ 					? BGFX_CAPS_BLEND_INDEPENDENT

@@ -3,6 +3,7 @@
 #include <SDL3/SDL.h>
 
 extern volatile int touch_inMission;             // its frame loop runs (main/GameLoop.c)
+extern volatile unsigned touch_menuFrame;        // GetTickCount of the last frame of the hangar, level select, results... (main_frontend.c)
 extern volatile int touch_inShell;               // the menus of the shell, which take taps as a mouse (pc/pc_shell_fett.c)
 
 int  touch_Enabled(void);                        // the joystick page's choice (pc/option_pages.c)

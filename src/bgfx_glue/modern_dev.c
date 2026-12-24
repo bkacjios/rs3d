@@ -21,6 +21,9 @@
 #else
 #include "bgfx_glue/shaders/shaders.h"
 #endif
+#ifdef __ANDROID__
+#include "bgfx_glue/shaders/shaders_es.h"
+#endif
 #include "dx_glue/menu_scale.h"
 #include "dx_glue/windowed.h"
 #include "gsys/gsys.h"
@@ -36,6 +39,7 @@
 #endif
 
 RE_VAR(0x00796628, void *, g_hMainWnd);
+RE_VAR(0x005F8898, AppDescriptor, g_AppDescriptor);
 
 u32  hmap_Init(void);
 void hmap_Shutdown(void);
@@ -53,7 +57,9 @@ static const struct Api {
 #ifdef __APPLE__
     API("Metal", "metal", BGFX_RENDERER_TYPE_METAL, mtl),
 #else
-#ifndef __ANDROID__   // it has OpenGL ES only
+#ifdef __ANDROID__
+    API("OpenGL ES", "opengles", BGFX_RENDERER_TYPE_OPENGLES, es),   // for phones without Vulkan 1.1: InitJobFn goes on to it
+#else
     API("OpenGL", "opengl", BGFX_RENDERER_TYPE_OPENGL, gl),
 #endif
     API("Vulkan", "vulkan", BGFX_RENDERER_TYPE_VULKAN, vk),
@@ -127,6 +133,8 @@ static int s_exclusive;                   // exclusive full screen was asked for
 int* re_bgfx_exclusive(void);             // third_party/patches/bgfx-exclusive.patch: 1 it is, 0 not, -1 not done yet
 #endif
 static f32 s_depthScale, s_depthOffset;
+static int s_canShade;                    // each picture of a target can blend its own way: the shadows' picture, the AO
+static int s_canSunMap;                   // and draw into RG32F: lighting "dynamic". OpenGL ES 3.0 need not have either
 static int s_bottomUp;                    // OpenGL: pictures start at the bottom row
 
 // the 2D shell's picture
@@ -260,7 +268,8 @@ static void SetUniforms(f32 w, f32 h, const f32 env[4], u32 fog, const ModernDra
     bgfx_set_uniform(s_uHeightSize, hsize, 1);
     const f32 htop[4] = {s_heightMax, s_heightMin, heights && s_rt.shade && s_rt.shaded[group] ? 1.0f : 0.0f, 0.0f};
     bgfx_set_uniform(s_uHeightTop, htop, 1);
-    bgfx_set_texture(3, s_uHeights, s_heightTex, BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP);
+    // texelFetch only; POINT, as OpenGL ES may not filter floats, and then reads 0
+    bgfx_set_texture(3, s_uHeights, s_heightTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
     bgfx_set_texture(5, s_uShade, s_shadeTex, BGFX_SAMPLER_POINT | BGFX_SAMPLER_UVW_CLAMP);
     const int sunMap = s_haveSunMap && group >= 0 && group == s_rt.sunGroup;
     const f32 sunSet[4] = {sunMap ? 1.0f : 0.0f, (f32)MODERN_SUN_TILE, 0.0f, 0.0f};
@@ -544,7 +553,7 @@ static void SunMap(void)
 
 // ---- jobs ----
 
-typedef struct InitJob { u32 api; int ok; } InitJob;
+typedef struct InitJob { u32 api; int ok; u32 used; } InitJob;
 
 static int StartApi(const struct Api* api)
 {
@@ -578,6 +587,11 @@ static int StartApi(const struct Api* api)
     s_depthScale = caps->homogeneousDepth ? 2.0f : 1.0f;
     s_depthOffset = caps->homogeneousDepth ? -1.0f : 0.0f;
     s_bottomUp = caps->originBottomLeft;
+    s_canShade = (caps->supported & BGFX_CAPS_BLEND_INDEPENDENT) != 0;
+    s_canSunMap = bgfx_is_texture_valid(0, false, 1, BGFX_TEXTURE_FORMAT_RG32F, BGFX_TEXTURE_RT) &&
+                  caps->limits.maxTextureSize >= MODERN_SUN_TILE * 2;
+    if (!s_canShade || !s_canSunMap)
+        re_Log("modern: this card has no %s\n", !s_canShade ? "sun shadows and ambient occlusion" : "\"dynamic\" shadows");
     bgfx_vertex_layout_begin(&s_layout, BGFX_RENDERER_TYPE_NOOP);   // ModernVert
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_POSITION, 4, BGFX_ATTRIB_TYPE_FLOAT, false, false);
     bgfx_vertex_layout_add(&s_layout, BGFX_ATTRIB_COLOR0, 4, BGFX_ATTRIB_TYPE_UINT8, true, false);
@@ -653,10 +667,11 @@ static void InitJobFn(void* arg)
     InitJob* j = arg;
     if (j->ok)
         bgfx_render_frame(-1);            // before the first init: no second render thread
+    j->used = j->api;
     j->ok = StartApi(&s_apis[j->api]);
     for (int i = API_COUNT - 1; i >= 0 && !j->ok; i--)
-        if ((u32)i != j->api)
-            j->ok = StartApi(&s_apis[i]);
+        if ((u32)i != j->api && (j->ok = StartApi(&s_apis[i])))
+            j->used = (u32)i;
 #ifdef MODERN_EXCLUSIVE
     const bgfx_renderer_type_t type = bgfx_get_renderer_type();
     s_exclusive = 0;
@@ -827,6 +842,12 @@ static void SubmitJobFn(void* arg)        // into the back picture; bgfx runs it
 #endif
     s_lightMode = j->lightMode;
     s_rt = *j->rt;
+    if (!s_canShade || (s_rt.sunGroup >= 0 && !s_canSunMap)) {
+        s_rt.texels = NULL;
+        s_rt.sunGroup = -1;
+    }
+    if (!s_canShade)
+        s_rt.ao = 0;
     if (s_rt.heights && s_rt.heightVersion != s_heightVersion) {   // a level of its own
         s_heightVersion = s_rt.heightVersion;
         s_heightMax = -3.0e38f;   // a shadow ray above all of them, and rising, meets no more ground (raytrace.sh)
@@ -1052,6 +1073,7 @@ u8 modern_Init(s16 width, s16 height, u32 bpp, s16 borderTop, s16 borderBottom, 
         modern_ForgetDevice();            // or the game would never start again
         return 0;
     }
+    g_AppDescriptor.hal.videoDevice += (u8)(job.used - job.api);   // what runs, for the video page
     s_up = 1;
     s_mode.width = -1;
     return modern_SetMode(width, height, bpp, borderTop, borderBottom, vsync);

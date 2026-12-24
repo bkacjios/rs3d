@@ -643,6 +643,10 @@ u32 __cdecl Frontend_DebugMenu(u8 kind, const char* title)
 }
 RE_HOOK(0x0043CB2D, Frontend_DebugMenu);
 
+#ifdef __ANDROID__
+#include <windows.h>
+#include "linux/touch.h"
+#endif
 RE_FUNC(0x0056A0F0, u32, __fastcall, hal_GetFrameTiming, (HalFrameTiming* out));
 RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 
@@ -651,6 +655,9 @@ RE_FUNC(0x0059E3D0, double, __cdecl, crt_fmod, (double x, double y));
 f32 __cdecl Frontend_GetFrameDelta(void)
 {
     HalFrameTiming timing;
+#ifdef __ANDROID__
+    touch_menuFrame = GetTickCount();
+#endif
     hal_GetFrameTiming(&timing);
     f32 t = timing.flipTime;
     g_RenderFrameCount++;

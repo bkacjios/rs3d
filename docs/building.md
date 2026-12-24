@@ -110,7 +110,7 @@ cmake --build build-macos                                 # -> build-macos/rogue
 ```
 
 It is the 64-bit Linux build with `src/linux` for the system's functions (`#ifdef __APPLE__`), and draws with Metal
-(`tools/shaderc/build.sh metal` makes its shaders). `-DRE_ORIGINAL_EXE=none` compiles it without the game's data, which shows
+(`tools/shaderc/build.sh metal` makes its shaders, `build.sh es` those of Android's OpenGL ES). `-DRE_ORIGINAL_EXE=none` compiles it without the game's data, which shows
 whether everything fits together; that program does not run. What Apple's ARM convention needs of the source:
 
 - a function with `...` is declared and called with `...` everywhere, also through function pointers: its other arguments go
@@ -165,7 +165,7 @@ makes `rs3d.ico`, and `rsvg-convert -w 432` makes `android.png`.
 
 ## Android
 
-An app for 64-bit ARM phones and tablets with Android 9 or newer and Vulkan 1.1. It is a build without the original's data. It takes the SDK from `ANDROID_HOME` or `~/Android/Sdk`, with an NDK, the build-tools
+An app for 64-bit ARM phones and tablets with Android 9 or newer. It draws with Vulkan 1.1, or with OpenGL ES 3.0 where that is missing or chosen on the video page. Without OpenGL ES 3.2 or its blending per picture there are no sun shadows and no ambient occlusion. It is a build without the original's data. It takes the SDK from `ANDROID_HOME` or `~/Android/Sdk`, with an NDK, the build-tools
 and a platform installed (Android Studio's SDK Manager has all three), and a JDK; no Gradle.
 
 ```sh
@@ -231,7 +231,8 @@ The switches are independent. With the hook DLL the first three default to OFF, 
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
   `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also
   gets antialiasing, texture filtering, lighting, ambient occlusion (SSAO, HBAO, GTAO), fog by the distance from the eye,
-  Wide screen, Full terrain, Full models and the choice of window, borderless or full screen. The audio page gets a master volume. Test: `tests/renderer/run_bgfx_shaders.sh <build dir>`.
+  Wide screen, Full terrain, Full models and the choice of window, borderless or full screen. The audio page gets a master volume. Tests: `tests/renderer/run_bgfx_shaders.sh <build dir>`, and
+  `tests/renderer/run_es_shaders.sh` for Android's OpenGL ES, on this computer and without a window.
   To see how the ray-traced lighting works, set `RE_RT_DEBUG` before starting the game: `1` colours the 3D picture by how
   it is lit (red terrain, green painted by its artist, blue the game's lights), `2` leaves the terrain out, `3` shows what
   darkens it (blue sun shadow, yellow turned from the sun) without the blur, `4` the darkness of shadows and ambient
