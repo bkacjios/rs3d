@@ -3,7 +3,7 @@ need your own copy**, from GOG, Steam or the CD with update 1.2. It is not made 
 
 | | |
 |---|---|
-| **Windows**, 64 bits | `Rogue_Squadron_3D-windows-x64.zip`: unpack it anywhere and start the program |
+| **Windows**, 64 bits | `Rogue_Squadron_3D-windows-x64.exe`: put it anywhere and start it |
 | **Linux and Steam Deck**, 64 bits | `Rogue_Squadron_3D-linux-x86_64.AppImage`: make it executable and start it |
 | **Android** 9 or newer, 64-bit ARM, Vulkan 1.1 | `Rogue_Squadron_3D-android-arm64.apk`: it asks for the game's folder, or an image of the CD |
 

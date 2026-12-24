@@ -43,8 +43,7 @@ jobs:
           mkdir out
           python tools/licenses.py out/LICENSES.txt
           cp build-linux/*.AppImage out/Rogue_Squadron_3D-linux-x86_64.AppImage
-          cp "build-windows/Rogue Squadron RE x64.exe" out/LICENSES.txt .
-          python -m zipfile -c out/Rogue_Squadron_3D-windows-x64.zip "Rogue Squadron RE x64.exe" LICENSES.txt
+          cp "build-windows/Rogue Squadron RE x64.exe" out/Rogue_Squadron_3D-windows-x64.exe
           python tools/check_release.py out/*
       - uses: actions/upload-artifact@v7
         with:
