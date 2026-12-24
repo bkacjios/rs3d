@@ -19,6 +19,7 @@ if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE RelWithDebInfo)
 endif()
 if(RE_ORIGINAL_EXE MATCHES "(^|/)none$")    # may be given to others: no paths of this computer in it, the libraries' neither
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS_INIT}")   # C++ comes later (enable_language), and would leave the toolchain's own out
     foreach(lang C CXX)
         string(APPEND CMAKE_${lang}_FLAGS " -ffile-prefix-map=${CMAKE_BINARY_DIR}=build -ffile-prefix-map=${CMAKE_CURRENT_SOURCE_DIR}=.")
     endforeach()
@@ -175,8 +176,8 @@ if(RE_STANDALONE)
     set(RE_IMAGE ${CMAKE_BINARY_DIR}/re_image.S)
     set(RE_IMAGE_EXE ${RE_ORIGINAL_EXE})
     if(RE_ORIGINAL_EXE MATCHES "(^|/)none$")   # without the original's data: src/sdl/find_game.c. CMake makes a path of the word.
-        if(NOT (RE_64 AND RE_SDL))
-            message(FATAL_ERROR "RE_ORIGINAL_EXE=none: on Windows only with RE_64")
+        if(NOT RE_SDL)
+            message(FATAL_ERROR "RE_ORIGINAL_EXE=none: on Windows only with RE_SDL")
         endif()
         set(RE_ORIGINAL_EXE none)
         set(RE_IMAGE_EXE "")

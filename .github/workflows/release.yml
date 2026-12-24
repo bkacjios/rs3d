@@ -17,21 +17,31 @@ jobs:
     runs-on: ubuntu-24.04
     container: archlinux:base-devel       # its compilers are new enough for C23; src/linux/old_glibc.c keeps older systems working
     timeout-minutes: 60
+    strategy:
+      matrix:
+        include:
+          - {bits: 64, linux: x86_64-linux, windows: x86_64-w64-mingw32, appimage: x86_64, exe: x64}
+          - {bits: 32, linux: i686-linux, windows: i686-w64-mingw32, appimage: i686, exe: x86}
     steps:
       - run: >
           pacman -Syu --noconfirm --needed git cmake ninja python mingw-w64-gcc squashfs-tools
           libx11 libxext libxcursor libxi libxrandr libxfixes libxss libxtst libxkbcommon wayland wayland-protocols libdecor
           libglvnd mesa alsa-lib libpulse pipewire dbus systemd-libs
+      - if: matrix.bits == 32
+        run: |
+          printf '[multilib]\nInclude = /etc/pacman.d/mirrorlist\n' >> /etc/pacman.conf
+          pacman -Sy --noconfirm --needed lib32-gcc-libs lib32-{libx11,libxext,libxcursor,libxi,libxrandr,libxfixes,libxss,libxtst,libxkbcommon,wayland,libglvnd,mesa,alsa-lib,libpulse,pipewire,dbus,systemd}
+        shell: bash
       - uses: actions/checkout@v5
         with:
           submodules: true
       - name: Linux
         run: |
-          cmake -S . -B build-linux -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake -DRE_APPIMAGE=ON -DRE_ORIGINAL_EXE=none -DRE_APPIMAGE_GAME_DIR=
+          cmake -S . -B build-linux -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/${{ matrix.linux }}.cmake -DRE_APPIMAGE=ON -DRE_ORIGINAL_EXE=none -DRE_APPIMAGE_GAME_DIR=
           cmake --build build-linux
       - name: Windows
         run: |
-          cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-w64-mingw32.cmake -DRE_STANDALONE=ON -DRE_SDL=ON -DRE_ORIGINAL_EXE=none
+          cmake -S . -B build-windows -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/${{ matrix.windows }}.cmake -DRE_STANDALONE=ON -DRE_SDL=ON -DRE_ORIGINAL_EXE=none
           cmake --build build-windows
       - name: It starts and asks for the game's files
         run: |
@@ -41,13 +51,14 @@ jobs:
       - name: Pack and check
         run: |
           mkdir out
+          cp build-linux/*.AppImage out/Rogue_Squadron_3D-linux-${{ matrix.appimage }}.AppImage
+          cp build-windows/Rogue\ Squadron\ RE*.exe out/Rogue_Squadron_3D-windows-${{ matrix.exe }}.exe
           python tools/licenses.py out/LICENSES.txt
-          cp build-linux/*.AppImage out/Rogue_Squadron_3D-linux-x86_64.AppImage
-          cp "build-windows/Rogue Squadron RE x64.exe" out/Rogue_Squadron_3D-windows-x64.exe
           python tools/check_release.py out/*
+          [ ${{ matrix.bits }} = 64 ] || rm out/LICENSES.txt
       - uses: actions/upload-artifact@v7
         with:
-          name: pc
+          name: pc-${{ matrix.bits }}
           path: out/
   android:
     runs-on: ubuntu-24.04
@@ -105,7 +116,7 @@ jobs:
           sudo apt-get install -y -q squashfs-tools
           python3 tools/check_release.py out/*
           if [ "$GITHUB_REF" = refs/heads/main ]; then
-            { echo "The newest state of the source, $(git log -1 --format='%h: %s'). Renewed with every change, and less tested than a release."; echo; cat tools/release_notes.md; } > notes.md
+            { echo "The newest build, from ${GITHUB_SHA::8}."; echo; cat tools/release_notes.md; } > notes.md
             gh release delete nightly --cleanup-tag --yes || true
             gh release create nightly out/* --prerelease --target "$GITHUB_SHA" --title "Nightly $(date -u +%Y-%m-%d)" --notes-file notes.md
           else

@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Does the program without the original's data find the game (src/sdl/find_game.c)? Made-up home folders. There is no
 screen for the program, so it cannot open a window; its messages come on stderr, and no line of them may be long.
-run.py [wine]    needs build-public-appimage, or with "wine" build-public-exe, and ../work/game/original.exe"""
+run.py [wine] [32]    needs build-public-appimage, or with "wine" build-public-exe (32: build-public-appimage32, build-public-exe32), and
+../work/game/original.exe"""
 import os, re, shutil, subprocess, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-WINE = sys.argv[1:] == ["wine"]
-BUILD = ROOT / ("build-public-exe" if WINE else "build-public-appimage")
+WINE, BITS32 = "wine" in sys.argv[1:], "32" in sys.argv[1:]
+BUILD = ROOT / (("build-public-exe" if WINE else "build-public-appimage") + "32" * BITS32)
 EXE = Path(os.environ.get("RE_ORIGINAL_EXE", ROOT / "../work/game/original.exe")).resolve()
-TMP = ROOT / "build-find-game" / ("wine" if WINE else "linux")
+TMP = ROOT / "build-find-game" / (("wine" if WINE else "linux") + "32" * BITS32)
 CRC = re.search(r"^crc (\w+)", (ROOT / "tools/image_layout.txt").read_text(), re.M)[1].lower()
 FILES = "BUNDLE.000 BUNDLE.001 BUNDLE.002 BUNDLE.003 DATA/BUNDLE.000 DATA/BUNDLE.001 DATA/OUT/DATA.HDR DATA/OUT/DATA.DAT".split()
 prog = TMP / ("find_game.exe" if WINE else "find_game")
@@ -18,11 +19,11 @@ bad = 0
 
 def build():
     sdl = next(BUILD.glob("third_party/SDL/libSDL3*.a"))
-    cc = "x86_64-w64-mingw32-gcc" if WINE else "gcc"
+    cc = ["i686-w64-mingw32-gcc" if BITS32 else "x86_64-w64-mingw32-gcc"] if WINE else ["gcc", "-m32", "-no-pie"] if BITS32 else ["gcc"]
     libs = "-lwinmm -limm32 -lole32 -loleaut32 -lversion -luuid -lsetupapi -lgdi32 -lcfgmgr32 -ladvapi32 -lshell32 -luser32".split() if WINE else ["-lm", "-ldl", "-lpthread"]
     (TMP / "image.S").write_text("".join(".weak %s\n.set %s, re_image\n" % (s, s) for s in sorted(set(
-        re.findall(r"\.long ([A-Za-z_]\w*)-re_image", (BUILD / "re_image.S").read_text()))) if s != "re_image") + (BUILD / "re_image.S").read_text())
-    subprocess.run([cc, "-g", "-DRE_NO_ORIGINAL", "-D_GNU_SOURCE", "-I", ROOT / "src", "-I", ROOT / "third_party/SDL/include", ROOT / "tests/find_game/main.c",
+        re.findall(r"\.long ([A-Za-z_]\w*)", (BUILD / "re_image.S").read_text()))) if s != "re_image") + (BUILD / "re_image.S").read_text())
+    subprocess.run([*cc, "-g", "-DRE_NO_ORIGINAL", "-D_GNU_SOURCE", "-I", ROOT / "src", "-I", ROOT / "third_party/SDL/include", ROOT / "tests/find_game/main.c",
                     ROOT / "src/sdl/find_game.c", "-x", "assembler", TMP / "image.S", "-x", "none", sdl, *libs, "-static-libgcc", "-o", prog], check=True)
 
 

@@ -132,7 +132,7 @@ sound and X11 libraries, the 32-bit ones for the i686 version. Settings and save
 
 ## A build without the original's data
 
-`-DRE_ORIGINAL_EXE=none` (64 bits only) needs no original to build, and the program has none of its data:
+`-DRE_ORIGINAL_EXE=none` (on Windows only with `RE_SDL`) needs no original to build, and the program has none of its data:
 
 ```sh
 cmake -S . -B build-public-appimage -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/x86_64-linux.cmake -DRE_APPIMAGE=ON \
@@ -151,7 +151,8 @@ the `ROGUE SQUADRON.EXE` there and checks them: 1.2 from the CD with the update,
 On Windows the game runs and saves in that folder. On Linux it plays in `~/.local/share/rogue-squadron-re` with links to the data and
 leaves the installed game as it is; with `RE_GAME_DIR` it runs in that folder itself.
 
-`tools/image_layout.txt` says where the pointers in the data are (addresses only). `tests/find_game/run.py [wine]` tests the search;
+`tools/image_layout.txt` says where the pointers in the data are (addresses only). For 32 bits use the 32-bit toolchain files.
+`tests/find_game/run.py [wine] [32]` tests the search;
 `tools/check_public.py ORIGINAL.exe PROGRAM` looks for bytes of the original in the finished program.
 
 ### Releases

@@ -3,7 +3,9 @@
 usage: check_release.py FILE...                      programs, .zip, .apk, .AppImage (needs unsquashfs)
        check_release.py --make EXE GAME_DIR FILE...   makes game_hashes.bin from the original, without what the clean FILEs have too
 game_hashes.bin: short hashes of 64 bytes of every 512 of the original EXE and of every 16384 of its data files. Nothing of the game
-can be made from them. Every place of a file is compared. Names of the game's files are looked for as well."""
+can be made from them. Every place of a file is compared. Names of the game's files are looked for as well. Not in it: messages that
+the C source has too, and the EXE's relocation table, which is a list of addresses."""
+import glob
 import hashlib
 import os
 import re
@@ -21,9 +23,26 @@ def digest(b):
     return hashlib.blake2b(b, digest_size=SIZE).digest()
 
 
-def sample(data, step):
+def source_text():
+    """the strings of the C source, as they are in memory"""
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
+    text = b"\n".join(open(f, "rb").read() for d in ("src", "third_party/jpeg", "third_party/zlib")
+                      for f in glob.glob(os.path.join(root, d, "**/*.[ch]"), recursive=True))
+    text = re.sub(rb'"\s*\n\s*"', b"", text)
+    for a, b in ((b"\\\\", b"\\"), (b"\\n", b"\n"), (b'\\"', b'"'), (b"\\t", b"\t"), (b"\\r", b"\r")):
+        text = text.replace(a, b)
+    return text
+
+
+def is_message(part, text):
+    """only strings of the source, and zeros between them"""
+    strings = re.findall(rb"[\t\n\r\x20-\x7e]+", part)
+    return sum(map(len, strings)) + part.count(0) == len(part) and all(s in text for s in strings)
+
+
+def sample(data, step, text=None):
     parts = (data[i:i + N] for i in range(0, len(data) - N, step))
-    return {digest(p) for p in parts if len(set(p)) > 12}
+    return {digest(p) for p in parts if len(set(p)) > 12 and not (text and is_message(p, text))}
 
 
 def shared(data, hashes):
@@ -50,7 +69,10 @@ def contents(path):
 
 
 def make(exe, game, clean):
-    hashes = sample(open(exe, "rb").read(), 512)
+    import pefile
+    data = open(exe, "rb").read()
+    reloc = next(s for s in pefile.PE(data=data).sections if s.Name.rstrip(b"\0") == b".reloc").PointerToRawData
+    hashes = sample(data[:reloc], 512, source_text())
     for folder, _, files in os.walk(game):
         for n in files:
             if re.fullmatch(r"BUNDLE\.\d+|DATA\.(HDR|DAT)", n, re.I):

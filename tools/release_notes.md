@@ -1,11 +1,6 @@
-An unofficial version of the program of *Star Wars: Rogue Squadron 3D*, built from the source here. **It holds none of the game's data: you
-need your own copy**, from GOG, Steam or the CD with update 1.2. It is not made or supported by the game's owners.
+You need your own copy of the game (GOG, Steam, or the CD with update 1.2).
 
-| | |
-|---|---|
-| **Windows**, 64 bits | `Rogue_Squadron_3D-windows-x64.exe`: put it anywhere and start it |
-| **Linux and Steam Deck**, 64 bits | `Rogue_Squadron_3D-linux-x86_64.AppImage`: make it executable and start it |
-| **Android** 9 or newer, 64-bit ARM, Vulkan 1.1 | `Rogue_Squadron_3D-android-arm64.apk`: it asks for the game's folder, or an image of the CD |
+- **Windows and Linux** find an installed copy by themselves, also in Steam's folders. If they can't, they ask for its folder.
+- **Android** can't find it: pick the game's folder or an image of the CD at the first start. Needs Android 9 and Vulkan 1.1.
 
-On Windows and Linux it finds an installed copy by itself, also in Steam's folders, and otherwise asks for its folder. Your saves stay on your device.
-More in [Running](https://github.com/bkacjios/rs3d/blob/main/docs/running.md). The licenses of the libraries are in `LICENSES.txt`.
+`x64` and `x86_64` are for 64-bit systems, which is nearly every PC and the Steam Deck. `x86` is for 32-bit Windows, `i686` for Linux with 32-bit graphics libraries.
