@@ -68,7 +68,7 @@ game's changes as patches.
 
 | | |
 |---|---|
-| Using it | [Building](docs/building.md) · [Running](docs/running.md) · [Extracting the data](docs/extracting.md) · [Level editor](docs/editor.md) · [Passcodes](docs/passcodes.md) |
+| Using it | [Building](docs/building.md) · [Running](docs/running.md) · [Extracting the data](docs/extracting.md) · [Level editor](docs/editor.md) · [Mods](docs/mods.md) · [Passcodes](docs/passcodes.md) |
 | Versions | [PC versions](docs/versions.md) · [Nintendo 64](docs/n64.md) · [Differences from the original](docs/deviations.md) |
 | Developing | [Hooking, tools and tests](docs/hooking.md) |
 | The engine | [Simulation](docs/sim.md) · [Objects](docs/objects.md) · [Missions](docs/missions.md) · [Front end](docs/frontend.md) · [Renderer (HAL)](docs/hal.md) · [Audio](docs/audio.md) · [Movies (SMUSH)](docs/smush.md) · [Fett shell](docs/fett.md) · [INSANE core](docs/insane_core.md) · [INSANE files](docs/insane_file.md) · [INSANE scripts](docs/insane_script.md) · [Archive formats](docs/formats.md) |

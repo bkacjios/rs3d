@@ -188,7 +188,7 @@ u8 __cdecl resthread_DoLoad(s32* outSlot)
         return 1;
     }
 #if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
-    if (mods_IsReplaced(e)) {          // a mod's file (re/mods.c)
+    if (mods_HasFile(e)) {             // a mod's file (re/mods.c)
         if ((u32)mods_Read(e, 0, *owner, len) != len) {
             gsys_ErrorPrintf("gsys_LoadResource(): Error loading resource!\n");
             *outSlot = GSYS_HANDLE_ERROR;
@@ -249,7 +249,7 @@ u8 __cdecl resthread_DoGetData(u8* error)
             return 1;
         }
 #if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
-        if (mods_IsReplaced(e)) {      // a mod's file (re/mods.c)
+        if (mods_HasFile(e)) {         // a mod's file (re/mods.c)
             if ((u32)mods_Read(e, req->arg1, (void*)req->arg3, req->arg2) != req->arg2) {
                 gsys_ErrorPrintf("gsys_GetData(): Error reading resource!\n");
                 *error = 1;
@@ -526,7 +526,7 @@ s32 __stdcall gsys_RegisterResource(const char* name)
                     fmt = "gsys_RegisterResource(): Error locating the resource directory!\n";
                 } else if (gsys_fread(grp->dir, 1, size, g_ResDataFile) == size) {
 #if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
-                    mods_GroupRegistered(g, name);
+                    mods_GroupRegistered(g, name, grp->dir, grp->entryCount);
 #endif
                     LeaveCriticalSection(&g_ResCS);
                     return g;
@@ -609,6 +609,16 @@ GsysResEntry* __cdecl __gsys_FindResource(s32 group, const char* name, u8 quiet)
         gsys_ErrorPrintf("__gsys_FindResource(): Resource %d not used!\n", group);
         return NULL;
     }
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS)
+    GsysResEntry* added = mods_FindAdded(group, name);      // a file that only a mod has (re/mods.c)
+    if (added != NULL)
+        return added;
+    if (!mods_NameFits(name)) {        // buf and comp have no room for it
+        if (quiet == 0)
+            gsys_ErrorPrintf("__gsys_FindResource(): Resource \"%s\" not found!\n", name);
+        return NULL;
+    }
+#endif
     strcpy(buf, grp->path);
     if (buf[0] != 0 && buf[strlen(buf) - 1] != '/')
         strcat(buf, "/");

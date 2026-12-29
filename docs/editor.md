@@ -84,11 +84,11 @@ In edit mode nothing spawns or moves, there is no HUD, no speech and no subtitle
 
 ## Files and mods
 
-`src/re/mods.c` lets mods replace the game's data without changing `DATA\OUT\DATA.HDR` / `DATA.DAT`:
+`src/re/mods.c` lets mods replace the game's data and add to it without changing `DATA\OUT\DATA.HDR` / `DATA.DAT` ([Mods](mods.md)):
 
 - Loose files: `mods\<mod>\<group>\<path>`, e.g. `mods\editor\data\level\lv_0\dat`. When a group is registered, every file that
   exists there replaces the file of the same path (`gsys_RegisterResource` patches the directory entry; the load and get-data
-  jobs then read the loose file). New paths are not added.
+  jobs then read the loose file). A file of another path is added (`mods_FindAdded`).
 - A whole archive: `mods\<mod>\DATA.HDR` and `DATA.DAT` are read instead of the game's when the game starts with `-mod <mod>`.
   File > Export archive in the editor writes one: the game's archive with the mod's loose files in it.
 
@@ -104,5 +104,5 @@ back byte for byte, including after renaming every record and renaming it back.
 ## Not yet
 
 These are not done yet: terrain, lights, fog and sky (`hmp`, `LevelParams` in the EXE), mission scripts (a trigger graph is
-planned), importing new models, and adding new files to a mod (only replacing existing ones). The hangar is not a level:
+planned), importing new models, and showing files that a mod adds (File > Export archive leaves them out as well). The hangar is not a level:
 `Hangar_Init` builds it from `frontend/hangar` and the crafts' models in code, so the editor cannot open it.
