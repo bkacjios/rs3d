@@ -10,6 +10,9 @@
 #include "main/gsys_decl.h"
 #include "main/game_flags.h"
 #include "main/game.h"
+#ifdef RE_ENHANCEMENTS
+#include "main/speech_files.h"
+#endif
 
 #include <stdint.h>
 #include <string.h>
@@ -56,6 +59,9 @@ RE_FUNC(0x0059DAAF, void, __cdecl, SpeechPlayer_Init, (void));
 RE_FUNC(0x0059DB7C, void, __cdecl, SpeechPlayer_Exit, (void));
 RE_FUNC(0x0059DA6A, uint8_t, __fastcall, SpeechPlayer_SetBank, (void* bank, uint32_t thread));
 RE_FUNC(0x0059D0B0, int, __fastcall, SpeechPlayer_Play, (uint32_t index, uint32_t rate, uint8_t prio, uint8_t vol, uint8_t pan, uint8_t span, uint8_t auxVol));
+#ifdef RE_ENHANCEMENTS
+int32_t SpeechPlayer_PlayPcm(const int16_t* pcm, uint32_t samples, uint32_t rate, uint8_t prio, uint8_t vol, uint8_t pan, uint8_t span, uint8_t auxVol);
+#endif
 RE_FUNC(0x0059D3FA, uint8_t, __fastcall, SpeechPlayer_Stop, (int id));
 RE_FUNC(0x0059D527, uint8_t, __fastcall, SpeechPlayer_IsPlaying, (int id));
 // 5 args: id in ECX, vol in DL, three stack bytes (ret 0xc). The fifth is unknown; callers pass 0.
@@ -90,82 +96,6 @@ void __cdecl Speech_StopSlot(uint8_t slot)
 }
 RE_HOOK(0x0048B1C8, Speech_StopSlot);
 
-#ifdef RE_ENHANCEMENTS
-// More lines, from mods/hangar_speech.bin if it is there: a bank like data/speech, which tools/extract/leader_speech.py makes
-// from the player's own discs of Rogue Leader and Rebel Strike. Its entries go behind those of the game's bank; ids from SPEECH_EXTRA on.
-static uint32_t s_extraFirst, s_extraCount;
-
-static uint32_t Be32(const uint8_t* p) { return (uint32_t)p[0] << 24 | p[1] << 16 | p[2] << 8 | p[3]; }
-
-static uint8_t* ReadExtra(uint32_t* size)
-{
-    HANDLE h = CreateFileA("mods\\hangar_speech.bin", GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
-    if (h == INVALID_HANDLE_VALUE)
-        return NULL;
-    const DWORD length = GetFileSize(h, NULL);
-    DWORD got = 0;
-    uint8_t* file = length >= 8 && length < 0x800000 ? (uint8_t*)gsys_malloc(length, 0) : NULL;
-    if (file != NULL)
-        ReadFile(h, file, length, &got, NULL);
-    CloseHandle(h);
-    bool good = file != NULL && got == length;
-    const uint32_t count = good ? Be32(file) : 0;
-    good = good && count > 0 && count <= 64 && 4 + count * 4 <= length;
-    for (uint32_t i = 0; good && i < count; i++) {
-        const uint32_t at = Be32(file + 4 + i * 4) & 0xffffff;
-        good = at + 12 <= length && memcmp(file + at, "MORT", 4) == 0 && (Be32(file + at + 8) & 0xffffff) <= (length - at) / 4;
-    }
-    if (!good) {
-        if (file != NULL)
-            gsys_free(file);
-        return NULL;
-    }
-    *size = length;
-    return file;
-}
-
-// The two banks as one, in place of `bank`. Offsets have 24 bits.
-static void* Speech_AddExtra(void* bank)
-{
-    s_extraCount = 0;
-    uint32_t extraSize;
-    uint8_t* extra = ReadExtra(&extraSize);
-    if (extra == NULL)
-        return bank;
-    const uint8_t* old = (const uint8_t*)bank;
-    const uint32_t count = Be32(old), more = Be32(extra), shift = more * 4;
-    uint32_t size = 4 + count * 4;          // of the old one: to the end of its last stream
-    for (uint32_t i = 0; i < count; i++) {
-        const uint32_t at = Be32(old + 4 + i * 4) & 0xffffff, end = at + (Be32(old + at + 8) & 0xffffff) * 4;
-        size = end > size ? end : size;
-    }
-    const uint32_t extraAt = (size + shift + 3) & ~3u;
-    // the player copies whole KB: room to read on after the last stream
-    uint8_t* both = extraAt + extraSize < 0x1000000 ? (uint8_t*)gsys_malloc(extraAt + extraSize + 0x400, 0) : NULL;
-    if (both == NULL) {
-        gsys_free(extra);
-        return bank;
-    }
-    for (uint32_t i = 0; i < 1 + count + more; i++) {       // the top byte, the rate, stays as it is
-        const uint32_t v = i == 0 ? count + more : i <= count ? Be32(old + i * 4) + shift : Be32(extra + (i - count) * 4) + extraAt;
-        both[i * 4] = (uint8_t)(v >> 24);
-        both[i * 4 + 1] = (uint8_t)(v >> 16);
-        both[i * 4 + 2] = (uint8_t)(v >> 8);
-        both[i * 4 + 3] = (uint8_t)v;
-    }
-    memcpy(both + 4 + (count + more) * 4, old + 4 + count * 4, size - 4 - count * 4);
-    memcpy(both + extraAt, extra, extraSize);
-    memset(both + extraAt + extraSize, 0, 0x400);
-    gsys_free(extra);
-    gsys_free(bank);
-    s_extraFirst = count;
-    s_extraCount = more;
-    return both;
-}
-
-bool Speech_HasExtra(int speechId) { return speechId >= SPEECH_EXTRA && (uint32_t)(speechId - SPEECH_EXTRA) < s_extraCount; }
-#endif
-
 // 0048af00: speech gain = volume/127; loads the whole "speech" bank into RAM.
 // Returns the SetBank result.
 uint8_t __cdecl Speech_Init(uint8_t package_id, uint8_t volume)
@@ -188,13 +118,13 @@ uint8_t __cdecl Speech_Init(uint8_t package_id, uint8_t volume)
         SpeechRAM = Data_Load(kSpeechPackages[package_id]);
         if (SpeechRAM == NULL)
             gsys_AssertFail("SpeechRAM", kSrc, 0x13d);
-#ifdef RE_ENHANCEMENTS
-        SpeechRAM = Speech_AddExtra(SpeechRAM);
-#endif
         res = SpeechPlayer_SetBank(SpeechRAM, g_GameThreadId);
     }
     if (res == 0)
         gsys_AssertFail("res != FALSE", kSrc, 0x140);
+#ifdef RE_ENHANCEMENTS
+    speechfiles_Find();
+#endif
     for (int i = 0; i < 8; ++i)
         g_speechChannelId[i] = 0xFFFFFFFFu;
     g_speechNextSlot = 0;
@@ -210,6 +140,9 @@ RE_HOOK(0x0048AF00, Speech_Init);
 int __cdecl Speech_Shutdown()
 {
     SpeechPlayer_Exit();
+#ifdef RE_ENHANCEMENTS
+    speechfiles_Free();
+#endif
     if (SpeechRAM == NULL)
         gsys_UnloadResource(g_GameThreadId, SpeechPackageHandle);
     else
@@ -222,18 +155,25 @@ RE_HOOK(0x0048B0D8, Speech_Shutdown);
 // or 0. Ids outside 0..0x2f3 are rejected.
 uint8_t __cdecl Speech_PlaySample(int speechId, uint8_t volume)
 {
+    const bool known = speechId >= 0 && speechId < 0x2f4;
+    const uint32_t entry = known ? (uint32_t)g_speechSampleMap[speechId] : 0;
+    bool mods = false;
 #ifdef RE_ENHANCEMENTS
-    const bool extra = Speech_HasExtra(speechId);
-    if (extra || (speechId >= 0 && speechId < 0x2f4)) {
-        const uint32_t entry = extra ? s_extraFirst + (uint32_t)(speechId - SPEECH_EXTRA) : (uint32_t)g_speechSampleMap[speechId];
-#else
-    if (speechId >= 0 && speechId < 0x2f4) {
-        const uint32_t entry = (uint32_t)g_speechSampleMap[speechId];
+    const int16_t* pcm;
+    uint32_t samples, rate;
+    mods = speechfiles_Get(known ? (int32_t)entry : speechId, &pcm, &samples, &rate);
 #endif
+    if (known || mods) {
         g_speechNextSlot = (int16_t)((g_speechNextSlot + 1) & 7);
         Speech_StopSlot((uint8_t)g_speechNextSlot);
         uint8_t vol = (uint8_t)(int)((float)volume * g_speechGain);
-        uint32_t id = SpeechPlayer_Play(entry, 0, 0xFF, vol, 0x40, 0, 0);
+        uint32_t id;
+#ifdef RE_ENHANCEMENTS
+        if (mods)
+            id = SpeechPlayer_PlayPcm(pcm, samples, rate, 0xFF, vol, 0x40, 0, 0);
+        else
+#endif
+            id = SpeechPlayer_Play(entry, 0, 0xFF, vol, 0x40, 0, 0);
         if (id != 0xFFFFFFFFu) {
             g_speechChannelId[g_speechNextSlot] = id;
             g_speechChannelVol[g_speechNextSlot] = volume;

@@ -75,7 +75,7 @@ static const Word kPlaces[] = {{"xwing", HANGAR_PLACE_XWING}, {"awing", HANGAR_P
     {"doors", HANGAR_PLACE_DOORS}, {NULL}};
 static const Word kDeeper[] = {{"no", 0}, {"yes", SND_EMITTER_LOWER}, {NULL}};
 
-enum { K_TEXT, K_F32, K_WHOLE, K_WORD, K_LINES, K_ICON };
+enum { K_TEXT, K_F32, K_WHOLE, K_WORD, K_ICON };
 typedef struct Key {
     const char* name;           // section.key
     u8 kind, size;              // K_TEXT: the room for it; K_F32: how many; K_WHOLE, K_WORD: bytes of the field
@@ -105,7 +105,7 @@ static const Key kKeys[] = {
     {"shadow.shape", WORD_OF(v.shadowType), kShadows}, {"shadow.width", FLOATS(v.shadowW, 1), 0.01f, 3},
     {"shadow.length", FLOATS(v.shadowL, 1), 0.01f, 3},
     {"hangar.spot", WORD_OF(place), kPlaces}, {"hangar.height", FLOATS(height, 1), 20, 29}, {"hangar.scale", FLOATS(scale, 1), 0.01f, 2},
-    {"hangar.shadow", FLOATS(shadow, 2), 0.1f, 20}, {"hangar.lines", K_LINES, 4, AT(lines), 0, 255},
+    {"hangar.shadow", FLOATS(shadow, 2), 0.1f, 20},
     {"icon.file", K_ICON, 0, AT(icon)}, {"icon.shield_file", K_ICON, 1, AT(shieldIcon)}, {"icon.level_size", FLOATS(levelSize, 2), 0.1f, 2}, {"icon.shield_size", FLOATS(shieldSize, 2), 0.1f, 2},
 };
 enum { NUM_KEYS = sizeof kKeys / sizeof kKeys[0] };
@@ -226,15 +226,10 @@ static const char* SetKey(ModShip* s, const char* folder, const char* name, cons
     }
     if (*p || n == 0 || (k->kind == K_F32 && n != k->size) || (k->kind == K_WHOLE && n != 1))
         return "it has too many or too few numbers";
-    if (k->kind == K_F32) {
+    if (k->kind == K_F32)
         memcpy(at, v, n * sizeof v[0]);
-    } else if (k->kind == K_WHOLE) {
+    else
         PutWhole(at, k->size, (s32)v[0]);
-    } else {
-        for (u32 i = 0; i < n; i++)
-            s->lines[i] = (s16)(SPEECH_EXTRA + (s32)v[i]);
-        s->lines[n] = -1;
-    }
     return NULL;
 }
 
@@ -254,7 +249,6 @@ static void SetDefaults(ModShip* s)
     strcpy(s->cutscene, "tie_fighter");
     s->scale = 0.175f;
     s->shadow[0] = s->shadow[1] = 3.5f;
-    s->lines[0] = -1;
     s->levelSize[0] = s->shieldSize[0] = 0.9f;
     s->levelSize[1] = s->shieldSize[1] = 0.75f;
 }
@@ -737,7 +731,7 @@ ModShipKey modship_EdKey(u32 i)
 {
     const Key* k = &kKeys[i];
     static const u8 kinds[] = {[K_TEXT] = MODKEY_TEXT, [K_F32] = MODKEY_NUMBER, [K_WHOLE] = MODKEY_WHOLE, [K_WORD] = MODKEY_WORD,
-        [K_LINES] = MODKEY_LINES, [K_ICON] = MODKEY_ICON};
+        [K_ICON] = MODKEY_ICON};
     return (ModShipKey){k->name, kinds[k->kind], k->size, k->lo, k->hi};
 }
 

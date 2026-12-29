@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <algorithm>
 #include <filesystem>
@@ -14,6 +15,7 @@
 #endif
 
 #include "editor/asset_db.h"
+#include "main/wav.h"
 
 extern "C" const char* ed_ArchiveDir(void);    // editor_pack.c: the game's data folder (DATA/OUT)
 extern "C" void re_Log(const char* fmt, ...);
@@ -38,6 +40,30 @@ std::string HostPath(const std::string& path)
 }
 
 FILE* Open(const std::string& path, const char* mode) { return fopen(HostPath(path).c_str(), mode); }
+
+bool ShowFolder(const std::string& path)
+{
+    std::error_code ec;
+    const std::filesystem::path host = HostPath(path);
+    std::filesystem::create_directories(host, ec);
+    const std::filesystem::path full = std::filesystem::absolute(host, ec);
+    if (ec)
+        return false;
+#ifdef ASSETS_SDL
+    std::string url = "file://";
+    const std::u8string text = full.generic_u8string();
+    if (text.empty() || text[0] != u8'/')
+        url += '/';                     // a drive's letter
+    for (const char8_t c : text) {
+        char code[4];
+        snprintf(code, sizeof code, "%%%02X", (unsigned)c);
+        url += (c < 128 && isalnum((int)c)) || strchr("/:._-~", (int)c) ? std::string(1, (char)c) : std::string(code);
+    }
+    return SDL_OpenURL(url.c_str());
+#else
+    return false;
+#endif
+}
 
 namespace {
 
@@ -1371,6 +1397,21 @@ bool SamplePcm(const Sample& s, std::vector<int16_t>& out)
     for (size_t i = 0; i < n; i++)
         out[i] = S16(s_samp.data(), s.offset + i * 2);
     return n > 0;
+}
+
+std::string ReadWav(const std::string& path, std::vector<int16_t>& pcm, int& rate)
+{
+    std::vector<uint8_t> b;
+    WavSound w = {};
+    pcm.clear();
+    rate = 0;
+    const char* wrong = ReadPath(path, b) ? wav_Read(b.data(), (uint32_t)b.size(), &w) : "it cannot be read";
+    if (wrong)
+        return wrong;
+    pcm.assign(w.pcm, w.pcm + w.samples);
+    rate = (int)w.rate;
+    free(w.pcm);
+    return "";
 }
 
 namespace {

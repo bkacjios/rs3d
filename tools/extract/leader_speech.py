@@ -2,17 +2,16 @@
 """Hangar descriptions for the ships this game says nothing about, out of your own Rogue Leader disc (GameCube, USA).
 usage: leader_speech.py DISC.iso|.gcm|.gcz GAME_DIR [REBEL_STRIKE_DISC]
 With your own Rebel Strike disc (USA) also the TIE Bomber's, which needs ffmpeg or Blender on the PATH.
-Writes GAME_DIR/mods/hangar_speech.bin (src/main/Speech.c), compressed as this game's own lines (docs/audio.md, section 6).
-The output is copyrighted game data: never publish it."""
+Writes .wav files into the folders of the ships' mods, GAME_DIR/mods/<ship>/hangar, and for the Naboo Starfighter, which is the game's
+own, into GAME_DIR/mods/naboo_speech/speech (docs/mods.md, Sounds). They sound as compressed as this game's own lines.
+They are copyrighted game data: never publish them. The editor leaves them out of a mod package."""
 import math, os, re, shutil, struct, subprocess, sys, tempfile, zlib
 from operator import mul
 
-# (entry of audio/voiceDir, its bytes in r2voice.vdy), in the order of HANGAR_EXTRA_* (src/frontend/select_craft.c)
-LINES = [1921, 1922,        # Slave I
-         1924, 1925,        # Naboo Starfighter
-         1942,              # TIE Fighter
-         1919, 1920]        # TIE Advanced
-STRIKE_LINES = [b'nar00t180', b'nar00t181']     # TIE Bomber, on the disc of Rebel Strike; they follow LINES
+# Entries of audio/voiceDir (their bytes are in r2voice.vdy), and where they go
+LINES = {'slave1/hangar': (1921, 1922), 'naboo_speech/speech': (1924, 1925), 'tie_fighter/hangar': (1942,),
+         'tie_advanced/hangar': (1919, 1920)}
+STRIKE_LINES = {'tie_bomber/hangar': (b'nar00t180', b'nar00t181')}      # on the disc of Rebel Strike
 VOICES = 3947               # of the USA disc
 RMS = 8000.0                # of the voiced frames; this game's hangar lines
 
@@ -67,7 +66,7 @@ def dsp_decode(data, coef):         # the GameCube's DSP-ADPCM: 14 samples in 8 
                 out.append(h1)
     return out
 
-# ---- GSM 06.10. What the decoder has as state (dp, the reflection coefficients, the pulses) is computed as src/musyx/gsm.c does.
+# ---- GSM 06.10, there and back: what is left of the sound is as src/musyx/gsm.c would play it.
 LAR_A = (20, 20, 20, 20, 13.637, 15, 8.334, 8.824)
 LAR_B = (0, 0, 4, -5, 0.184, -3.5, -0.666, -2.235)
 LAR_MIN = (-32, -32, -16, -16, -8, -8, -4, -4)
@@ -77,7 +76,6 @@ QLB = (3277, 11469, 21299, 32767)
 NRFAC = (29128, 26215, 23832, 21846, 20165, 18725, 17476, 16384)
 H = [h / 8192 for h in (-134, -374, 0, 2054, 5741, 8192, 5741, 2054, 0, -374, -134)]
 EXP, MANT = (-4, -3, -2, -2, -1, -1, -1, -1), (7, 7, 3, 7, 1, 3, 5, 7)
-FIELDS = [6, 6, 5, 5, 4, 4, 3, 3] + ([7, 2, 2, 6] + [3] * 13) * 4
 SEGMENTS = ((0, 13, 3, 1), (13, 27, 2, 2), (27, 40, 1, 3), (40, 160, 0, 4))
 
 def lar_decode(code):
@@ -96,12 +94,14 @@ def pulses(xmaxc, codes):
     half = 1 << 5 - exp if exp < 6 else 0
     return [((c * 0x2000 - 0x7000) * (mant * 0x800 + 0x47ff) + 0x4000 >> 15) + half >> 6 - exp for c in codes]
 
-class Encoder:
+class Coder:
     def __init__(self):
         self.so = self.sof = self.pre = 0.0
         self.u = [0.0] * 8
         self.old = [0] * 8
         self.dp = [0] * 120
+        self.v = [0.0] * 9
+        self.post = 0.0
 
     def frame(self, pcm):
         s = []
@@ -128,10 +128,11 @@ class Encoder:
             a = a if a < 0.675 else 2 * a - 0.675 if a < 0.95 else 8 * a - 6.375
             q = math.floor(LAR_A[i] * (-a if v < 0 else a) + LAR_B[i] + 0.5)
             code.append(max(0, min(-2 * LAR_MIN[i] - 1, q - LAR_MIN[i])))
-        lar, d, u = lar_decode(code), [], self.u
+        lar, d, u, filters = lar_decode(code), [], self.u, []
         for start, end, a, b in SEGMENTS:
             now = lar if a == 0 else [(o * a + n * b) >> 2 for o, n in zip(self.old, lar)]
             rp = reflection(now)
+            filters.append((start, end, rp))
             for x in s[start:end]:
                 save = x
                 for i in range(8):
@@ -139,7 +140,7 @@ class Encoder:
                     u[i], save, x = save, t + rp[i] * x, x + rp[i] * t
                 d.append(x)
         self.old = lar
-        out = code
+        got = []
         for j in range(0, 160, 40):
             sub, dp = d[j:j + 40], self.dp
             best, lag = max((sum(map(mul, sub, dp[120 - n:160 - n])), -n) for n in range(40, 121))
@@ -166,34 +167,44 @@ class Encoder:
             erp = [0] * 40
             erp[grid:grid + 37:3] = pulses(xmaxc, codes)
             self.dp = dp[40:] + [a + b for a, b in zip(erp, guess)]
-            out += [lag, bc, grid, xmaxc] + codes
+            got += self.dp[80:]
+        out, v = [], self.v         # the decoder: the filter turned round, the highs lowered again
+        for start, end, rp in filters:
+            for x in got[start:end]:
+                for i in range(7, -1, -1):
+                    x -= rp[i] * v[i]
+                    v[i + 1] = v[i] + rp[i] * x
+                v[0] = x
+                self.post = x + self.post * 28180 / 32768
+                out.append(max(-32768, min(32767, int(self.post * 2))))
         return out
 
-def mort(pcm, rate):
-    pcm += [0] * (-len(pcm) % 160)
-    enc, runs = Encoder(), []       # runs of silent frames (None) and coded ones
+def compressed(pcm):                # as this game's lines sound; quiet frames are silent
+    pcm, coder, out = pcm + [0] * (-len(pcm) % 160), Coder(), []
     for at in range(0, len(pcm), 160):
         frame = pcm[at:at + 160]
-        coded = enc.frame(frame) if max(map(abs, frame)) >= 48 else None
-        if not runs or (runs[-1][0] is None) != (coded is None) or len(runs[-1]) == (16 if coded is None else 128): runs.append([])
-        runs[-1].append(coded)
-    bits = n = 0
-    chunks = []
-    def put(value, width):
-        nonlocal bits, n
-        bits |= value << n
-        n += width
-        while n >= 32:              # big-endian words, their lowest bit first
-            chunks.append(struct.pack('>I', bits & 0xffffffff))
-            bits >>= 32
-            n -= 32
-    for run in runs:
-        put(run[0] is None, 1)
-        put(len(run) - 1, 4 if run[0] is None else 7)
-        for coded in run:
-            for value, width in zip(coded or (), FIELDS): put(value, width)
-    if n: put(0, 32 - n)
-    return struct.pack('>4sHHI', b'MORT', len(pcm) // 160, rate, 3 + len(chunks)) + b''.join(chunks)
+        out += coder.frame(frame) if max(map(abs, frame)) >= 48 else [0] * 160
+    return out
+
+MARK = b'From a game disc: never publish'      # src/editor/mod_package.cpp looks for it
+def wav(pcm, rate):
+    info = b'INFOICOP' + struct.pack('<I', len(MARK) + 1) + MARK + b'\0'
+    data = struct.pack('<%dh' % len(pcm), *pcm)
+    body = b'WAVE' + b'LIST' + struct.pack('<I', len(info)) + info
+    body += b'fmt ' + struct.pack('<IHHIIHH', 16, 1, 1, rate, rate * 2, 2, 16) + b'data' + struct.pack('<I', len(data)) + data
+    return b'RIFF' + struct.pack('<I', len(body)) + body
+
+def write(game, place, sounds):     # sounds: rate, samples
+    mod = place.split('/')[0]
+    if mod != 'naboo_speech' and not os.path.isdir(os.path.join(game, 'mods', mod)):
+        print('mods/%s is not there: left out' % mod)
+        return
+    folder = os.path.join(game, 'mods', *place.split('/'))
+    os.makedirs(folder, exist_ok=True)
+    for i, (rate, pcm) in enumerate(sounds, 1):
+        name = os.path.join(folder, ('naboo_%d.wav' if mod == 'naboo_speech' else '%d.wav') % i)
+        with open(name, 'wb') as f: f.write(wav(compressed(level(pcm)), rate))
+        print('%s: %.1f s' % (name, len(pcm) / rate))
 
 def loudness(pcm):                  # of the frames with a voice in them
     power = sorted((sum(x * x for x in pcm[i:i + 160]) / 160 for i in range(0, len(pcm) - 159, 160)), reverse=True)
@@ -300,10 +311,13 @@ def strike_lines(path):
     for i in range(count):
         entry, name = struct.unpack_from('>II', voices, 16 + 8 * i)
         found[voices[names + name:voices.index(b'\0', names + name)]] = struct.unpack_from('>II', voices, entry + 4)
-    for name in STRIKE_LINES:
-        offset, size = found[name]
-        rate, ogg = strike_ogg(disc.read(files['r3voice_eng_all.vdy'][0] + offset, size))
-        yield name.decode(), 16000, resample(vorbis_decode(ogg), rate, 16000)
+    for place, names in STRIKE_LINES.items():
+        sounds = []
+        for name in names:
+            offset, size = found[name]
+            rate, ogg = strike_ogg(disc.read(files['r3voice_eng_all.vdy'][0] + offset, size))
+            sounds.append((16000, resample(vorbis_decode(ogg), rate, 16000)))
+        yield place, sounds
 
 def main():
     disc, game = Disc(sys.argv[1]), sys.argv[2]
@@ -313,27 +327,15 @@ def main():
     voices = disc.read(files['data.dat'][0] + int(row[1]), int(row[2]))
     first, end = struct.unpack_from('>II', voices, 4)
     if (end - first) // 56 != VOICES: sys.exit('only the USA disc is known')
-    lines = []
-    for i in LINES:
-        rate, offset, _, size = struct.unpack_from('>2xHIII', voices, first + 56 * i)
-        coef = struct.unpack_from('>16h', voices, first + 56 * i + 24)
-        lines.append((rate, dsp_decode(disc.read(files['r2voice.vdy'][0] + offset, size), coef)))
-    streams = []
-    for i, (rate, pcm) in zip(LINES, lines):
-        streams.append(mort(level(muffle(pcm, rate)), rate))
-        print('line %d: %.1f s' % (i, len(pcm) / rate))
-    for name, rate, pcm in strike_lines(sys.argv[3]) if len(sys.argv) > 3 else ():
-        lines.append((rate, pcm))
-        streams.append(mort(level(pcm), rate))
-        print('line %s: %.1f s' % (name, len(pcm) / rate))
-    out, table = b'', []
-    for (rate, _), stream in zip(lines, streams):
-        table.append((1 << 24 if rate == 16000 else 0) | 4 + 4 * len(streams) + len(out))
-        out += stream
-    path = os.path.join(game, 'mods', 'hangar_speech.bin')
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, 'wb') as f: f.write(struct.pack('>%dI' % (1 + len(table)), len(table), *table) + out)
-    print(path)
+    for place, entries in LINES.items():
+        sounds = []
+        for i in entries:
+            rate, offset, _, size = struct.unpack_from('>2xHIII', voices, first + 56 * i)
+            coef = struct.unpack_from('>16h', voices, first + 56 * i + 24)
+            sounds.append((rate, muffle(dsp_decode(disc.read(files['r2voice.vdy'][0] + offset, size), coef), rate)))
+        write(game, place, sounds)
+    for place, sounds in strike_lines(sys.argv[3]) if len(sys.argv) > 3 else ():
+        write(game, place, sounds)
 
 if __name__ == '__main__':
     if len(sys.argv) not in (3, 4): sys.exit(__doc__)

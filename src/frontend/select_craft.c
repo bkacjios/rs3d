@@ -8,6 +8,7 @@
 #ifdef RE_ENHANCEMENTS
 #include "craft/tie_variants.h"
 #include "craft/scripted_ship.h"
+#include "main/speech_files.h"
 #endif
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
 #define HD_STATE     RE_GLOBAL(0x006486B0, u8)         // 0 init, 1 intro, 2 craft select, 3 craft shown, 4 falcon detour, 5 fly in, 6 turn, 7 take off, 8 leaving
@@ -518,22 +519,15 @@ static void Hangar_NoteVariant(void)
     }
 }
 
-// What is said about the ships that the game itself says nothing about, if the player has the lines (Speech.c). In the
-// order of LINES in tools/extract/leader_speech.py; the others there are named by the ship.ini of the mods.
-enum { LINE_NABOO = SPEECH_EXTRA + 2 };
-static s16 s_linesNaboo[] = {LINE_NABOO, LINE_NABOO + 1, -1};
-
 #define Hangar_ShownEntry()     Hangar_EntryOf(g_HangarSelected)
 
-static s16* Hangar_ExtraLines(u32 entry)    // NULL: none
+// What is said about the ships that the game itself says nothing about, if there are sounds for it (main/speech_files.h). NULL: none.
+static s16* Hangar_ExtraLines(u32 entry)
 {
     const HangarShip* ship = Hangar_Ship(entry);
-    s16* lines = NULL;
-    if (ship == NULL)
-        lines = HANGAR_ENTRY_KIND[entry] == CRAFT_NABOO ? s_linesNaboo : NULL;
-    else
-        lines = modship_Get((u32)(ship - s_ships))->lines;
-    return lines != NULL && lines[0] >= 0 && Speech_HasExtra(lines[0]) ? lines : NULL;
+    if (ship == NULL && HANGAR_ENTRY_KIND[entry] != CRAFT_NABOO)
+        return NULL;
+    return speechfiles_OfShip(ship == NULL ? -1 : (s32)(ship - s_ships));
 }
 #else
 #define Hangar_ShownEntry()     g_HangarCraftMap[g_HangarSelected]

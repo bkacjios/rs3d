@@ -40,6 +40,7 @@ The game goes straight into the level and holds it still (edit mode). The editor
   - whatever plays stops when the Inspector stops showing its asset (another asset or a record selected, the Animator);
   - Targa pictures of mods (`icon.tga`), with thumbnails, and text files (`.lua`, `.ini`, `.txt`, `.md`, `.json`, `.cfg`) with line numbers and,
     for Lua and ini files, colours. Copy takes the whole text, Read again reads the file anew;
+  - sound files of mods (`.wav`): Play / Stop and the waveform, as the game reads them, or why it cannot;
   - text tables, decoded; anything else as hex;
   - animation clips (the walkers' `_walk`, `_start`, `_stop`, `_die` files, `src/hal/asys.c`): played on their model with
     play / pause, loop, a timeline to scrub and the length of a run (the game sets it from the walker's speed). The clip's
@@ -83,13 +84,14 @@ The game goes straight into the level and holds it still (edit mode). The editor
     (drag: round, right button: look, middle: move, wheel: nearer; From above). Click a ship or spot to choose it.
   - Take off plays the ship's way out with the game's cameras. With the free camera on you see the game's fly along.
   - Play (F5) shows only the hangar, as it is in the game: left and right, up at the Falcon and down again go from ship to ship, up and down
-    go through those that share a spot, a click goes to a ship. Enter, or a click on the ship in front, lets it take off. When it is out, or
+    go through those that share a spot, a click goes to a ship. Enter, or a click on the ship in front, lets it take off. Space plays
+    what a mod has to say about its ship (`hangar/*.wav`, [Mods](mods.md#sounds)). When it is out, or
     with Esc, everything is back at the beginning. Drag to look round; the next key goes on from the game's camera. Esc or F5 ends it.
   - Drawn over it, each with its box: the camera's way and what it looks at, the ways out, the spots with the room they have, names, and
     where the camera stands at the take-offs. The mission sets the planet outside and the side on which ships leave.
   - Right: the settings of the ship. What you change is shown at once; Save (Ctrl+S) writes it into `ship.ini` with your comments kept, and
     Revert goes back. A grey name is a setting that the file does not have; right-click a white one to take it out. "Draw one from the
-    model" makes the blueprint icon.
+    model" makes the blueprint icon. "Open the folder" is for the sounds of its description; those that are there can be played.
   - A ship with a script ([Mods](mods.md#scripts)) moves as it says. "Reload script" reads `ship.lua` again. What it prints
     and what is wrong with it is in the Console.
   - Reload mods reads the folders again, after an export from Blender.

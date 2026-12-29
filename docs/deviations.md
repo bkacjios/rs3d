@@ -60,7 +60,8 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Pause menu and subtitles | text shrinks at high resolutions | text grows with the screen |
 | HUD lives and ammo digits | shrink at high resolutions | grow with the screen's height |
 | Naboo Starfighter | never shown on the level select | shown, with its own icon |
-| Hangar speech on the key for it (space) | none for the Naboo Starfighter | descriptions of it, the TIE Fighter, the TIE Advanced, Slave I and the TIE Bomber when `mods/hangar_speech.bin` is there, which `tools/extract/leader_speech.py` makes from your own Rogue Leader disc (the TIE Bomber's: Rebel Strike) ([Extracting](extracting.md)) |
+| Hangar speech on the key for it (space) | none for the Naboo Starfighter | descriptions of it, the TIE Fighter, the TIE Advanced, Slave I and the TIE Bomber when their sounds are in the mods' folders, where `tools/extract/leader_speech.py` puts them from your own Rogue Leader disc (the TIE Bomber's: Rebel Strike) ([Extracting](extracting.md)) |
+| Voice lines | only those of `data/speech` | a mod can replace any with a `.wav` file, and bring the description of its ship ([Mods](mods.md), Sounds) |
 | Changing resolution | applies after leaving the page | applies at once |
 | Resolution at the start | 640x480 until a pilot is read | the last pilot's from the first picture on |
 | Sound delay | 340 ms (680 ms on NT) | 100 ms |

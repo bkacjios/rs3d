@@ -882,13 +882,6 @@ enum SPEECH_FLAGS {
     SPEECH_F_DURINGHOLD = 0x80      /* may start while the queue is held */
 };
 
-/* Speech.c: ids of the lines of mods/hangar_speech.bin (RE_ENHANCEMENTS); those of the game end at 0x2f3 */
-enum { SPEECH_EXTRA = 0x400 };
-#ifdef __cplusplus
-extern "C"
-#endif
-bool Speech_HasExtra(int speechId);
-
 typedef struct SUBTITLE_STATE {    /* 0x20 bytes, pointer at 007041c8 */
     /* 0x00 */ u16 textIndex;       /* 0xffff = none */
     /* 0x02 */ u8  unk02;           /* cleared by Subtitles_Show */

@@ -60,6 +60,9 @@ struct State {
     bool play = false, picked = false;  // picked: it takes off as soon as the camera is there
     int playPlace = 1;                  // where it began, and what stood at the places
     std::vector<int> playOn;
+    // what is said about a ship: the files still to come, the one that is heard
+    std::vector<std::string> say;
+    std::string said;
 } u;
 
 void Wrapped(const ImVec4& c, const char* text)
@@ -72,10 +75,76 @@ void Note(const char* text) { Wrapped(ImGui::GetStyleColorVec4(ImGuiCol_TextDisa
 
 const ImGuiWindowFlags kDialog = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_AlwaysAutoResize;
 
+// ---- what is said about the ships ----
+
+const int kSayKey = 90000;              // of assets::Play
+
+// The sounds of the ship as the game finds them (main/speech_files.c); ship -1: none.
+std::vector<std::string> SoundsOf(int ship)
+{
+    std::vector<std::string> out;
+    if (ship < 0)
+        return out;
+    const int mod = u.scene.ships[(size_t)ship].mod;
+    const bool naboo = mod < 0 && u.scene.ships[(size_t)ship].title.compare(0, 5, "NABOO") == 0;
+    if (mod < 0 && !naboo)
+        return out;
+    const std::string folder = mod >= 0 ? "mods/" + u.scene.mods[(size_t)mod].folder + "/hangar/" : "";
+    auto low = [](std::string t) {
+        for (char& c : t)
+            c = (char)tolower((unsigned char)c);
+        return t;
+    };
+    for (const assets::File& f : assets::Files()) {
+        const std::string path = low(f.path);
+        if (f.group != "mods" || path.size() < 5 || path.compare(path.size() - 4, 4, ".wav") != 0)
+            continue;
+        const size_t slash = f.path.rfind('/');
+        if (naboo ? path.find("/speech/naboo_") != std::string::npos : slash + 1 == folder.size() && path.compare(0, slash + 1, low(folder)) == 0)
+            out.push_back(f.path);
+    }
+    std::sort(out.begin(), out.end(), [&](const std::string& a, const std::string& b) { return low(a) < low(b); });
+    if (out.size() > 4)
+        out.resize(4);
+    return out;
+}
+
+void Hush()
+{
+    u.say.clear();
+    if (assets::Playing() == kSayKey)
+        assets::Stop();
+    u.said.clear();
+}
+
+// One after the other. Called again every frame.
+void Say()
+{
+    if (assets::Playing() == kSayKey)
+        return;
+    u.said.clear();
+    while (!u.say.empty() && u.said.empty()) {
+        const std::string path = u.say.front();
+        u.say.erase(u.say.begin());
+        std::vector<int16_t> pcm;
+        int rate = 0;
+        const std::string wrong = assets::ReadWav(path, pcm, rate);
+        if (!wrong.empty()) {
+            re_LogAt(LOG_WARNING, "%s: %s\n", path.c_str(), wrong.c_str());
+            continue;
+        }
+        assets::Play(pcm, rate, -1, kSayKey);
+        if (assets::Playing() == kSayKey)
+            u.said = path;
+    }
+}
+
 // ---- choosing ----
 
 void SelectShip(int ship, bool go = true)
 {
+    if (ship != u.ship)
+        Hush();
     u.ship = ship;
     if (ship >= 0) {
         u.place = u.scene.ships[(size_t)ship].place;
@@ -88,6 +157,8 @@ void SelectShip(int ship, bool go = true)
 
 void SelectPlace(int place)
 {
+    if (place != u.place)
+        Hush();
     u.place = place;
     u.ship = u.scene.onPlace[(size_t)place];
     u.playing = false;
@@ -205,6 +276,7 @@ void LoadScene()
 // To the beginning: every ship is parked, the camera is where it was.
 void ResetPlay()
 {
+    Hush();
     u.playing = u.picked = u.freeCam = false;
     u.scene.onPlace = u.playOn;
     u.place = u.playPlace;
@@ -233,6 +305,7 @@ void Play(bool play)
 
 void TakeOff()
 {
+    Hush();
     if (u.dir.ship >= 0)
         u.dir.Start(u.scene, u.place);
     u.dir.TakeOff(u.scene, u.ship);
@@ -271,13 +344,18 @@ int FalconPlace()
     return 1;
 }
 
-enum PlayKey { PLAY_LEFT, PLAY_RIGHT, PLAY_UP, PLAY_DOWN, PLAY_SELECT, PLAY_CANCEL };
+enum PlayKey { PLAY_LEFT, PLAY_RIGHT, PLAY_UP, PLAY_DOWN, PLAY_SELECT, PLAY_CANCEL, PLAY_SPEAK };
 
 void NextShip(int dir);
 
 // As Hangar_Draw (frontend/select_craft.c) takes them.
 void PlayPressed(PlayKey k)
 {
+    if (k == PLAY_SPEAK) {
+        if (!u.playing && u.say.empty() && u.said.empty())
+            u.say = SoundsOf(u.ship);
+        return;
+    }
     if (u.playing) {
         if (k == PLAY_SELECT || k == PLAY_CANCEL)
             ResetPlay();
@@ -312,6 +390,7 @@ void PlayPressed(PlayKey k)
 // The folders of the mods have changed.
 void Reload()
 {
+    Hush();
     Play(false);
     std::string was = SelectedMod() >= 0 ? u.scene.mods[(size_t)SelectedMod()].folder : "";
     assets::RefreshMods();
@@ -613,7 +692,8 @@ void PlayText(ImDrawList* dl, ImVec2 p0, ImVec2 p1)
         if (on.size() > 1)
             name += " " + std::to_string(std::find(on.begin(), on.end(), u.ship) - on.begin() + 1) + "/" + std::to_string(on.size());
         line(name, big, p1.y - big * 2.1f, IM_COL32(255, 220, 90, 255));
-        keys = "Left, Right, Up, Down: the other ships   Enter or a click on it: take off   drag: look round   Esc: stop";
+        keys = SoundsOf(u.ship).empty() ? "Left, Right, Up, Down: the other ships   Enter or a click on it: take off   drag: look round   Esc: stop"
+                                        : "Left, Right, Up, Down: the other ships   Space: about it   Enter or a click on it: take off   drag: look round   Esc: stop";
     }
     line(keys, ImGui::GetFontSize(), p1.y - ImGui::GetFontSize() * 1.6f, IM_COL32(220, 220, 220, 220));
 }
@@ -891,7 +971,6 @@ const char* Hint(const std::string& name)
         {"hangar.height", "A larger number is lower, the floor is at 29.35. 0: as high above the floor as the TIEs"},
         {"hangar.scale", "The game's ships have 0.175"},
         {"hangar.shadow", "Width and length of its shadow on the floor"},
-        {"hangar.lines", "Numbers of up to four lines in mods/hangar_speech.bin"},
         {"icon.file", "A .tga of 64 x 80 pixels in the mod's folder"},
         {"icon.shield_file", "Another picture for the shield"},
     };
@@ -986,7 +1065,6 @@ bool Setting(int mod, int key)
         break;
     }
     case EDKEY_TEXT:
-    case EDKEY_LINES:
     case EDKEY_ICON: {
         char t[128];
         snprintf(t, sizeof t, "%s", now.c_str());
@@ -1038,6 +1116,36 @@ bool FileThere(const std::string& path)
     if (f)
         fclose(f);
     return f != nullptr;
+}
+
+// What is said about the mod's ship, to hear and to add to.
+void Sounds(int mod)
+{
+    const std::string folder = "mods/" + u.scene.mods[(size_t)mod].folder + "/hangar";
+    ImGui::TextUnformatted("Said about it");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("The .wav files in %s, up to four, in the order of their names.\nThe game plays them on its key for the descriptions.", folder.c_str());
+    ImGui::SameLine(ImGui::GetContentRegionAvail().x * 0.42f);
+    if (ImGui::Button("Open the folder")) {
+        if (assets::ShowFolder(folder))
+            ed_SetStatus("put .wav files into %s, then Reload mods", folder.c_str());
+        else
+            ed_SetProblem("cannot open %s", folder.c_str());
+    }
+    for (const std::string& path : SoundsOf(u.ship)) {
+        ImGui::PushID(path.c_str());
+        ImGui::Indent();
+        const bool now = u.said == path;
+        if (ImGui::Button(now ? "Stop" : "Play", ImVec2(50 * S(), 0))) {
+            Hush();
+            if (!now)
+                u.say = {path};
+        }
+        ImGui::SameLine();
+        ImGui::TextUnformatted(path.c_str() + folder.size() + 1);
+        ImGui::Unindent();
+        ImGui::PopID();
+    }
 }
 
 // A picture from above, under a name that is not taken; the ship.ini then names it.
@@ -1152,6 +1260,8 @@ void Details()
         if (sec != section) {
             section = sec;
             open = ImGui::CollapsingHeader(Pretty(sec).c_str(), sec == "ship" || sec == "hangar" || sec == "icon" ? ImGuiTreeNodeFlags_DefaultOpen : 0);
+            if (open && sec == "hangar")
+                Sounds(mod);
             if (open && sec == "icon") {
                 if (const unsigned long long pic = IconPicture(sc.mods[(size_t)mod])) {
                     const ImVec2 a = ImGui::GetCursorScreenPos();
@@ -1505,8 +1615,10 @@ void Show(bool show)
 {
     if (show)
         LoadScene();
-    else
+    else {
         Play(false);
+        Hush();
+    }
     u.shown = show;
 }
 
@@ -1603,6 +1715,7 @@ void Dialogs()
 void Window()
 {
     LoadScene();
+    Say();
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
     ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight() - console::PanelHeight()));
@@ -1646,7 +1759,7 @@ void Window()
         if (keys) {
             static const struct { ImGuiKey key; PlayKey is; } k[] = {{ImGuiKey_LeftArrow, PLAY_LEFT}, {ImGuiKey_RightArrow, PLAY_RIGHT},
                 {ImGuiKey_UpArrow, PLAY_UP}, {ImGuiKey_DownArrow, PLAY_DOWN}, {ImGuiKey_Enter, PLAY_SELECT}, {ImGuiKey_KeypadEnter, PLAY_SELECT},
-                {ImGuiKey_Space, PLAY_SELECT}, {ImGuiKey_Escape, PLAY_CANCEL}};
+                {ImGuiKey_Space, PLAY_SPEAK}, {ImGuiKey_Escape, PLAY_CANCEL}};
             for (const auto& one : k)
                 if (u.play && ImGui::IsKeyPressed(one.key, false))
                     PlayPressed(one.is);
@@ -1786,12 +1899,12 @@ bool Test(const std::string& what)
         return true;
     }
     if (verb == "play") {       // "play", then "play left" and so on; "play stop"
-        static const char* const names[] = {"left", "right", "up", "down", "select", "cancel"};
+        static const char* const names[] = {"left", "right", "up", "down", "select", "cancel", "speak"};
         if (arg.empty() || arg == "stop") {
             Play(arg.empty());
             return u.play == arg.empty();
         }
-        for (int i = 0; i < 6 && u.play; i++)
+        for (int i = 0; i < 7 && u.play; i++)
             if (arg == names[i])
                 return PlayPressed((PlayKey)i), true;
         return false;

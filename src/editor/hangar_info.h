@@ -69,7 +69,7 @@ int  edship_Pose(int slot, float t, float scale, float y, EdPose* out);     // t
 void edship_TakePilot(int slot, uint8_t* hmt, uint32_t size, const uint8_t* xwing, uint32_t xwingSize);
 
 // The settings a ship.ini can have.
-enum { EDKEY_TEXT, EDKEY_NUMBER, EDKEY_WHOLE, EDKEY_WORD, EDKEY_LINES, EDKEY_ICON };
+enum { EDKEY_TEXT, EDKEY_NUMBER, EDKEY_WHOLE, EDKEY_WORD, EDKEY_ICON };
 typedef struct EdKey {
     const char* name;                   // section.key
     int kind, size;                     // text: the room for it (with the end), numbers: how many

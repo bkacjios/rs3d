@@ -39,6 +39,7 @@ void SetMod(const char* mod);                          // the mod whose loose fi
 // The mod's loose copy of a file of the data group (mods/<mod>/data/<path>), which the game then reads instead.
 std::string ModFilePath(const std::string& path);
 FILE* Open(const std::string& path, const char* mode);   // fopen of a game path (on Linux through linux/files.c)
+bool ShowFolder(const std::string& path);              // in the desktop's file manager; makes it if it is not there
 bool WriteModFile(const std::string& path, const std::vector<uint8_t>& bytes);
 bool RemoveModFile(const std::string& path);
 bool HasModFile(const std::string& path);
@@ -198,6 +199,8 @@ const std::vector<Sample>& Samples();
 bool SamplePcm(const Sample& s, std::vector<int16_t>& out);
 
 // The little player: one sound at a time.
+// A .wav file of a mod as the game plays it (main/wav.h). "" fine, or what is wrong.
+std::string ReadWav(const std::string& path, std::vector<int16_t>& pcm, int& rate);
 bool CanPlay();                         // a sound device can be had
 // loopFrom: the sample the loop goes back to, -1 none. key: who plays (Playing() tells), not 0.
 void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key);

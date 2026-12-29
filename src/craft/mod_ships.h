@@ -26,7 +26,6 @@ typedef struct ModShip {
     u8   place;                 // HANGAR_PLACE_*
     f32  height, scale;         // height 0: not said
     f32  shadow[2];             // on the floor
-    s16  lines[5];              // what is said about it, -1 at the end
     // the icon: 16 greys as digits, '.' is clear, as in frontend/tie_blueprints.h; its size on the level select and at the shield
     u8   hasIcon;
     char icon[MOD_ICON_H][MOD_ICON_W + 1];
@@ -78,7 +77,7 @@ u32 modship_Here(u32 crafts);
 typedef void (*ModShipTell)(void* context, const char* text);       // a line that is wrong
 const char* modship_EdRead(ModShip* s, const char* folder, const char* text, u32 size, ModShipTell tell, void* context);  // NULL, or why it is left out
 const char* modship_EdCheck(ModShip* s, const u8* hob, u32 size);   // the same of its package's .HOB; measures the model
-enum { MODKEY_TEXT, MODKEY_NUMBER, MODKEY_WHOLE, MODKEY_WORD, MODKEY_LINES, MODKEY_ICON };
+enum { MODKEY_TEXT, MODKEY_NUMBER, MODKEY_WHOLE, MODKEY_WORD, MODKEY_ICON };
 typedef struct ModShipKey {
     const char* name;           // section.key
     u32 kind, size;             // MODKEY_*; text: the room for it, numbers: how many

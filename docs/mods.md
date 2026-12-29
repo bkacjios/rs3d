@@ -64,7 +64,6 @@ The mods page of the options says why a ship was left out, `rogue_re.log` also w
 | `[hangar]` | `spot` | where it stands, see below. Without one it gets a free spot that it fits |
 | | `height`, `scale` | of the model there. A larger height is lower, the floor is at about 29.3; without one it is as high above the floor as the TIEs. 0.175 is the scale of the game's ships |
 | | `shadow` | width and length of its shadow on the floor |
-| | `lines` | what is said about it, up to 4 numbers of lines in `mods\hangar_speech.bin` ([Extracting](extracting.md)) |
 | `[icon]` | `file` | the blueprint icon, a `.tga` of 64 x 80 pixels in 16 greys, white lines on a clear ground |
 | | `shield_file` | another picture of the same kind for the shield; without it `file` is used there too |
 | | `level_size`, `shield_size` | its width and height on the level select and at the shield, 1 is the size of the original's |
@@ -109,6 +108,23 @@ The editor has a Hangar screen: the hangar with the ships of all mods at their s
 
 The model needs these points: two `a_b` for the guns, `scnd` for missiles and torpedoes, `zb` for bombs, and two `trl` for the streaks
 of a burst. A Blender add-on writes it with all of them: [Making a ship in Blender](ship_modelling.md).
+
+## Sounds
+
+A mod's own sounds are ordinary `.wav` files in its folder. Nothing has to name them, where they are says what they are for:
+
+| File | What it is |
+|---|---|
+| `mods\my_mod\hangar\*.wav` | said about the mod's ship in the hangar, on the key for the descriptions. Up to four, one after the other in the order of their names: `1.wav`, `2.wav` |
+| `mods\my_mod\speech\12.wav` | played in place of the game's voice line 12, wherever the game says it. The editor lists the lines with their numbers and subtitles (`speech` in the Project window) and plays them. The subtitle stays |
+| `mods\my_mod\speech\naboo_1.wav` to `naboo_4.wav` | said about the Naboo Starfighter in the hangar, of which the game itself says nothing |
+
+- Any rate up to 48000 Hz, 8, 16, 24 or 32 bits, not compressed (PCM), up to 3 minutes. Stereo becomes mono. A higher rate is divided.
+- They are as loud as the game's lines if they are recorded as loud; the volume of the speech in the options goes for them too.
+- What is wrong with a file is told in `rogue_re.log` and on the mods page, once the game has tried to play it. The editor shows it at once,
+  and plays the files: in the Project window, and in the Hangar screen, where "Open the folder" shows where to put them.
+- The descriptions for the ships that come with this project are from other games. They are not here, but you can take them from your own
+  discs ([Extracting](extracting.md)). A package leaves such files out.
 
 ## Scripts
 

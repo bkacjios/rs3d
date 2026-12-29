@@ -27,5 +27,7 @@ python3 tools/extract/leader_speech.py "Rogue Leader.iso" ../ROGUE/ROGUE "Rebel 
 
 Takes the descriptions of the Naboo Starfighter, the TIE Fighter, the TIE Advanced and Slave I from your own disc (GameCube, USA),
 and that of the TIE Bomber from Rebel Strike if you give that disc as well (its sound is Ogg Vorbis, which ffmpeg or Blender decodes), makes
-them sound like this game's lines and writes `mods/hangar_speech.bin`. The hangar then plays them on the space bar, as it does the others.
+them sound like this game's lines and writes them as `.wav` files into the mods of these ships (`mods/slave1/hangar/1.wav`), and those of the
+Naboo Starfighter into `mods/naboo_speech/speech` ([Mods](mods.md), Sounds). The hangar then plays them on the space bar, as it does the others.
+A `mods/hangar_speech.bin` of an earlier version is not read any more and can be deleted.
 This too is copyrighted: never publish it.

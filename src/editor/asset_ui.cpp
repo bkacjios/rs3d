@@ -61,18 +61,19 @@ void Note(const char* text)
 using assets::Package;
 
 enum Kind { K_FOLDER, K_PACKAGE, K_MODEL, K_TEXTURE, K_PICTURES, K_JPEG, K_SAMPLE, K_SONG, K_TEXT, K_LEVEL, K_ANIM, K_FILE,
-            K_SPEECH, K_SHIP, K_TGA, K_PLAIN };
+            K_SPEECH, K_SHIP, K_TGA, K_PLAIN, K_WAV };
 
 const char* const kKindName[] = {"Folder", "Model package", "Model", "Texture", "Pictures", "Backdrop", "Sound",
                                  "Song", "Text table", "Level data", "Animation", "File", "Speech bank", "Ship of a mod",
-                                 "Picture", "Text"};
-const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX", "SHIP", "TGA", "TXT"};
+                                 "Picture", "Text", "Sound file"};
+const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX", "SHIP", "TGA", "TXT", "WAV"};
 const ImU32 kKindColour[] = {IM_COL32(200, 170, 90, 255),  IM_COL32(90, 160, 230, 255), IM_COL32(90, 200, 255, 255),
                              IM_COL32(220, 120, 200, 255), IM_COL32(200, 110, 160, 255), IM_COL32(180, 130, 90, 255),
                              IM_COL32(120, 220, 120, 255), IM_COL32(110, 200, 170, 255), IM_COL32(200, 200, 200, 255),
                              IM_COL32(230, 200, 90, 255),  IM_COL32(120, 170, 255, 255), IM_COL32(140, 140, 150, 255),
                              IM_COL32(240, 170, 110, 255), IM_COL32(255, 190, 70, 255),
-                             IM_COL32(220, 120, 200, 255), IM_COL32(150, 190, 250, 255)};
+                             IM_COL32(220, 120, 200, 255), IM_COL32(150, 190, 250, 255),
+                             IM_COL32(120, 220, 120, 255)};
 
 struct Item {
     Kind kind = K_FILE;
@@ -136,6 +137,13 @@ const Thumb* ImageThumb(const std::string& key, const Image& im)
 
 // Kept, by path. nullptr: it cannot be read.
 std::map<std::string, Image> s_targas;
+// The .wav file that the Inspector shows, as the game reads it.
+struct Wav {
+    std::string path, wrong;
+    std::vector<int16_t> pcm;
+    int rate = 0;
+} s_wav;
+
 const Image* TargaImage(const std::string& path)
 {
     auto it = s_targas.find(path);
@@ -280,6 +288,8 @@ Kind Classify(const std::string& full)
     const std::string ext = Extension(path);
     if (ext == ".tga")
         return K_TGA;
+    if (ext == ".wav")
+        return K_WAV;
     if (path != full && assets::IsClipPath(path))
         return K_FILE;                      // the Animator works on the clips under their names in the game
     if (path == full && EndsWith(path, "/ship.ini"))
@@ -492,6 +502,7 @@ void Refresh()
     s.root.reset();
     s.open = nullptr;
     s_targas.clear();
+    s_wav = Wav();
     s_file = Loaded();
     for (auto it = s_thumbs.begin(); it != s_thumbs.end();)
         if (it->first.compare(1, 6, "|mods/") == 0) {
@@ -1712,6 +1723,26 @@ void EndDetails(bool preview, const char* title)
 
 // ---- speech and songs ----
 
+void WavPlayer()
+{
+    const int key = 40000;
+    const bool playing = assets::Playing() == key;
+    if (!assets::CanPlay()) {
+        ImGui::TextDisabled("No sound device (or this build has no SDL3).");
+    } else {
+        if (ImGui::Button(playing ? "Stop" : "Play", ImVec2(70 * S(), 0))) {
+            if (playing)
+                assets::Stop();
+            else
+                assets::Play(s_wav.pcm, s_wav.rate, -1, key);
+            s_soundOwner = s_inspected;
+        }
+        ImGui::SameLine();
+        ImGui::Text("%d Hz  %.2f / %.2f s", s_wav.rate, playing ? assets::PlayPosition() : 0.0f, (float)s_wav.pcm.size() / (float)s_wav.rate);
+    }
+    Waveform(s_wav.pcm, s_wav.rate, 0, 0, playing, ImGui::GetContentRegionAvail());
+}
+
 // The speech bank: its entries with their subtitles (voice_TXT, the same index), the selected one decoded and playable.
 void SpeechInspector(const Item& it)
 {
@@ -2147,6 +2178,28 @@ void Inspector()
         else
             CodeView(it.path, b);
         EndDetails(false, "");
+        break;
+    }
+    case K_WAV: {
+        if (s_wav.path != it.path) {
+            s_wav = Wav();
+            s_wav.path = it.path;
+            s_wav.wrong = assets::ReadWav(it.path, s_wav.pcm, s_wav.rate);
+        }
+        BeginDetails(!s_wav.pcm.empty());
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)FileBytes(it.path).size());
+        const std::string root = "mods/" + ModOf(it.path) + "/";
+        if (!s_wav.wrong.empty())
+            ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "The game cannot play it: %s", s_wav.wrong.c_str());
+        if (it.path.compare(0, root.size() + 7, root + "hangar/") == 0)
+            Note("Said about the mod's ship in the hangar. The files of this folder are played in the order of their names, up to four.");
+        else if (it.path.compare(0, root.size() + 7, root + "speech/") == 0)
+            Note("Played in place of the game's line with this number: the entries of \"speech\" in the Project window.");
+        else
+            Note("The game only plays the sounds in a mod's folders \"hangar\" and \"speech\" (docs/mods.md).");
+        EndDetails(!s_wav.pcm.empty(), "Preview");
+        if (!s_wav.pcm.empty())
+            WavPlayer();
         break;
     }
     case K_TGA: {

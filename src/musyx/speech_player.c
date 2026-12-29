@@ -103,6 +103,26 @@ void __fastcall SpeechPlayer_StopSlot(u32 slot)
 }
 RE_HOOK(0x0059D49F, SpeechPlayer_StopSlot);
 
+#ifdef RE_ENHANCEMENTS
+// A slot can also play samples as they are, of a sound that a mod brings (main/speech_files.h); they stay the caller's.
+static struct { const s16* pcm; u32 samples; } s_plain[8];     // pcm NULL: a line of the bank
+
+// As Gsm_Pump, for a slot of s_plain.
+static void SpeechPlayer_PumpPlain(GSM_DEC* d, const s16* pcm, u32 samples)
+{
+    for (s32 budget = d->framesPerPump; d->writePos - d->readPos < d->outRingLen - 0xa0 && 0 < budget; budget--) {
+        s16* out = d->outRing + d->writePos % d->outRingLen;
+        const u32 at = d->writePos, left = d->framesLeft && at < samples ? samples - at : 0, n = left < 0xa0 ? left : 0xa0;
+        for (u32 i = 0; i < 0xa0; i++)
+            out[i] = i < n ? pcm[at + i] : 0;
+        d->writePos += 0xa0;
+        if (d->framesLeft != 0 && --d->framesLeft == 0)
+            d->drainLeft = (s32)d->outRingLen;
+    }
+    if (d->state == 1 && d->outRingLen - 0x140 <= d->writePos - d->readPos) d->state = 2;
+}
+#endif
+
 // 0059d0b0: start a line from the speech bank. rate 0 picks 8000 or 16000 Hz from the bank entry's top byte.
 // Returns the speech id or -1.
 s32 __fastcall SpeechPlayer_Play(u32 index, u32 rate, u8 prio, u8 vol, u8 pan, u8 span, u8 auxVol)
@@ -130,6 +150,9 @@ s32 __fastcall SpeechPlayer_Play(u32 index, u32 rate, u8 prio, u8 vol, u8 pan, u
             if (s->buffer) {
                 u32 off = SpeechPlayer_Swap32(g_speechBankEntries[index]);
                 Gsm_Init(&s->dec, g_speechBank + (off & 0xffffff), s->buffer, s->bufferSamples);
+#ifdef RE_ENHANCEMENTS
+                s_plain[i].pcm = NULL;
+#endif
                 s->streamId = -1;
                 s->state = 1;
                 SpeechPlayer_Unlock(lk);
@@ -141,6 +164,40 @@ s32 __fastcall SpeechPlayer_Play(u32 index, u32 rate, u8 prio, u8 vol, u8 pan, u
     return -1;
 }
 RE_HOOK(0x0059D0B0, SpeechPlayer_Play);
+
+#ifdef RE_ENHANCEMENTS
+// The same for samples of the caller's, which stay until the player is shut down. rate up to 48000.
+s32 SpeechPlayer_PlayPcm(const s16* pcm, u32 samples, u32 rate, u8 prio, u8 vol, u8 pan, u8 span, u8 auxVol)
+{
+    const u32 frames = (samples + 159) / 160;
+    if (!g_speechActive || frames == 0 || frames > 0xffff) return -1;
+    u32 lk = SpeechPlayer_Lock();
+    for (s32 i = 0; i < 8; i++) {
+        SPEECH_SLOT* s = &g_speechSlots[i];
+        if (s->state != 0) continue;
+        s->prio = prio;
+        s->rate = rate;
+        s->vol = vol;
+        s->pan = pan;
+        s->span = span;
+        s->auxVol = auxVol;
+        s->bufferSamples = (((rate << 3) / 30 + 159) / 160) * 160;
+        s->buffer = (s16*)gsys_malloc(sndStreamAllocLength(s->bufferSamples), 0);
+        if (!s->buffer) break;
+        Gsm_Init(&s->dec, (u8*)pcm, s->buffer, s->bufferSamples);
+        s->dec.framesLeft = (u16)frames;
+        s->dec.framesPerPump = (s8)(rate / 8000 + 2);   // each 10 ms: faster than it is played
+        s_plain[i].pcm = pcm;
+        s_plain[i].samples = samples;
+        s->streamId = -1;
+        s->state = 1;
+        SpeechPlayer_Unlock(lk);
+        return (s32)SpeechPlayer_AssignId((u32)i);
+    }
+    SpeechPlayer_Unlock(lk);
+    return -1;
+}
+#endif
 
 // 0059d3fa
 u8 __fastcall SpeechPlayer_Stop(s32 id)
@@ -208,7 +265,12 @@ void __cdecl SpeechPlayer_TimerTick(void)
     for (s32 i = 0; i < 8; i++) {
         SPEECH_SLOT* s = &g_speechSlots[i];
         if (s->state == 0) continue;
-        Gsm_Pump(&s->dec);
+#ifdef RE_ENHANCEMENTS
+        if (s_plain[i].pcm != NULL)
+            SpeechPlayer_PumpPlain(&s->dec, s_plain[i].pcm, s_plain[i].samples);
+        else
+#endif
+            Gsm_Pump(&s->dec);
         switch (s->state) {
         case 1:
             if (s->dec.state == 2) {

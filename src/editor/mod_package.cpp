@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "editor/mod_package.h"
+#include "main/wav.h"
 
 // Only its inflate is used; static, as asset_ui.cpp has a copy of its own.
 #define STB_IMAGE_STATIC
@@ -387,6 +388,14 @@ bool IsGames(const Bytes& b)
     return false;
 }
 
+// A sound that tools/extract/leader_speech.py took from a disc: it says so at its beginning.
+bool IsFromDisc(const Bytes& b)
+{
+    static const char mark[] = "From a game disc: never publish";
+    const auto end = b.begin() + (std::ptrdiff_t)std::min<size_t>(b.size(), 512);
+    return std::search(b.begin(), end, mark, mark + sizeof mark - 1) != end;
+}
+
 } // namespace
 
 static bool IsProgram(const std::string& low);
@@ -400,7 +409,7 @@ Plan MakePlan(const std::string& folder)
         p.wrong.push_back("The folder cannot be called " + folder + ": " + bad);
     const std::string root = "mods/" + folder + "/";
     std::string ini;
-    bool changed = false;
+    bool changed = false, disc = false;
     for (const assets::File& f : assets::Files()) {
         if (f.group != "mods" || f.path.compare(0, root.size(), root) != 0)
             continue;
@@ -422,6 +431,16 @@ Plan MakePlan(const std::string& folder)
             ini.assign(b.begin(), b.end());
         const size_t slash = it.name.find('/');
         Bytes game;
+        const bool wav = low.size() > 4 && low.compare(low.size() - 4, 4, ".wav") == 0;
+        if (wav && IsFromDisc(b)) {
+            it.origin = GAME;
+            disc = true;
+        } else if (wav) {
+            WavSound w = {};
+            if (const char* wrong = wav_Read(b.data(), (uint32_t)b.size(), &w))
+                p.notes.push_back("The game cannot play " + it.name + ": " + wrong + ".");
+            free(w.pcm);
+        }
         if (low == "data.dat" || low == "data.hdr" || IsGames(b))
             it.origin = GAME;
         else if (slash != std::string::npos && assets::ReadGameFile(low.substr(0, slash), it.name.substr(slash + 1), game))
@@ -437,6 +456,9 @@ Plan MakePlan(const std::string& folder)
     if (changed)
         p.notes.push_back("Files that change one of the game's are left out unless you tick them: what is in them may still be the game's, "
                           "and that is not yours to give away.");
+    if (disc)
+        p.notes.push_back("The sounds taken from a game's disc stay out. Everyone can take them from their own with tools/extract/leader_speech.py; "
+                          "without them the ship is just not described.");
     if (ini.empty())
         return p;
     // what the ship names
@@ -483,9 +505,6 @@ Plan MakePlan(const std::string& folder)
     }
     if (IniGet(ini, "icon.file").empty())
         p.notes.push_back("The ship has no icon of its own, the game shows the TIE Fighter's.");
-    if (!IniGet(ini, "hangar.lines").empty())
-        p.notes.push_back("Its voice lines are not in the package: they are in mods/hangar_speech.bin, which everyone has to make "
-                          "from their own copy of the game they are from. Without them the ship is just not described.");
     return p;
 }
 
