@@ -67,8 +67,6 @@ set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACH
 #             the game runs on without the focus, Alt+Enter switches full screen
 #   RE_N64    the game code of the N64 release (USA 1.0) where it differs from the PC, still with the PC's data and
 #             platform code. Standalone only. See docs/n64.md
-#   RE_SLAVE1  Slave I, a craft the original does not have, with a stand in the hangar and a passcode of its own (its model is in
-#             assets/slave1). Needs RE_ENHANCEMENTS
 option(RE_V10 "1.0 behaviour instead of 1.2" OFF)
 option(RE_N64 "the N64 release's game code where it differs from the PC" OFF)
 if(RE_N64 AND NOT RE_STANDALONE)
@@ -77,7 +75,11 @@ endif()
 option(RE_GOG "the two patches of the GOG/Steam EXE" ${RE_STANDALONE})
 option(RE_FIXES "fix the original's crashes instead of keeping them" ${RE_STANDALONE})
 option(RE_ENHANCEMENTS "improvements the original never had, such as menus at the chosen resolution" ${RE_STANDALONE})
-option(RE_SLAVE1 "Slave I as a further craft in the hangar" OFF)
+#   RE_SCRIPTS  Lua scripts of mods (docs/mods.md), with LuaJIT. Standalone with RE_ENHANCEMENTS only. Without it a mod's ship flies, but
+#             its ship.lua is not run.
+if(RE_STANDALONE AND RE_ENHANCEMENTS)
+    option(RE_SCRIPTS "Lua scripts of mods" ON)
+endif()
 #   RE_MODERN_RENDERER  a third renderer beside Glide and Direct3D 6, on bgfx: Direct3D 11/12, OpenGL or Vulkan.
 #             Standalone only, in progress. The game takes -v d3d11, d3d12, opengl or vulkan.
 #   RE_SDL    SDL3 in place of the old Windows interfaces, step by step (in progress; always on for Linux). So far: the settings
@@ -113,9 +115,6 @@ endif()
 if(NOT RE_SDL)
     list(FILTER RE_SOURCES EXCLUDE REGEX "/src/sdl/")
 endif()
-if(RE_SLAVE1 AND NOT RE_ENHANCEMENTS)
-    message(FATAL_ERROR "RE_SLAVE1 needs RE_ENHANCEMENTS")   # its place in the hangar and its passcode
-endif()
 if(RE_EDITOR AND NOT (RE_MODERN_RENDERER AND RE_ENHANCEMENTS))
     message(FATAL_ERROR "RE_EDITOR needs RE_MODERN_RENDERER and RE_ENHANCEMENTS")
 endif()
@@ -131,7 +130,7 @@ endif()
 if(RE_MODERN_RENDERER AND NOT RE_STANDALONE)
     message(FATAL_ERROR "RE_MODERN_RENDERER needs RE_STANDALONE")
 endif()
-foreach(flag RE_V10 RE_N64 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_SLAVE1 RE_MODERN_RENDERER RE_SDL RE_EDITOR RE_S30 RE_64)
+foreach(flag RE_V10 RE_N64 RE_GOG RE_FIXES RE_ENHANCEMENTS RE_SCRIPTS RE_MODERN_RENDERER RE_SDL RE_EDITOR RE_S30 RE_64)
     if(${flag})
         add_compile_definitions(${flag})
     endif()
@@ -150,13 +149,6 @@ set_target_properties(rogue_re PROPERTIES PREFIX "" OUTPUT_NAME rogue_re)
 target_include_directories(rogue_re PRIVATE src types)
 target_compile_options(rogue_re PRIVATE
     -Wall -Wno-unused-function)
-if(RE_SLAVE1)
-    # src/craft/slave1.c embeds the model.
-    set(RE_SLAVE1_DIR ${CMAKE_CURRENT_SOURCE_DIR}/assets/slave1)
-    target_compile_definitions(rogue_re PRIVATE RE_SLAVE1_DIR="${RE_SLAVE1_DIR}")
-    set_source_files_properties(src/craft/slave1.c PROPERTIES OBJECT_DEPENDS
-        "${RE_SLAVE1_DIR}/slave1.hmt;${RE_SLAVE1_DIR}/slave1.hob")
-endif()
 if(RE_STANDALONE)
     target_compile_definitions(rogue_re PRIVATE RE_STANDALONE)
     # The libraries the game was linked with (src/re/libs.c), plus INSANE's changes: old C, no decomp prelude.
@@ -165,6 +157,21 @@ if(RE_STANDALONE)
     set_target_properties(re_third_party PROPERTIES C_STANDARD 90)
     target_compile_options(re_third_party PRIVATE -w)
     target_include_directories(re_third_party PRIVATE ${RE_ZLIB_DIR} ${RE_JPEG_DIR})
+    if(RE_SCRIPTS)
+        include(third_party/luajit.cmake)
+        target_link_libraries(rogue_re PRIVATE re_luajit)
+        # src/craft/ship_script.c has the Lua files of assets/scripts in it.
+        set(text "// Made by CMake from assets/scripts.\n")
+        foreach(name class object ship)
+            set(file ${CMAKE_CURRENT_SOURCE_DIR}/assets/scripts/${name}.lua)
+            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${file})
+            file(READ ${file} bytes HEX)
+            string(REGEX REPLACE "(..)" "0x\\1," bytes "${bytes}")
+            string(APPEND text "static const unsigned char k_${name}Lua[] = {${bytes}};\n")
+        endforeach()
+        file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/scripts/script_files.h CONTENT "${text}" @ONLY)
+        set_source_files_properties(src/craft/ship_script.c PROPERTIES INCLUDE_DIRECTORIES "${RE_LUAJIT_INCLUDE};${CMAKE_BINARY_DIR}/scripts")
+    endif()
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     if(RE_64 AND WIN32)
         if(NOT RE_SDL)

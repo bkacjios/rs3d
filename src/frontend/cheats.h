@@ -66,13 +66,12 @@ typedef enum CheatId {
     CHEAT_FF_THROTTLE      = 34, // 646a2b91  LEIAWRKOUT  published  saved  force feedback: kicks on throttle changes; explosions as 33
 
 #ifdef RE_ENHANCEMENTS
-    // Not in the original. Their texts are in cheats.c. 35..38: a ship of craft/tie_variants.h each.
+    // Not in the original. Their texts are in cheats.c. 35..39: a ship that is a mod each.
     CHEAT_TIE_FIGHTER      = 35, // EYEBALL     the ship of mods/tie_fighter
     CHEAT_TIE_BOMBER       = 36, // BOMBSAWAY   that of mods/tie_bomber
     CHEAT_CLOUD_CAR        = 37, // CLOUDCITY   that of mods/cloud_car
     CHEAT_TIE_ADVANCED     = 38, // YOURFATHER  the ship of mods/tie_advanced
-
-    CHEAT_SLAVE1           = 39, // BOBAFETT    craft/slave1.h; no code without RE_SLAVE1, but the number stays taken
+    CHEAT_SLAVE1           = 39, // BOBAFETT    that of mods/slave1
 
     CHEAT_TARGETING        = 40, // BULLSEYE    where to aim at a flyer, and help with it (craft/xwing.c, Lead_Draw and Lead_Aim)
     CHEAT_TOUGH_ENEMIES    = 41, // EVENODDS    enemies have the shields of the player's ship of their kind (Actor_Toughen)

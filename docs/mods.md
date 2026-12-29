@@ -27,9 +27,11 @@ An added file does nothing by itself: something has to ask for it by its name, a
 
 A file `ship.ini` in the mod's folder makes a new ship to fly. [`mods/tie_advanced`](../mods/tie_advanced/ship.ini) is one to start from.
 The TIE Fighter, the TIE Bomber and the cloud car are mods too (`mods/tie_fighter`, `mods/tie_bomber`, `mods/cloud_car`), with a model that
-the game already has: such a mod is only a `ship.ini` and an icon. Without its folder a ship is not there.
+the game already has: such a mod is only a `ship.ini` and an icon. Slave I (`mods/slave1`) also has a script. Without its folder a ship is
+not there.
 The Blender add-on writes the first one for a new ship ([Making a ship in Blender](ship_modelling.md)).
-One mod has one ship, and there can be 16 of them. A ship flies as the TIE Interceptor does, with its own numbers. What the file does
+One mod has one ship, and there can be 16 of them. A ship flies as the TIE Interceptor does, or the Naboo Starfighter
+(`base`), with its own numbers. What the file does
 not say is as with the TIE Fighter; only `name`, `package` and `model` have to be there. A `;` begins a comment.
 
 The mods page of the options says why a ship was left out, `rogue_re.log` also which lines were wrong.
@@ -42,10 +44,13 @@ The mods page of the options says why a ship was left out, `rogue_re.log` also w
 | | `code` | the passcode that unlocks it, a word of your own: up to 10 letters A to Z and spaces. Without one the ship is always there. Ships with the same code are unlocked together; one of the game's codes ([Passcodes](passcodes.md)) does both |
 | | `missions` | it goes where this one may: `xwing`, `ywing`, `awing`, `vwing`, `tie`, `naboo` |
 | | `cutscene_like` | the model of the game whose sound and shadow it has in the cutscenes, `tie_bomber`; for a model of the game its own name |
+| | `base` | the ship of the game that it is made of: `tie`, or `naboo` with that one's guns and cockpit. `naboo` cannot have `bombs` or a `burst` |
+| | `pilot_pictures` | the names of two pictures in the model, a pilot from the front and from the side, that are only stand-ins: the game puts the X-wing's pilot there from its own data. They have to be of the same size and kind as those |
 | `[flight]` | `shields` | 1 to 5000; the TIE Fighter has 75, the Y-wing 350 |
 | | `turn` | how nimble it is, 1.45 for the TIE Fighter |
 | | `speed_min`, `speed_cruise`, `speed_max` | 0.5 to 15; the TIE Fighter has 2.25, 3.0 and 4.125 |
 | | `brake`, `accelerate` | how fast it gets slower and faster, 0.2 and 0.4 |
+| | `thrust`, `drag` | how strongly it pushes forward, and how soon it stops sliding aside: 0.15 and 0.075 |
 | | `burst` | speed of a burst on the special button, 0 none; the TIE Advanced has 6.0 |
 | | `camera`, `camera_pull` | how far behind the camera is, and how much speed (less is more) takes it back: 0.375 and 1.875 |
 | `[guns]` | `laser` | `green` or `red` |
@@ -53,7 +58,7 @@ The mods page of the options says why a ship was left out, `rogue_re.log` also w
 | | `delay_single`, `delay_both` | seconds between shots, the guns in turn and together |
 | `[special]` | `weapon` | `none`, `bombs`, `missiles`, `seeker_missiles`, `torpedoes`, `seeker_torpedoes`, `cluster_missiles`, `seeker_cluster_missiles` |
 | | `ammo` | how many, up to 99 |
-| `[sound]` | `engine` | whose: `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo`, or `cloud_car` |
+| `[sound]` | `engine` | whose: `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo`, `cloud_car` or `shuttle` |
 | | `deeper` | `yes`: the engine and the lasers sound lower |
 | `[shadow]` | `shape`, `width`, `length` | on the ground: `tie`, `flyer`, `round` or `tie_bomber`, and its size |
 | `[hangar]` | `spot` | where it stands, see below. Without one it gets a free spot that it fits |
@@ -77,7 +82,7 @@ back. At the Falcon only down goes through its ships, as up leads to the TIEs.
 | `interceptor` | behind the Falcon, with the TIE Interceptor | 2.3 |
 | `interceptor_left`, `interceptor_right` | beside it; the mods `tie_fighter` and `tie_advanced` are there | 2.6, 3.0 |
 | `bomber`, `cloud_car` | between the V-wing and the Y-wing, and between the snowspeeder and the A-wing; the mods `tie_bomber` and `cloud_car` are there | 3.6, 3.6 |
-| `slave1` | with Slave I, which is there with its passcode | 5.6 |
+| `slave1` | in the middle, between the Naboo Starfighter and the V-wing; the mod `slave1` is there | 5.6 |
 | `left_corner` | free: beside the X-wing, by the wall on the left | 4.3 |
 | `left_bay` | free: by the left wall, between the Naboo Starfighter and the V-wing | 4.0 |
 | `left_wall` | free: in the back on the left, behind the TIE Bomber | 3.6 |
@@ -98,12 +103,70 @@ a line. While a mod is away its code stays in that file. A code that starts some
 ### Seeing it without the game
 
 The editor has a Hangar screen: the hangar with the ships of all mods at their spots, the ways of its camera, and the settings of the
-`ship.ini` to change while you look at the ship ([Level editor](editor.md)).
+`ship.ini` to change while you look at the ship ([Level editor](editor.md)). Its Play button goes through the hangar with the game's keys.
 
 ### The model
 
 The model needs these points: two `a_b` for the guns, `scnd` for missiles and torpedoes, `zb` for bombs, and two `trl` for the streaks
 of a burst. A Blender add-on writes it with all of them: [Making a ship in Blender](ship_modelling.md).
+
+## Scripts
+
+What a `ship.ini` cannot say, a `ship.lua` beside it can: parts of the model that move, engines that burn, cameras of its own, another way
+to stand in the hangar. [`mods/slave1/ship.lua`](../mods/slave1/ship.lua) is one to start from. The file makes a class of its ship and
+returns it:
+
+```lua
+local MYSHIP = class.create("MyShip", "Ship")
+
+function MYSHIP:MyShip()                -- the constructor: a mission or the hangar begins
+	self:super()
+	self.angle = 0
+end
+
+function MYSHIP:OnFly(dt)               -- in a mission, every frame; dt: seconds since the last one
+	self.angle = self.angle + 90 * dt
+	self:TurnPart("dish", 0, self.angle)
+end
+
+return MYSHIP
+```
+
+The game calls these, if the ship has them:
+
+| | |
+|---|---|
+| `OnFly(dt)` | in a mission, every frame |
+| `OnEngines(speed)` | wherever the engines are drawn but in the hangar: missions and cutscenes |
+| `OnHangar(t)` | in the hangar, every frame. `t` is 0 while the ship is parked, goes up to 1 as it takes off and stays there |
+
+And the ship can use:
+
+| | |
+|---|---|
+| `GetSpeed()`, `GetSpeedRange()` | how fast it is; the slowest, the cruising and the highest speed of its `ship.ini` |
+| `GetPitch()`, `GetRoll()` | the stick, -1 to 1: more than 0 lifts the nose, and is to the right |
+| `GetShields()` | what is left of them, 0 to 1 |
+| `TurnPart(name, pitch, yaw, roll)` | turns a part (a node of the model, by its name) by so many degrees from where it is in the model. It stays so until the next call. Up to 16 parts |
+| `SetThrust(thrust)` | how far the engines burn, 0 to 1: the meshes `eng_a` (halos) and `eng_b` (flames) of the model, made of quads. A ship with a script has no other flames |
+| `SetCamera(camera, spot)` | only in the constructor: moves one of the 16 outside cameras of the game, 0 to 15. `spot` is a table with any of `x`, `y`, `z`, `target_x`, `target_y`, `target_z`; -y is up |
+| `GetScale()`, `GetFloor()`, `GetBottom()` | in the hangar: the size there, how far the floor is below the ship's middle, and how far down the model goes |
+| `SetTilt(degrees)`, `SetTurn(degrees)` | in the hangar: on its back at 90; to the side, from the way that it flies out |
+| `SetLift(distance)`, `SetHover(amount)` | in the hangar: lower by so much; 0 it stands still, 1 it sways as the other ships do |
+| `SetFloorShadow(width, length)` | in the hangar: times the size of its shadow |
+
+A script only changes how its ship looks. How it flies, its guns and its shields are up to the `ship.ini`.
+
+It is Lua 5.1 with LuaJIT's additions to the language, and `math`, `string`, `table` and `bit`. `print` writes into `rogue_re.log`, up to 200 lines from
+each beginning on.
+`require` only knows `game` (what `Ship` is made of), `class` and `class.object`, which are there as `class` and `object` anyway; how classes
+work is in [`assets/scripts`](../assets/scripts). A mod's script is that one file.
+
+Every mod has a Lua of its own, so mods do not see each other. There are no functions for files, programs, the network, the clock or
+compiled code, not even hidden ones, and none that run a text as code. A script may use 16 MB, and a call a million steps or so. One that
+goes wrong or takes too long is switched off until the game starts again; the ship flies on without it, and the mods page and
+`rogue_re.log` say what happened and in which line. The same goes for the editor, where "Reload script" on the Hangar screen reads the file
+again, and the Console shows its errors and what it prints.
 
 ## Packages
 

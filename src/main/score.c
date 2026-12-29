@@ -435,7 +435,6 @@ static inline void Hud_FaceText(Hud* h, s32 face, s32 slot, s32 glyph, s32 hide)
 
 #ifdef RE_ENHANCEMENTS
 #include "craft/tie_variants.h"
-#include "craft/slave1.h"
 #include "frontend/tie_blueprints.h"
 RE_FUNC(0x00469116, void*, __cdecl, hud_DataLoad, (const char* name));
 RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
@@ -445,13 +444,12 @@ RE_FUNC(0x005698B0, u32, __fastcall, hud_MaterialCreateAuto, (HalMaterial* tmpl,
 // the craft's icon `res` (4 bits of intensity, 4 of alpha), as the original's icons are their blueprints made smaller.
 static u16 Hud_LoadTieIcon(const char* res, u32 variant)
 {
-    static const f32 slave1[2] = {0.80f, 0.87f};    // of the icon's width and height
-    if (variant == TIEV_INTERCEPTOR || (variant >= TIEV_MOD_FIRST && variant - TIEV_MOD_FIRST >= modship_Count()))
+    if (variant < TIEV_MOD_FIRST || variant - TIEV_MOD_FIRST >= modship_Count())
         return hud_LoadTexture(res, NULL, 0);
-    const f32* fit = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST)->shieldSize : slave1;
+    const ModShip* mod = modship_Get(variant - TIEV_MOD_FIRST);
+    const f32* fit = mod->shieldSize;               // of the icon's width and height
     // a mod may have another picture for the shield
-    const ModShip* mod = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST) : NULL;
-    const char (*own)[MOD_ICON_W + 1] = mod && mod->hasShieldIcon ? (const char (*)[MOD_ICON_W + 1])mod->shieldIcon : NULL;
+    const char (*own)[MOD_ICON_W + 1] = mod->hasShieldIcon ? (const char (*)[MOD_ICON_W + 1])mod->shieldIcon : NULL;
     BitmapRes* data = hud_DataLoad(res);
     if (data == NULL)
         return hud_LoadTexture(res, NULL, 0);
@@ -479,7 +477,7 @@ static u16 Hud_LoadTieIcon(const char* res, u32 variant)
                 tex->mip[0][y * tex->width + x] = (u8)(grey << 4 | (solid * 15 + 32) / 64);
             }
         }
-        snprintf(mat.name, sizeof mat.name, "%s", variant == SHIP_ID_SLAVE1 ? "s1_icon" : tie_VariantInfo(variant)->model);
+        snprintf(mat.name, sizeof mat.name, "%s", mod->model);
         tex->name = mat.name;
     } else {
         snprintf(mat.name, sizeof mat.name, "%.15s", tex->name);
@@ -539,12 +537,8 @@ static void Hud_Init(GameObj* obj)
     score_strcpy(name, Hud_CraftName(hud_CraftType(0)));
     found = Hud_Resolve(name, NULL);
 #ifdef RE_ENHANCEMENTS
-    if (hud_CraftType(0) == CRAFT_TIE)
+    if (modship_Flown(hud_CraftType(0)))
         sv->craftTex = Hud_LoadTieIcon(name, tie_VariantId());
-#ifdef RE_SLAVE1
-    else if (hud_CraftType(0) == CRAFT_NABOO && g_Slave1Selected)
-        sv->craftTex = Hud_LoadTieIcon(name, SHIP_ID_SLAVE1);
-#endif
     else
 #endif
     sv->craftTex = hud_LoadTexture(name, NULL, 0);

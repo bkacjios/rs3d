@@ -31,7 +31,6 @@ const std::vector<File>& Files();                      // the archive's files (r
 const std::vector<std::string>& ModFolders();          // the folders in mods/, by name, but those with _ or a dot in front
 void RefreshMods();                                    // look into mods/ again: Files, PackageList and the mods' packages
 std::string HostPath(const std::string& path);         // a game path as this system's file calls take it
-void AddBuiltIn(const std::string& path, const void* data, size_t size);   // a file that is in the program, for ReadPath
 bool ReadGameFile(const std::string& group, const std::string& path, std::vector<uint8_t>& out);  // from the archive, no mod's
 const File* FindFile(const std::string& path);         // in any group
 bool Read(const File& f, std::vector<uint8_t>& out);   // the mod's loose copy if it has one
@@ -78,6 +77,7 @@ struct Bone {
     int parent = -1;
     std::string name;
     float rest[12];             // its own matrix at rest: r[9] row-major, then t[3] (out = r v + t)
+    float pivot[3] = {0, 0, 0};    // what it turns about, before rest
 };
 
 struct Batch {                  // triangles of one material
@@ -151,6 +151,13 @@ std::vector<std::string> ClipsOfModel(const std::string& model);
 // The model posed by the track at u (0..1 of the clip), as the game's asys_Sample and asys_Apply do: a copy whose
 // vertices have moved. Nodes the track does not have keep their rest matrix.
 Model PoseModel(const Model& m, const Clip& c, int track, float u);
+// Turns parts by name as the game does with those of a craft (craft/craft_anim.h): about the part's own middle, before the turn that it
+// has in the model. A copy, as above.
+struct PartTurn {
+    std::string name;
+    float degrees[3];       // about x, then y, then z
+};
+Model TurnParts(const Model& m, const std::vector<PartTurn>& parts);
 
 // ---- editing a clip (the Animation window) ----
 

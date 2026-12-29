@@ -6,15 +6,16 @@
 #include <stdio.h>
 #include <string.h>
 
+#ifdef RE_EDITOR
+#include "editor/console.h"
+#endif
+
 static FILE* g_logFile = NULL;
 
-void re_Log(const char* fmt, ...)
+static void Write(int level, const char* fmt, va_list ap)
 {
     char buf[1024];
-    va_list ap;
-    va_start(ap, fmt);
     vsnprintf(buf, sizeof buf - 2, fmt, ap);
-    va_end(ap);
     // Some callers end the message with a newline themselves: drop it, so that each message ends with exactly one.
     size_t len = strlen(buf);
     while (len > 0 && (buf[len - 1] == '\n' || buf[len - 1] == '\r'))
@@ -28,4 +29,25 @@ void re_Log(const char* fmt, ...)
         fputs(buf, g_logFile);
         fflush(g_logFile);
     }
+#ifdef RE_EDITOR
+    console_Add(level, buf);
+#else
+    (void)level;
+#endif
+}
+
+void re_Log(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    Write(RE_LOG_INFO, fmt, ap);
+    va_end(ap);
+}
+
+void re_LogAt(int level, const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    Write(level, fmt, ap);
+    va_end(ap);
 }

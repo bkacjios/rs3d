@@ -88,16 +88,10 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Master volume | none | on the audio page and the pause menu |
 | Sound device | the first one that works | picked on the audio page ("AudioDevice", by name), from the next start; the native Linux build lists SDL's devices |
 | Joystick or pad | the launcher's "JoystickGUID", else the first | picked on the joystick page at once ("Pad" and "PadNumber", by name, since SDL's numbers change between starts) |
-
-## RE_SLAVE1: a craft the original does not have
-
-OFF by default in every build. Needs RE_ENHANCEMENTS.
-
-| what | original | RE_SLAVE1 |
-|---|---|---|
 | Added ships close to the ground | - | the spray, its sound and the push out of the ground go by the hull of the TIE Fighter, TIE Bomber, TIE Advanced, cloud car and Slave I (`Craft_HullBelow`), as they hang lower than the original's ships, for which its centre is enough |
 | Up at the Falcon in the hangar | once the camera stands still | about 2.5 s sooner; pressed on the way there, it counts as soon as the camera is close |
-| Slave I (src/craft/slave1.c, naboo.c, select_craft.c, `assets/slave1`) | does not exist | with the passcode `BOBAFETT` a ship of its own on the pad in the middle of the hangar (between the Naboo Starfighter and the V-wing when going through the ships), on the levels where the Naboo Starfighter may be flown; it does not need the starfighter to be unlocked. It has its own icons on the level select and the HUD. It shares the fighter's craft number (8), guns and cockpit. It flies like the TIE Advanced, a little slower and heavier (speed 2.0 to 4.125, cruise 3.0), its secondary weapon is the V-wing's six cluster missiles, and its engine sounds like the Imperial shuttle's, and the pilot's lines when hit are the TIEs', without the R2. The model, the wings (elevons that follow the stick), the gun positions, the engine flames and the outside cameras are its own. It lies on its back in the hangar and turns upright as it lifts off. `assets/slave1/export.py` makes the package files from the Blender file. The pilot's pictures are stand-ins there; the game takes the X-wing's |
+| Slave I (`mods/slave1`) | does not exist | with the passcode `BOBAFETT` a ship on the pad in the middle of the hangar (between the Naboo Starfighter and the V-wing when going through the ships), on the levels where the Naboo Starfighter may be flown; it does not need the starfighter to be unlocked. It shares the fighter's craft number (8), guns and cockpit (`base = naboo`), flies like the TIE Advanced, a little slower and heavier, has the V-wing's six cluster missiles, the engine sound of the Imperial shuttle and the TIEs' lines when hit, without the R2. Its `ship.lua` turns the wings with the stick, burns the engines, moves the outside cameras and lays it on its back in the hangar. `assets/slave1/export.py` makes the model's files from the Blender file. The pilot's pictures are stand-ins there; the game takes the X-wing's |
+| Scripts | none | a mod's ship can have a `ship.lua` that moves its parts, engines and cameras, in a Lua of its own without a way to files or programs ([Mods](mods.md#scripts), `src/craft/ship_script.c`; `RE_SCRIPTS`) |
 
 ## New video driver (`RE_MODERN_RENDERER`)
 

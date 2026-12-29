@@ -12,7 +12,6 @@
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
-#include "craft/slave1.h"
 #ifdef RE_ENHANCEMENTS
 #include "craft/mod_ships.h"
 #endif
@@ -1212,36 +1211,22 @@ RE_HOOK(0x004706D7, Model_CreateInst);
 // Loads the whole resource (kept open only for the read) into dst.
 static void Opkg_ReadResource(char* name, u32 size, void* dst)
 {
-#ifdef RE_SLAVE1
-    const void* own = Slave1_File(name, &size);
-    if (own != NULL) {
-        hal_MemCopy(dst, own, size);
-        char pilots[] = "pl_crafts/xwing_HMT";   // the pilot's pictures are the X-wing's
-        if (strcmp(name, SLAVE1_MODEL "_HMT") == 0 && gsys_ResourceExists(g_LevelResGroup, pilots) == 1) {
-            u32 n = gsys_GetResourceLength(g_LevelResGroup, pilots);
-            void* xwing = gsys_malloc(n, 0);
-            if (xwing != NULL) {
-                Opkg_ReadResource(pilots, n, xwing);
-                Slave1_TakePilot((u8*)dst, (const u8*)xwing);
-                gsys_free(xwing);
-            }
-        }
-        return;
-    }
-#endif
     int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, name, 0);
     gsys_GetData(g_GameThreadId, NULL, slot, 0, size, dst);
     gsys_UnloadResource(g_GameThreadId, slot);
-}
-
-static u32 Opkg_ResourceLength(char* name)
-{
-#ifdef RE_SLAVE1
-    u32 size;
-    if (Slave1_File(name, &size) != NULL)
-        return size;
+#ifdef RE_ENHANCEMENTS
+    char pilots[] = "pl_crafts/xwing_HMT";
+    const ModShip* own = modship_WithPilot(name);
+    if (own != NULL && strcmp(name, pilots) != 0 && gsys_ResourceExists(g_LevelResGroup, pilots) == 1) {
+        const u32 n = gsys_GetResourceLength(g_LevelResGroup, pilots);
+        void* xwing = gsys_malloc(n, 0);
+        if (xwing != NULL) {
+            Opkg_ReadResource(pilots, n, xwing);
+            modship_TakePilot(own, (u8*)dst, size, (const u8*)xwing, n);
+            gsys_free(xwing);
+        }
+    }
 #endif
-    return gsys_GetResourceLength(g_LevelResGroup, name);
 }
 
 // .HMT file: header, material records at +8, and a texture table (u16 count, HalTexFile records at +4).
@@ -1532,7 +1517,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         g_LevelResGroup = 1;
 #endif
 
-    u32 size = Opkg_ResourceLength(file);
+    u32 size = gsys_GetResourceLength(g_LevelResGroup, file);
 #ifdef RE_EDITOR
     // Not original: a package the data lacks is left out, not fatal (the test level, lv_j, has no sky; the original
     // asserts here, on the allocation of 0 bytes).
@@ -1601,7 +1586,7 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     sprintf(file, "%s_HOB", name);
     if (type > 0)
         *variant = (char)(type + '0');
-    size = Opkg_ResourceLength(file);
+    size = gsys_GetResourceLength(g_LevelResGroup, file);
     HobFile* opkg = (HobFile*)gsys_malloc(size, compile ? 0x104 : 0x100);
     if (opkg == NULL)
         opkg = (HobFile*)gsys_malloc(size, 0x100);      // the original tries again the same way
@@ -1628,9 +1613,6 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
 #ifdef RE_MODERN_RENDERER
     modern_NotePackage(opkg, compile ? fileBlock->headerSize + 4 : size,
                        strncmp(name, "imp_stuff/", 10) == 0 || strncmp(name, "pl_crafts/", 10) == 0
-#ifdef RE_SLAVE1
-                       || strcmp(name, SLAVE1_MODEL) == 0
-#endif
 #ifdef RE_ENHANCEMENTS
                        || modship_IsPackage(name)
 #endif

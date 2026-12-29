@@ -12,8 +12,8 @@
 #include "main/actions.h"
 #include "musyx/types.h"
 #include "vr/vr.h"
-#include "craft/slave1.h"
 #ifdef RE_ENHANCEMENTS
+#include "craft/scripted_ship.h"
 #include "craft/tie_variants.h"
 #endif
 
@@ -340,9 +340,10 @@ void __cdecl Camera_Setup(s32 v, s32 type, ObjBody* body)
         Assert_Fail("(0 <= v) && (v < MAX_VIEWPORTS)", k_cameraFile, 0xd88);
     if (type >= MAX_PLAYER_CRAFTS)
         Assert_Fail("type < MAX_PLAYER_CRAFTS", k_cameraFile, 0xd89);
-#ifdef RE_SLAVE1
-    if (type == CRAFT_NABOO && g_Slave1Selected) {
-        Camera_SetupForCraft(Slave1_Cameras(g_CraftCameraTables[CRAFT_NABOO]), v, body, 0.046875f, Player_Craft(v)->cameraMode);
+#ifdef RE_ENHANCEMENTS
+    if (modship_Flown((u32)type)) {
+        Camera_SetupForCraft((CameraDef*)scripted_Cameras(modship_Flown((u32)type), g_CraftCameraTables[type]), v, body, 0.046875f,
+                             Player_Craft(v)->cameraMode);
         return;
     }
 #endif

@@ -9,7 +9,6 @@
 #include "dx_glue/menu_scale.h"
 #include "main/viewport.h"
 #include "frontend/cutscene.h"
-#include "craft/slave1.h"
 #include <string.h>
 #include <stdio.h>
 #ifdef RE_ENHANCEMENTS
@@ -1210,18 +1209,11 @@ void __cdecl Cutscene_LoadCraftModel(CsScript* script, s8 craft)
                 if (slot == 0x63)
                     return;
             }
-#ifdef RE_SLAVE1
-            if ((u8)craft == 8 && g_Slave1Selected) {
-                crt_strcpy(script->objects[slot].model, SLAVE1_MODEL);
-                s_csFlown[slot & 0xff] = 1;
-                continue;
-            }
-#endif
             if ((u8)craft <= 8)
                 crt_strcpy(script->objects[slot].model, models[(u8)craft]);
 #ifdef RE_ENHANCEMENTS
-            if ((u8)craft == CRAFT_TIE)
-                crt_strcpy(script->objects[slot].model, tie_Variant()->model);
+            if (modship_Flown((u8)craft))
+                crt_strcpy(script->objects[slot].model, modship_Flown((u8)craft)->model);
             s_csFlown[slot & 0xff] = 1;
 #endif
         }
@@ -1542,10 +1534,6 @@ __attribute__((noipa)) CsScript* __cdecl Cutscene_LoadScript(s8 level, u32 type)
         char* model = script->objects[i].model;
         s32 k = (s32)crt_strlen(model) - 1;
         slot->nameEnd = (u8)k;
-#ifdef RE_SLAVE1
-        if (crt_strcmp(model, SLAVE1_MODEL) == 0)
-            continue;   // like the T-16: the digit is part of the name
-#endif
         if (crt_strcmp(model, "pl_crafts/t16") != 0 && model[k] >= '0' && model[k] <= '9') {
             while ((model[k] >= '0' && model[k] <= '9') || model[k] == '_')
                 k--;
@@ -1953,6 +1941,13 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(CsScript* script, f3
         slot->volume = 0;
         void* em = &slot->sound;
         HalVec3* pos = &slot->pos;
+#ifdef RE_ENHANCEMENTS
+        if (s_csFlown[i & 0xff] && tie_Variant()->soundCraft == ENGINE_SHUTTLE) {
+            tie_AddShuttleEngine(em, pos, &still, tie_Variant()->soundFlags, SHUTTLE_ENGINE_VOL);
+            slot->volume = SHUTTLE_ENGINE_VOL;
+            continue;
+        }
+#endif
         switch (slot->craft) {
         case 0:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x0f, 0x78, 0); slot->volume = 0x5a; break;
         case 1:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x12, 0x78, 0); slot->volume = 0x64; break;
@@ -1960,15 +1955,7 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(CsScript* script, f3
         case 3:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x11, 0x78, 0); slot->volume = 0x64; break;
         case 4:  sndAddEmitter(em, pos, &still, 10.0f, 0.0f, 0xf, 0x13, 0x78, 0); slot->volume = 0x5a; break;
         case 5:  sndAddEmitter(em, pos, &still, 12.0f, 0.6f, 0xf, 0x2e, 0x78, 0); slot->volume = 0x78; break;
-        case 6:
-#ifdef RE_SLAVE1
-                 if (g_Slave1Selected && s_csFlown[i & 0xff]) {
-                     Slave1_AddEngine(em, pos, &still, SLAVE1_ENGINE_VOL);
-                     slot->volume = SLAVE1_ENGINE_VOL;
-                     break;
-                 }
-#endif
-                 sndAddEmitter(em, pos, &still, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0); slot->volume = 0x6e; break;
+        case 6:  sndAddEmitter(em, pos, &still, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0); slot->volume = 0x6e; break;
 #ifdef RE_ENHANCEMENTS
         case 0x1a:              // the player's cloud car, below
 #endif
@@ -2582,10 +2569,6 @@ static u8 Cutscene_FindCraft(const char* model)
     const ModShip* own = modship_ByModel(model);    // not in the game's table: another's sound, shadow and distances
     if (own != NULL)
         model = own->cutscene;
-#endif
-#ifdef RE_SLAVE1
-    if (strcmp(model, SLAVE1_MODEL) == 0)
-        model = "koelsch";
 #endif
     u8 i = 0;
     while (crt_strcmp(g_CsCraftTable[i].name, "***") != 0) {

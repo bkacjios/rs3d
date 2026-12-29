@@ -5,6 +5,7 @@
 #include "craft/mod_ships.h"
 #include "craft/craft_ctrl.h"
 #include "craft/craft_fire.h"
+#include "craft/ship_script.h"
 #include "frontend/cheats.h"
 #include "main/game.h"
 #include "main/object.h"
@@ -55,7 +56,8 @@ static void Problem(const char* path, const char* text)     // path: the ship.in
 typedef struct Word { const char* name; s32 value; } Word;
 static const Word kCrafts[] = {{"xwing", CRAFT_XWING}, {"ywing", CRAFT_YWING}, {"awing", CRAFT_AWING}, {"vwing", CRAFT_VWING},
     {"speeder", CRAFT_SPEEDER}, {"falcon", CRAFT_FALCON}, {"tie", CRAFT_TIE}, {"t16", CRAFT_T16}, {"naboo", CRAFT_NABOO},
-    {"cloud_car", ENGINE_CLOUD_CAR}, {NULL}};
+    {"cloud_car", ENGINE_CLOUD_CAR}, {"shuttle", ENGINE_SHUTTLE}, {NULL}};
+static const Word kBases[] = {{"tie", CRAFT_TIE}, {"naboo", CRAFT_NABOO}, {NULL}};
 static const Word kMissions[] = {{"xwing", CRAFTBIT_XWING}, {"ywing", CRAFTBIT_YWING}, {"awing", CRAFTBIT_AWING}, {"vwing", CRAFTBIT_VWING},
     {"tie", CRAFTBIT_TIE}, {"naboo", CRAFTBIT_NABOO}, {NULL}};
 static const Word kLasers[] = {{"green", SHOT_LASER_GREEN}, {"red", SHOT_LASER}, {NULL}};
@@ -88,11 +90,13 @@ typedef struct Key {
 #define WORD_OF(m)  K_WORD, sizeof(((ModShip*)0)->m), AT(m), 0, 0
 static const Key kKeys[] = {
     {"ship.name", TEXT_OF(title)}, {"ship.package", TEXT_OF(package)}, {"ship.model", TEXT_OF(model)}, {"ship.code", TEXT_OF(code)},
+    {"ship.base", WORD_OF(craft), kBases}, {"ship.pilot_pictures", TEXT_OF(pilot)},
     {"ship.missions", WORD_OF(missions), kMissions}, {"ship.cutscene_like", TEXT_OF(cutscene)},
     {"flight.shields", WHOLE(v.shields), 1, 5000}, {"flight.turn", FLOATS(v.turnScale, 1), 0.1f, 5},
     {"flight.speed_min", FLOATS(throttle.minSpeed, 1), 0.5f, 15}, {"flight.speed_cruise", FLOATS(throttle.cruise, 1), 0.5f, 15},
     {"flight.speed_max", FLOATS(throttle.maxSpeed, 1), 0.5f, 15}, {"flight.brake", FLOATS(throttle.step, 1), 0.01f, 2},
-    {"flight.accelerate", FLOATS(throttle.holdGain, 1), 0.01f, 5}, {"flight.burst", FLOATS(throttle.burst, 1), 0, 15},
+    {"flight.accelerate", FLOATS(throttle.holdGain, 1), 0.01f, 5}, {"flight.thrust", FLOATS(thrust, 1), 0.01f, 2},
+    {"flight.drag", FLOATS(drag, 1), 0.01f, 2}, {"flight.burst", FLOATS(throttle.burst, 1), 0, 15},
     {"flight.camera", FLOATS(throttle.camDist, 1), 0.1f, 3}, {"flight.camera_pull", FLOATS(throttle.zoomRange, 1), 0.1f, 15},
     {"guns.laser", WORD_OF(v.shot), kLasers}, {"guns.damage", FLOATS(v.damage, 1), 0.1f, 20},
     {"guns.delay_single", FLOATS(v.refire, 1), 0.03f, 5}, {"guns.delay_both", FLOATS(v.refireAll, 1), 0.03f, 5},
@@ -242,6 +246,9 @@ static void SetDefaults(ModShip* s)
         .soundCraft = CRAFT_TIE, .shadowType = SHADOW_FLYER, .shadowW = 0.125f, .shadowL = 0.125f, .turnScale = 1.45f, .refire = 0.11f,
         .refireAll = 0.28f};
     s->throttle = (ScaledThrottle){0.375f, 0.2f, 0.375f, 2.25f, 0.4f, 3.0f, 4.125f, 1.875f, false};
+    s->craft = CRAFT_TIE;
+    s->thrust = 0.15f;
+    s->drag = 0.075f;
     s->cheat = -1;
     s->missions = CRAFTBIT_TIE;
     strcpy(s->cutscene, "tie_fighter");
@@ -301,6 +308,8 @@ static const char* Finish(ModShip* s)
     const ScaledThrottle* k = &s->throttle;
     if (!(k->minSpeed <= k->cruise && k->cruise <= k->maxSpeed))
         return "speed_min, speed_cruise and speed_max have to go up";
+    if (s->craft != CRAFT_TIE && (s->v.secondary == SECONDARY_BOMB || k->burst > 0.0f))
+        return "bombs and the burst need base = tie";
     s->throttle.camStep = s->throttle.camDist;
     for (char* c = s->title; *c; c++)
         if (*c >= 'a' && *c <= 'z')
@@ -374,6 +383,26 @@ static const char* ReadSettings(ModShip* s, const char* folder, const char* path
     return Finish(s);
 }
 
+static void ScriptTell(void* ship, bool error, const char* text)
+{
+    const char* file = ((const ModShip*)ship)->file;
+    if (error)
+        Problem(file, text);
+    else
+        re_Log("%s, ship.lua: %s\n", file, text);
+}
+
+static void LoadScript(ModShip* s, const char* folder)
+{
+    char path[MAX_PATH];
+    u32 size = 0;
+    char* text = snprintf(path, sizeof path, "%s\\ship.lua", folder) < (int)sizeof path ? (char*)ReadFileOf(path, &size) : NULL;
+    s->hasScript = text != NULL;
+    if (text != NULL)
+        s->script = shipscript_Load(text, size, ScriptTell, s);
+    free(text);
+}
+
 static void __attribute__((unused)) LoadShip(const char* folder)
 {
     char path[MAX_PATH];
@@ -401,8 +430,9 @@ static void __attribute__((unused)) LoadShip(const char* folder)
         Problem(path, left);
         return;
     }
+    LoadScript(s, folder);
     s_numShips++;
-    re_Log("mods: ship %s (%s)\n", s->title, path);
+    re_Log("mods: ship %s (%s)%s\n", s->title, path, s->script ? ", with a script" : "");
 }
 
 static void LoadShips(void)
@@ -490,6 +520,60 @@ bool modship_IsPackage(const char* package)
 const char* modship_Code(u32 i)
 {
     return i < modship_Count() && s_ships[i].cheat == (s32)(CHEAT_MOD_FIRST + i) ? s_ships[i].code : "";
+}
+
+const ModShip* modship_Flown(u32 craft)
+{
+    const u32 id = tie_VariantId();
+    const ModShip* s = id >= TIEV_MOD_FIRST && id - TIEV_MOD_FIRST < modship_Count() ? &s_ships[id - TIEV_MOD_FIRST] : NULL;
+    return s != NULL && s->craft == craft ? s : NULL;
+}
+
+const ModShip* modship_WithPilot(const char* file)
+{
+    LoadShips();
+    for (u32 i = 0; i < s_numShips; i++) {
+        const size_t n = strlen(s_ships[i].package);
+        if (s_ships[i].pilot[0] && _strnicmp(file, s_ships[i].package, n) == 0 && _stricmp(file + n, "_HMT") == 0)
+            return &s_ships[i];
+    }
+    return NULL;
+}
+
+static u32 Word32(const u8* p) { u32 v; memcpy(&v, p, 4); return v; }
+static u32 Word16(const u8* p) { return p[0] | (u32)p[1] << 8; }
+
+// A texture of 16 colours by name; its record has offsets to pixels (+0), palette (+0x20) and name (+0x24), and the size (+0x28),
+// format and transparent colour from +0x2c on. NULL: there is none, or it is not all in the file.
+static const u8* FindTexture(const u8* hmt, u32 size, const char* name)
+{
+    const u32 table = size >= 8 ? Word32(hmt + 4) : size;
+    if (table >= size || size - table < 4)
+        return NULL;
+    for (u32 i = 0, n = Word16(hmt + table); i < n && size - table - 4 >= (i + 1) * 0x34; i++) {
+        const u8* t = hmt + table + 4 + i * 0x34;
+        const u32 at = Word32(t + 0x24), pixels = Word32(t), palette = Word32(t + 0x20), bytes = Word16(t + 0x28) / 2 * Word16(t + 0x2a);
+        if (at >= size || size - at < 16 || strncmp((const char*)hmt + at, name, 15) != 0)
+            continue;
+        return pixels < size && size - pixels >= bytes && palette < size && size - palette >= 16 * 3 ? t : NULL;
+    }
+    return NULL;
+}
+
+void modship_TakePilot(const ModShip* s, u8* hmt, u32 size, const u8* xwing, u32 xwingSize)
+{
+    static const char* const from[2] = {"pilot_frnt", "pilot_sd"};
+    char to[2][16] = {};
+    if (sscanf(s->pilot, "%15s %15s", to[0], to[1]) != 2)
+        return;
+    for (u32 i = 0; i < 2; i++) {
+        const u8* a = FindTexture(hmt, size, to[i]);
+        const u8* b = FindTexture(xwing, xwingSize, from[i]);
+        if (a == NULL || b == NULL || memcmp(a + 0x28, b + 0x28, 12) != 0)     // the same size, format and transparent colour
+            continue;
+        memcpy(hmt + Word32(a + 0x20), xwing + Word32(b + 0x20), 16 * 3);
+        memcpy(hmt + Word32(a), xwing + Word32(b), Word16(a + 0x28) / 2 * Word16(a + 0x2a));
+    }
 }
 
 const ModShip* modship_ByModel(const char* model)
@@ -586,8 +670,10 @@ bool modship_Usable(u32 i)
             if (slot != GSYS_HANDLE_ERROR) {
                 if (modship_GetData(g_GameThreadId, NULL, slot, 0, size, data) == 0)
                     wrong = CheckModel(s, data, size);
-                if (wrong == NULL)
+                if (wrong == NULL) {
                     Measure(s, data, size);
+                    s->streaks = CountPoints(data, size, s->model, "glwa") >= 2;
+                }
                 modship_UnloadResource(g_GameThreadId, slot);
             }
             free(data);
@@ -627,7 +713,11 @@ const char* modship_EdRead(ModShip* s, const char* folder, const char* text, u32
     copy[size] = 0;
     s_tell = tell;
     s_tellContext = context;
+    ShipScript* script = s->script;         // the editor's own, for the hangar
+    const u8 hasScript = s->hasScript;
     const char* wrong = ReadSettings(s, folder, path, copy, size);
+    s->script = script;
+    s->hasScript = hasScript;
     s_tell = NULL;
     free(copy);
     return wrong;

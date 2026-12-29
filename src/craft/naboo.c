@@ -4,7 +4,9 @@
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
 #include "main/game.h"
-#include "craft/slave1.h"   // RE_SLAVE1: a variant of this craft
+#ifdef RE_ENHANCEMENTS
+#include "craft/scripted_ship.h"
+#endif
 
 typedef struct NabooVars NabooVars;
 struct NabooVars {
@@ -104,14 +106,20 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
     CraftVars* cv = Player_Craft(vars->player);
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
-#ifdef RE_SLAVE1
-    if (Craft_InCockpit(vars->player) && !g_Slave1Selected)   // Slave I fires from its guns in every view
+#ifdef RE_ENHANCEMENTS
+    const ModShip* mod = modship_Flown(CRAFT_NABOO);
+    if (Craft_InCockpit(vars->player) && mod == NULL)       // a mod's ship fires from its guns in every view
 #else
     if (Craft_InCockpit(vars->player))
 #endif
         Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005E9A70))) + (gun & 1) * 0xc, cv);
     if (vars->aimId != -1)
         Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
+#ifdef RE_ENHANCEMENTS
+    if (mod != NULL)
+        Weapon_Fire(mod->v.shot, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9A18))), 1, 15.0f, cv->damageScale * mod->v.damage);
+    else
+#endif
     Weapon_Fire(SHOT_LASER_GREEN, cv->objId, &shot, ((const void*)(RE_ADDR(0x005E9A18))), 1, 15.0f, cv->damageScale);
     FF_PlayEffect(8, -1, -1, -1, 0);
     if (outPos != NULL)
@@ -187,23 +195,29 @@ static const CraftTuning kNabooTuning = {
     .unk_174 = 0.08f,
 };
 
-// 0x00418d00: Naboo starfighter setup: tuning, shields 150, tail flap nodes, throttle 1.6875 .. 6.0.
-void __cdecl Naboo_Init(NabooVars* nv, s32 player, u16 status)
+static inline CraftVars* Naboo_Prepare(NabooVars* nv, s32 player, u16 status)
 {
     CraftVars* cv = Craft_InitBegin(&nv->player, player, status, CRAFT_NABOO, 150);
     Craft_ApplyTuning(cv, &kNabooTuning, true);
     Ctrl_SetActionHeldTime(nv->player, ACT_BOOST, 0);
     nv->secGun = 0;
     nv->aimId = -1;
+    return cv;
+}
+
+// 0x00418d00: Naboo starfighter setup: tuning, shields 150, tail flap nodes, throttle 1.6875 .. 6.0.
+void __cdecl Naboo_Init(NabooVars* nv, s32 player, u16 status)
+{
+    CraftVars* cv = Naboo_Prepare(nv, player, status);
     nv->flapNode[0] = Craft_FindNode(cv, "f_trns_l", &nv->flapInfo[0], "nv->flap_l_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 156);
     nv->flapNode[1] = Craft_FindNode(cv, "f_trns_r", &nv->flapInfo[1], "nv->flap_r_tn != NULL", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\naboo.c", 158);
     Craft_InitSpeed(1.6875f, 3.0f, 6.0f, 0.375f, 0.3f, 0.3f, cv);
 }
 RE_HOOK(0x00418D00, Naboo_Init);
 
-#ifdef RE_SLAVE1
+#ifdef RE_ENHANCEMENTS
 // The word that RE_IMAGE_PTR makes this pointer of (static data).
-static u32 Slave1_ImageWord(const void* p)
+static u32 ModNaboo_ImageWord(const void* p)
 {
 #if UINTPTR_MAX > 0xffffffffu
     return (u32)((const u8*)p - (const u8*)re_image);
@@ -212,42 +226,34 @@ static u32 Slave1_ImageWord(const void* p)
 #endif
 }
 
-// A heavy ship: flies like the TIE Advanced (interceptor.c), a little slower in everything, not like the fighter.
-static const ScaledThrottle kSlave1Throttle = {0.375f, 0.2f, 0.375f, 2.0f, 0.4f, 3.0f, 4.125f, 2.0f, false};
-
-static void __cdecl Slave1_Init(NabooVars* vars, s32 player, u16 status)
+static void __cdecl ModNaboo_Init(NabooVars* vars, s32 player, u16 status)
 {
-    const ScaledThrottle* k = &kSlave1Throttle;
-    Naboo_Init(vars, player, status);
-    CraftVars* cv = Player_Craft(player);
-    cv->speed = cv->targetSpeed = k->cruise;
-    cv->accelStep = 0.12f;
-    cv->decelStep = 0.075f;
-    cv->turnScale = 1.4f;
-    cv->bankTurnGain = 2.0f;
-    cv->rollGain = -35.0f;
-    Craft_InitSpeed(k->minSpeed, k->cruise, k->maxSpeed, k->camDist, k->step, k->holdGain, cv);
+    Naboo_Prepare(vars, player, status);
+    tie_ApplyNumbers(Player_Craft(player));
 }
 
-static void __cdecl Slave1_Control(NabooVars* vars, f32 dt)
+static void __cdecl ModNaboo_Control(NabooVars* vars, f32 dt)
 {
     CraftVars* cv = Player_Craft(vars->player);
     f32 scale = 1.0f;
-    Craft_ControlScaled(cv, vars->player, &scale, dt, &kSlave1Throttle);
-    Slave1_FlyWings(cv->inst, cv->player, (cv->statusFlags & CRAFTST_PLAYER) != 0, dt);
+    Craft_ControlScaled(cv, vars->player, &scale, dt, tie_Variant()->throttle);
+    scripted_Fly(cv, dt);
 }
 
-// The player's craft 8 when Slave I was picked in the hangar.
-s32 __cdecl Slave1_Handler(GameObj* obj, s16 msg, f32* data)
+// The player's craft 8 when it is a mod's ship (base = naboo).
+s32 __cdecl ModNaboo_Handler(GameObj* obj, s16 msg, f32* data)
 {
     static TrailDef trails[2] = {{0, 0, TRAILF_BOOST, {}, 0.5f, 0.75f}, {0, 1, TRAILF_BOOST, {}, 0.5f, 0.75f}};
     static TrailParams trailParams = {2, {}, 0};
-    trails[0].node = trails[1].node = Slave1_ImageWord("glwa");
-    trailParams.defs = Slave1_ImageWord(trails);
-    static const CraftDesc d = {
-        sizeof(NabooVars), SLAVE1_MODEL, "nv != NULL", "slave1.c", 1, 2, &trailParams, 0.16f, 0.09f, 10,
-        FREE_ATTACHED_FIRST_WEAPONS_EARLY, (void (__cdecl*)(void*, s32, u16))Slave1_Init,
-        (void (__cdecl*)(void*, f32))Slave1_Control, (void (__cdecl*)(void*, f32))Naboo_Update, NULL,
+    trails[0].node = trails[1].node = ModNaboo_ImageWord("glwa");
+    trailParams.defs = ModNaboo_ImageWord(trails);
+    const ModShip* m = modship_Flown(CRAFT_NABOO);
+    if (m == NULL)
+        return Naboo_Handler(obj, msg, data);
+    const CraftDesc d = {
+        sizeof(NabooVars), m->model, "nv != NULL", "naboo.c", 1, 2, m->streaks ? &trailParams : NULL, m->v.shadowW, m->v.shadowL, m->v.shadowType,
+        FREE_ATTACHED_FIRST_WEAPONS_EARLY, (void (__cdecl*)(void*, s32, u16))ModNaboo_Init,
+        (void (__cdecl*)(void*, f32))ModNaboo_Control, (void (__cdecl*)(void*, f32))Naboo_Update, NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);
 }

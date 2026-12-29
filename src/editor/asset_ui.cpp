@@ -17,6 +17,7 @@
 
 #include "editor/asset_db.h"
 #include "editor/asset_ui.h"
+#include "editor/console.h"
 #include "editor/editor.h"
 #include "editor/edui.h"
 #include "editor/hangar_ui.h"
@@ -2605,7 +2606,7 @@ void AnimationWindow()
     // the whole screen under the menu bar, over the status bar: the model on top, its keys below
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
-    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight()));
+    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight() - console::PanelHeight()));
     if (s_focusAnim) {
         ImGui::SetNextWindowFocus();
         s_focusAnim = false;

@@ -20,3 +20,7 @@
 	path = third_party/SDL
 	url = https://github.com/libsdl-org/SDL
 	shallow = true
+[submodule "third_party/luajit"]
+	path = third_party/luajit
+	url = https://github.com/LuaJIT/LuaJIT
+	shallow = true

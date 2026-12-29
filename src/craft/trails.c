@@ -5,7 +5,7 @@
 #include "craft/trails.h"
 #include "weapons/weapons.h"
 #include "main/sfx.h"
-#include "craft/slave1.h"
+#include "craft/mod_ships.h"
 RE_VAR_DEF(0x00707FE0, 0x8, ModelNamedObj*[2], g_TrailGlowEntry);
 RE_VAR_DEF(0x007080E0, 0x18, TrailSet[1], trail);
 RE_VAR_DEF(0x00707FF4, 0x40, TrailGlowVert*[TRAIL_GLOW_QUADS][4], g_TrailGlowVerts);
@@ -240,11 +240,15 @@ void __cdecl Craft_UpdateTrails(u8 player, f32 dt)
             case CRAFT_VWING: boost = cv->speed > 3.6000001f; break;
             case CRAFT_T16: boost = cv->speed > 3.8999999f; break;
 #ifndef RE_V10
-#ifdef RE_SLAVE1
-            case CRAFT_NABOO: boost = cv->speed > (g_Slave1Selected ? 3.675f : 4.8f); break;    // each 60 % of the way from cruise to top speed
-#else
-            case CRAFT_NABOO: boost = cv->speed > 4.8f; break;
+            case CRAFT_NABOO:
+                boost = cv->speed > 4.8f;
+#ifdef RE_ENHANCEMENTS
+                if (modship_Flown(CRAFT_NABOO)) {       // this too is 60 % of the way from cruise to top speed
+                    const ScaledThrottle* k = tie_Variant()->throttle;
+                    boost = cv->speed > k->cruise + 0.6f * (k->maxSpeed - k->cruise);
+                }
 #endif
+                break;
 #endif
 #ifdef RE_ENHANCEMENTS
             case CRAFT_TIE: boost = cv->boostTimer > 6.0f; break;      // Tie_Burst

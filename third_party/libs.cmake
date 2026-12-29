@@ -12,7 +12,7 @@ function(re_patched_library name patchfile out)
     endif()
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${patch})
     # redo the copy only when the sources or the patch changed, so that a reconfigure does not rebuild them
-    file(GLOB files ${src}/*.c ${src}/*.h)
+    file(GLOB files LIST_DIRECTORIES false ${src}/*.c ${src}/*.h ${src}/src/*)
     set(stamp "")
     foreach(f ${files} ${patch})
         file(SHA256 ${f} h)

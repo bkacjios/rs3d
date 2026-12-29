@@ -48,7 +48,7 @@ Codes without a mark are published ones. Effects are read from the code, not tri
 | 36 | `BOMBSAWAY` ⁵ |  | TIE Bomber selectable (needs `mods/tie_bomber`) |
 | 37 | `CLOUDCITY` ⁵ |  | cloud car selectable (needs `mods/cloud_car`) |
 | 38 | `YOURFATHER` ⁵ |  | TIE Advanced selectable, with `mods/tie_advanced` |
-| 39 | `BOBAFETT` ⁵ |  | Slave I selectable (only with `RE_SLAVE1`) |
+| 39 | `BOBAFETT` ⁵ |  | Slave I selectable (needs `mods/slave1`) |
 | 40 | `BULLSEYE` ⁵ |  | targeting: the marker that shows where to aim at a flyer, and the help with it |
 | 41 | `EVENODDS` ⁵ |  | enemy TIEs and AT-STs have at least the shields of the player's: TIE Fighter 75, Interceptor 50, Bomber 350, Defender 150 (as the TIE Advanced), AT-ST 300 |
 

@@ -13,11 +13,15 @@
 
 #include "editor/asset_db.h"
 #include "editor/asset_ui.h"
+#include "editor/console.h"
 #include "editor/editor.h"
 #include "editor/edui.h"
 #include "editor/hangar_scene.h"
 #include "editor/hangar_ui.h"
 #include "editor/mod_package.h"
+
+extern "C" void re_LogAt(int level, const char* fmt, ...);       // re/hook.h (C)
+enum { LOG_WARNING = 1, LOG_ERROR = 2 };
 
 namespace hangar_ui {
 namespace {
@@ -48,6 +52,11 @@ struct State {
     std::string iconText;
     unsigned long long icon = 0;
     ImVec2 pressed;
+    std::map<int, std::string> noPart;  // by mod: the parts, each with a space, that its script turns and its model has not
+    // Play: the hangar as the game has it, with its keys
+    bool play = false, picked = false;  // picked: it takes off as soon as the camera is there
+    int playPlace = 1;                  // where it began, and what stood at the places
+    std::vector<int> playOn;
 } u;
 
 void Wrapped(const ImVec4& c, const char* text)
@@ -90,6 +99,29 @@ int ModIndex(const std::string& folder)
     return -1;
 }
 
+// What the game would say about a mod's ship.ini.
+void Report(int mod)
+{
+    const hangar::Mod& m = u.scene.mods[(size_t)mod];
+    if (m.off)
+        return;
+    const std::string file = "mods/" + m.folder + "/ship.ini";
+    if (m.ship.wrong[0])
+        re_LogAt(LOG_ERROR, "%s: the game leaves the ship out: %s\n", file.c_str(), m.ship.wrong);
+    for (int i = 0; i < m.ship.problems; i++)
+        re_LogAt(LOG_WARNING, "%s: %s\n", file.c_str(), m.ship.problem[i]);
+}
+
+void LoadMods()
+{
+    u.noPart.clear();
+    u.scene.LoadMods();
+    for (int i = 0; i < (int)u.scene.mods.size(); i++)
+        Report(i);
+}
+
+void ReloadScript(int mod);
+
 int SelectedMod() { return u.ship >= 0 ? u.scene.ships[(size_t)u.ship].mod : -1; }
 
 void LoadScene()
@@ -100,7 +132,7 @@ void LoadScene()
     u.scene.Load();
     if (!u.scene.error.empty())
         return;
-    u.scene.LoadMods();
+    LoadMods();
     u.place = 1;
     for (const hangar::Ship& s : u.scene.ships)     // a mod's ship first: that is what this is for
         if (s.mod >= 0) {
@@ -111,9 +143,119 @@ void LoadScene()
     u.dir.Start(u.scene, u.place);
 }
 
+// ---- playing ----
+
+// To the beginning: every ship is parked, the camera is where it was.
+void ResetPlay()
+{
+    u.playing = u.picked = u.freeCam = false;
+    u.scene.onPlace = u.playOn;
+    u.place = u.playPlace;
+    u.ship = u.scene.onPlace[(size_t)u.place];
+    u.scene.Begin();
+    u.dir.Start(u.scene, u.place);
+}
+
+void Play(bool play)
+{
+    if (play == u.play || !u.scene.error.empty())
+        return;
+    if (play) {
+        if (u.ship < 0)                 // the camera does not stop at a free spot
+            for (int p = 1; p < (int)u.scene.places.size() && u.ship < 0; p++)
+                if (u.scene.onPlace[(size_t)p] >= 0)
+                    SelectPlace(p);
+        if (u.ship < 0)
+            return;
+        u.playPlace = u.place;
+        u.playOn = u.scene.onPlace;
+    }
+    u.play = play;
+    ResetPlay();
+}
+
+void TakeOff()
+{
+    if (u.dir.ship >= 0)
+        u.dir.Start(u.scene, u.place);
+    u.dir.TakeOff(u.scene, u.ship);
+    u.playing = true;
+    u.picked = false;
+}
+
+// The next ship that shares the spot.
+void TakeTurn(int step)
+{
+    const std::vector<int> on = u.scene.ShipsOn(u.place);
+    const size_t at = (size_t)(std::find(on.begin(), on.end(), u.ship) - on.begin());
+    if (on.size() > 1)
+        SelectShip(on[(at + on.size() + (size_t)step) % on.size()]);
+}
+
+// The TIE Interceptor's place and those beside it, in the order of the left arrow. step 0: the first where a ship is.
+int NextTie(int step)
+{
+    std::vector<int> row;
+    size_t at = 0;
+    for (int p = 1; p < (int)u.scene.places.size(); p++)
+        if (u.scene.places[(size_t)p].behindFalcon && u.scene.onPlace[(size_t)p] >= 0) {
+            if (p == u.place)
+                at = row.size();
+            row.push_back(p);
+        }
+    return row.empty() ? 0 : row[step ? (at + row.size() + (size_t)step) % row.size() : 0];
+}
+
+int FalconPlace()
+{
+    for (int p = 1; p < (int)u.scene.places.size(); p++)
+        if (u.scene.places[(size_t)p].like == 6 && u.scene.places[(size_t)p].actor[0])
+            return p;
+    return 1;
+}
+
+enum PlayKey { PLAY_LEFT, PLAY_RIGHT, PLAY_UP, PLAY_DOWN, PLAY_SELECT, PLAY_CANCEL };
+
+void NextShip(int dir);
+
+// As Hangar_Draw (frontend/select_craft.c) takes them.
+void PlayPressed(PlayKey k)
+{
+    if (u.playing) {
+        if (k == PLAY_SELECT || k == PLAY_CANCEL)
+            ResetPlay();
+        return;
+    }
+    if (k == PLAY_CANCEL) {
+        Play(false);
+        return;
+    }
+    u.freeCam = false;
+    if (k == PLAY_SELECT) {
+        u.picked = true;
+        return;
+    }
+    u.picked = false;
+    const bool ties = u.scene.places[(size_t)u.place].behindFalcon;
+    if (k == PLAY_LEFT || k == PLAY_RIGHT) {
+        const int dir = k == PLAY_LEFT ? 1 : -1;
+        if (!ties)
+            NextShip(dir);
+        else if (NextTie(dir) != u.place)
+            SelectPlace(NextTie(dir));
+    } else if (k == PLAY_DOWN && ties) {
+        SelectPlace(FalconPlace());
+    } else if (k == PLAY_UP && u.place == FalconPlace() && NextTie(0)) {
+        SelectPlace(NextTie(0));
+    } else {
+        TakeTurn(k == PLAY_UP && !ties ? -1 : 1);
+    }
+}
+
 // The folders of the mods have changed.
 void Reload()
 {
+    Play(false);
     std::string was = SelectedMod() >= 0 ? u.scene.mods[(size_t)SelectedMod()].folder : "";
     assets::RefreshMods();
     asset_ui::ModsChanged();
@@ -121,7 +263,7 @@ void Reload()
     if (!u.loaded || !u.scene.error.empty())
         return;
     u.playing = false;
-    u.scene.LoadMods();
+    LoadMods();
     const int ship = was.empty() ? -1 : u.scene.ShipOfMod(was);
     if (ship >= 0)
         SelectShip(ship);
@@ -152,15 +294,25 @@ bool SaveMod(int mod)
     hangar::Mod& m = u.scene.mods[(size_t)mod];
     const std::string path = "mods/" + m.folder + "/ship.ini";
     if (!modpack::WriteFile(path, modpack::Bytes(m.text.begin(), m.text.end()))) {
-        ed_SetStatus("cannot write %s", path.c_str());
+        ed_SetProblem("cannot write %s", path.c_str());
         return false;
     }
     m.saved = m.text;
     ed_SetStatus("saved %s; the game reads it at its next start", path.c_str());
+    Report(mod);
     return true;
 }
 
-// The next ship to the left or right, as the arrow keys go in the game.
+void ReloadScript(int mod)
+{
+    u.noPart.erase(mod);
+    u.scene.ReadScript(mod);
+    Changed(mod);                       // a script may stand where another ship would not
+    if (edship_ScriptWorks(mod))
+        ed_SetStatus("read mods/%s/ship.lua again", u.scene.mods[(size_t)mod].folder.c_str());
+}
+
+// The next ship to the left (1) or right (-1), as the arrow keys go in the game.
 void NextShip(int dir)
 {
     const float at = u.scene.places[(size_t)u.place].behindFalcon ? 0.3f : u.scene.places[(size_t)u.place].tab;
@@ -367,6 +519,48 @@ void DrawOverlay(const Overlay& o, int& hoverPlace)
     }
 }
 
+// The place whose ship is under the mouse, 0 none.
+int ShipUnder(const Overlay& o)
+{
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    int best = 0;
+    float nearest = 1e9f;
+    for (int p = 1; p < (int)u.scene.places.size(); p++) {
+        const int s = u.scene.onPlace[(size_t)p];
+        float x, y, z;
+        if (s < 0 || !hangar::Project(o.cam, o.w, o.h, u.scene.ships[(size_t)s].rest, x, y, z) || z >= nearest)
+            continue;
+        const float reach = u.scene.ships[(size_t)s].reach * 0.8f * o.h / z, dx = mouse.x - o.at.x - x, dy = mouse.y - o.at.y - y;
+        if (dx * dx + dy * dy < reach * reach) {
+            nearest = z;
+            best = p;
+        }
+    }
+    return best;
+}
+
+// While playing: the ship's name as the game has it, and the keys.
+void PlayText(ImDrawList* dl, ImVec2 p0, ImVec2 p1)
+{
+    ImFont* font = ImGui::GetFont();
+    const float big = ImGui::GetFontSize() * 2;
+    auto line = [&](const std::string& t, float size, float y, ImU32 col) {
+        const float x = (p0.x + p1.x - font->CalcTextSizeA(size, FLT_MAX, 0, t.c_str()).x) * 0.5f;
+        dl->AddText(font, size, ImVec2(x + S(), y + S()), IM_COL32(0, 0, 0, 200), t.c_str());
+        dl->AddText(font, size, ImVec2(x, y), col, t.c_str());
+    };
+    const char* keys = "Enter or Esc: back to the beginning";
+    if (!u.playing) {
+        const std::vector<int> on = u.scene.ShipsOn(u.place);
+        std::string name = u.ship >= 0 ? u.scene.ships[(size_t)u.ship].title : "";
+        if (on.size() > 1)
+            name += " " + std::to_string(std::find(on.begin(), on.end(), u.ship) - on.begin() + 1) + "/" + std::to_string(on.size());
+        line(name, big, p1.y - big * 2.1f, IM_COL32(255, 220, 90, 255));
+        keys = "Left, Right, Up, Down: the other ships   Enter or a click on it: take off   drag: look round   Esc: stop";
+    }
+    line(keys, ImGui::GetFontSize(), p1.y - ImGui::GetFontSize() * 1.6f, IM_COL32(220, 220, 220, 220));
+}
+
 void View(ImVec2 size)
 {
     const ImVec2 p0 = ImGui::GetCursorScreenPos();
@@ -387,7 +581,12 @@ void View(ImVec2 size)
         wasMoving = false;
     if (u.playing && u.dir.ship >= 0 && !moving && u.dir.progress > 0.99f) {
         u.playing = false;
-        u.dir.Start(u.scene, u.place);
+        if (u.play)
+            ResetPlay();
+        else
+            u.dir.Start(u.scene, u.place);
+    } else if (u.picked && !moving && left < 1 / 60.0f && u.ship >= 0) {
+        TakeOff();
     }
     if (u.live)
         u.clock += dt;
@@ -437,6 +636,31 @@ void View(ImVec2 size)
             snprintf(key, sizeof key, "|%d %.3f %.2f %.2f", s, sh.scale, sh.rest.x, sh.rest.y);
             all += key;
         }
+    std::map<int, EdPose> poses;            // of those that have a script
+    for (int s : u.scene.onPlace) {
+        const bool flies = u.playing && u.dir.ship == s;
+        EdPose pose;
+        if (s < 0 || !u.scene.Pose(u.scene.ships[(size_t)s], flies ? u.dir.shipPos : u.scene.ships[(size_t)s].rest, flies ? u.dir.Out() : 0, pose))
+            continue;
+        poses[s] = pose;
+        const hangar::Ship& sh = u.scene.ships[(size_t)s];
+        n = snprintf(key, sizeof key, "|%.2f %.2f %.2f %.3f %.2f %.2f", pose.thrust, pose.tilt, pose.turn, pose.lift, pose.shadow[0], pose.shadow[1]);
+        all.append(key, (size_t)n);
+        for (int i = 0; i < pose.parts; i++) {
+            const auto& p = pose.part[i];
+            n = snprintf(key, sizeof key, " %s %.2f %.2f %.2f", p.name, p.turn[0], p.turn[1], p.turn[2]);
+            all.append(key, (size_t)n);
+            bool there = false;
+            for (const assets::Bone& b : sh.pkg->models[(size_t)sh.model].bones)
+                there |= b.name == p.name;
+            std::string& told = u.noPart[sh.mod];
+            const std::string name = p.name + std::string(" ");
+            if (!there && (" " + told).find(" " + name) == std::string::npos) {
+                told += name;
+                re_LogAt(LOG_WARNING, "mods/%s/ship.lua: its model has no part %s\n", u.scene.mods[(size_t)sh.mod].folder.c_str(), p.name);
+            }
+        }
+    }
     if (all != u.drawn) {
         u.drawn = all;
         std::vector<hangar::Instance> things;
@@ -447,9 +671,7 @@ void View(ImVec2 size)
             const hangar::Ship& sh = u.scene.ships[(size_t)s];
             const bool flies = u.playing && u.dir.ship == s;
             const V3 pos = flies ? u.dir.shipPos : sh.rest, turn = flies ? u.dir.shipTurn : sh.turn;
-            things.push_back(u.scene.ShipInstance(sh, pos, turn));
-            if (pos.z < 24)
-                things.push_back(u.scene.ShadowInstance(sh, pos, turn));
+            u.scene.ShipInstances(sh, pos, turn, poses.count(s) ? &poses[s] : nullptr, pos.z < 24, things);
         }
         std::vector<uint8_t> px;
         hangar::Draw(things, cam, w, h, 0xff1c1612, px);
@@ -464,11 +686,27 @@ void View(ImVec2 size)
     dl->PushClipRect(p0, p1, true);
     int over = 0;
     const Overlay o = {dl, cam, p0, fw, fh};
-    DrawOverlay(o, over);
+    if (u.play)
+        over = u.playing ? 0 : ShipUnder(o);
+    else
+        DrawOverlay(o, over);
     if (hovered && over && !drag)
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    if (hovered && over && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && fabsf(io.MousePos.x - u.pressed.x) + fabsf(io.MousePos.y - u.pressed.y) <= 4 * S())
-        SelectPlace(over);
+    if (hovered && over && ImGui::IsMouseReleased(ImGuiMouseButton_Left) && fabsf(io.MousePos.x - u.pressed.x) + fabsf(io.MousePos.y - u.pressed.y) <= 4 * S()) {
+        if (!u.play) {
+            SelectPlace(over);
+        } else {
+            u.freeCam = false;
+            u.picked = over == u.place;     // the one in front of the camera: it takes off
+            if (!u.picked)
+                SelectPlace(over);
+        }
+    }
+    if (u.play) {
+        PlayText(dl, p0, p1);
+        dl->PopClipRect();
+        return;
+    }
     // what it shows, at the bottom
     char text[160];
     snprintf(text, sizeof text, "%s", u.freeCam ? "free camera   drag: round   right: look   middle: move   wheel: nearer"
@@ -739,7 +977,7 @@ void MakeIcon(int mod)
     for (int i = 2; FileThere("mods/" + m.folder + "/" + file); i++)
         file = "icon" + std::to_string(i) + ".tga";
     if (!modpack::WriteFile("mods/" + m.folder + "/" + file, modpack::IconFromModel(*sh.pkg, sh.pkg->models[(size_t)sh.model]))) {
-        ed_SetStatus("cannot write mods/%s/%s", m.folder.c_str(), file.c_str());
+        ed_SetProblem("cannot write mods/%s/%s", m.folder.c_str(), file.c_str());
         return;
     }
     modpack::IniSet(m.text, "icon.file", file);
@@ -789,6 +1027,24 @@ void Details()
             Wrapped(kAmber, m.ship.problem[i]);
         if (m.ship.scale > 0 && m.fit.scale < m.ship.scale * 0.999f)
             Wrapped(kAmber, "It is too large for this spot and shown smaller.");
+        if (m.hasScript) {
+            if (ImGui::SmallButton("Reload script")) {
+                ReloadScript(mod);
+                return;
+            }
+            if (ImGui::IsItemHovered())
+                ImGui::SetTooltip("Read mods/%s/ship.lua again after you have changed it", m.folder.c_str());
+            ImGui::SameLine();
+            const bool works = edship_ScriptWorks(mod) != 0;
+            if (works && u.noPart[mod].empty()) {
+                ImGui::TextColored(kGreen, "ship.lua works");
+            } else {
+                ImGui::TextColored(works ? kAmber : kRed, works ? "ship.lua: a warning" : "ship.lua is off");
+                ImGui::SameLine();
+                if (ImGui::SmallButton("Console"))
+                    console::Show(false);
+            }
+        }
         const bool dirty = m.text != m.saved;
         const std::string folder = m.folder;
         ImGui::BeginDisabled(!dirty);
@@ -1174,6 +1430,8 @@ void Show(bool show)
 {
     if (show)
         LoadScene();
+    else
+        Play(false);
     u.shown = show;
 }
 
@@ -1210,6 +1468,7 @@ bool HasShip(const std::string& folder)
 void OpenMod(const std::string& folder)
 {
     Show(true);
+    Play(false);
     asset_ui::ShowAnimation(false);
     const int s = u.scene.ShipOfMod(folder);
     if (s >= 0)
@@ -1271,7 +1530,7 @@ void Window()
     LoadScene();
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
-    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight()));
+    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight() - console::PanelHeight()));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 0.0f);
     ImVec4 bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
     bg.w = 1;
@@ -1282,6 +1541,29 @@ void Window()
     ImGui::PopStyleVar();
     if (!u.scene.error.empty()) {
         Wrapped(kRed, u.scene.error.c_str());
+        ImGui::End();
+        return;
+    }
+    const bool keys = !ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel);
+    if (keys && ImGui::IsKeyPressed(ImGuiKey_F5, false))
+        Play(!u.play);
+    const char* label = u.play ? "Stop (F5)" : "Play (F5)";     // where the Editor has it
+    const float playW = ImGui::CalcTextSize("Play (F5)").x + ImGui::GetStyle().FramePadding.x * 4;
+    ImGui::SetCursorPosX((ImGui::GetWindowWidth() - playW) * 0.5f);
+    if (ImGui::Button(label, ImVec2(playW, 0)))
+        Play(!u.play);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Go round the hangar with the game's keys and let a ship take off");
+    if (u.play) {
+        if (keys) {
+            static const struct { ImGuiKey key; PlayKey is; } k[] = {{ImGuiKey_LeftArrow, PLAY_LEFT}, {ImGuiKey_RightArrow, PLAY_RIGHT},
+                {ImGuiKey_UpArrow, PLAY_UP}, {ImGuiKey_DownArrow, PLAY_DOWN}, {ImGuiKey_Enter, PLAY_SELECT}, {ImGuiKey_KeypadEnter, PLAY_SELECT},
+                {ImGuiKey_Space, PLAY_SELECT}, {ImGuiKey_Escape, PLAY_CANCEL}};
+            for (const auto& one : k)
+                if (u.play && ImGui::IsKeyPressed(one.key, false))
+                    PlayPressed(one.is);
+        }
+        View(ImVec2(std::max(100.0f, ImGui::GetContentRegionAvail().x), std::max(60.0f, ImGui::GetContentRegionAvail().y)));
         ImGui::End();
         return;
     }
@@ -1300,12 +1582,12 @@ void Window()
     }
     ImGui::SameLine(0, 20 * S());
     if (ImGui::Button("<"))
-        NextShip(-1);
+        NextShip(1);
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("The next ship on the camera's way round");
     ImGui::SameLine();
     if (ImGui::Button(">"))
-        NextShip(1);
+        NextShip(-1);
     ImGui::SameLine();
     ImGui::BeginDisabled(u.ship < 0);
     if (ImGui::Button(u.playing ? "Stop" : "Take off")) {
@@ -1313,10 +1595,7 @@ void Window()
             u.playing = false;
             u.dir.Start(u.scene, u.place);
         } else {
-            if (u.dir.ship >= 0)
-                u.dir.Start(u.scene, u.place);
-            u.dir.TakeOff(u.scene, u.ship);
-            u.playing = true;
+            TakeOff();
         }
     }
     ImGui::EndDisabled();
@@ -1361,12 +1640,11 @@ void Window()
     ImGui::BeginChild("##details", ImVec2(0, 0));
     Details();
     ImGui::EndChild();
-    // the keys, unless a text is typed or a dialog is open
-    if (!ImGui::GetIO().WantTextInput && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel)) {
+    if (keys) {                 // unless a text is typed or a dialog is open
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false))
-            NextShip(-1);
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false))
             NextShip(1);
+        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false))
+            NextShip(-1);
         if (ImGui::GetIO().KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_S, false) && SelectedMod() >= 0)
             SaveMod(SelectedMod());
     }
@@ -1411,6 +1689,24 @@ bool Test(const std::string& what)
             return false;
         u.dir.TakeOff(u.scene, u.ship);
         return u.playing = true;
+    }
+    if (verb == "script") {     // the button "Reload script"
+        const int mod = u.ship < 0 ? -1 : u.scene.ships[(size_t)u.ship].mod;
+        if (mod < 0)
+            return false;
+        ReloadScript(mod);
+        return true;
+    }
+    if (verb == "play") {       // "play", then "play left" and so on; "play stop"
+        static const char* const names[] = {"left", "right", "up", "down", "select", "cancel"};
+        if (arg.empty() || arg == "stop") {
+            Play(arg.empty());
+            return u.play == arg.empty();
+        }
+        for (int i = 0; i < 6 && u.play; i++)
+            if (arg == names[i])
+                return PlayPressed((PlayKey)i), true;
+        return false;
     }
     if (verb == "free" || verb == "game") {
         u.freeCam = verb == "free";

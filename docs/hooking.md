@@ -9,7 +9,7 @@ each original function to its C version, which can be switched off one by one to
 |---|---|
 | `src/<dir>/` | the game code, one file per original source file where its name is known; headers sit next to the code and are included by their path from `src/` |
 | `src/re/` | not game code: hook runtime, data access macros (`hook.h`), library replacements and start-up of the standalone EXE, input replay |
-| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER`, with a patch for exclusive full screen; SDL for the native Linux build |
+| `third_party/` | zlib 1.0.9 and libjpeg 6b as submodules, plus INSANE's changes as patches; bgfx, bx and bimg for `RE_MODERN_RENDERER`, with a patch for exclusive full screen; SDL for the native Linux build; LuaJIT for the scripts of mods |
 | `docs/` | how the parts of the game work, file formats, versions, deviations |
 | `types/`, `annotations/` | C types and the names, prototypes and comments of all functions and globals, as applied to Ghidra |
 | `tests/` | differential tests: the original code against ours |

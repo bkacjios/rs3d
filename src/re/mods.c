@@ -192,7 +192,7 @@ void mods_Problem(const char* folder, const char* text)
 {
     const int root = RootOf(folder);
     if (root < 0) {
-        re_Log("mods: %s: %s\n", folder, text);
+        re_LogAt(RE_LOG_WARNING, "mods: %s: %s\n", folder, text);
         return;
     }
     ModProblems* p = &s_problems[root];
@@ -202,7 +202,8 @@ void mods_Problem(const char* folder, const char* text)
     for (int i = 0; i < kept; i++)
         if (strcmp(p->text[i], cut) == 0)
             return;
-    re_Log("mods: %s: %s\n", s_roots[root], text);
+    const bool off = strncmp(text, "left out: ", 10) == 0 || strstr(text, "script is off") != NULL;
+    re_LogAt(off ? RE_LOG_ERROR : RE_LOG_WARNING, "mods: %s: %s\n", s_roots[root], text);
     if (p->count < PROBLEMS)
         strcpy(p->text[p->count], cut);
     else if (strncmp(cut, "left out: ", 10) == 0)

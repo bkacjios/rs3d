@@ -125,7 +125,7 @@ int ed_ExportArchive(void)
 
     FILE* h = fopen(inHdr, "rb");
     if (h == NULL) {
-        ed_SetStatus("export: %s not found", inHdr);
+        ed_SetProblem("export: %s not found", inHdr);
         return 0;
     }
     fseek(h, 0, SEEK_END);
@@ -140,7 +140,7 @@ int ed_ExportArchive(void)
     p.in = fopen(inDat, "rb");
     p.out = fopen(outDat, "wb");
     if (p.in == NULL || p.out == NULL) {
-        ed_SetStatus("export: cannot open %s", p.in ? outDat : inDat);
+        ed_SetProblem("export: cannot open %s", p.in ? outDat : inDat);
         if (p.in) fclose(p.in);
         if (p.out) fclose(p.out);
         free(hdr);
@@ -198,7 +198,7 @@ int ed_ExportArchive(void)
     }
     free(hdr);
     if (p.error) {
-        ed_SetStatus("export: failed writing %s", outDat);
+        ed_SetProblem("export: failed writing %s", outDat);
         return 0;
     }
     ed_SetStatus("exported %s with %d of the mod's files (used from the next start with -mod %s)", outDat, p.replaced,

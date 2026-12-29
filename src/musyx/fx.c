@@ -61,7 +61,7 @@ u32 __fastcall synthFXStart(u16 fxId, u8 vol, u8 pan)
 }
 RE_HOOK(0x0058ED9E, synthFXStart);
 
-#if defined(RE_ENHANCEMENTS) || defined(RE_SLAVE1)
+#ifdef RE_ENHANCEMENTS
 // Not original: at least n of them may play at once.
 void sndFXAtLeastVoices(u16 fxId, u8 n)
 {

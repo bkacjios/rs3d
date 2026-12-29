@@ -389,14 +389,8 @@ static void Bridge_DrawNabooIcon(HalTexInfo* tex)
 #include "frontend/tie_blueprints.h"
 #include "craft/tie_variants.h"
 
-// More icons, after the original's nine: Slave I and the mods' ships.
-enum { BR_ICON_SLAVE1 = 9,
-#ifdef RE_SLAVE1
-       BR_ICON_MODS = 10,
-#else
-       BR_ICON_MODS = 9,
-#endif
-       BR_ICONS_MAX = BR_ICON_MODS + MOD_SHIPS_MAX };
+// More icons, after the original's nine: the mods' ships.
+enum { BR_ICON_MODS = 9, BR_ICONS_MAX = BR_ICON_MODS + MOD_SHIPS_MAX };
 #define BR_ICONS (BR_ICON_MODS + modship_Count())
 static FontLayer s_tieLayers[BR_ICONS_MAX - 9];
 static u16 s_tieImages[BR_ICONS_MAX - 9];
@@ -412,10 +406,6 @@ static u32 Bridge_IconAt(u32 n)
     if (count == 0) {
         for (u32 i = 0; i < 9; i++) {
             order[count++] = (u8)i;
-#ifdef RE_SLAVE1
-            if (i == 8)
-                order[count++] = BR_ICON_SLAVE1;
-#endif
             count += modship_InOrder(kIconMission[i], &order[count], BR_ICON_MODS);
         }
     }
@@ -424,17 +414,13 @@ static u32 Bridge_IconAt(u32 n)
 
 static f32 Bridge_IconScale(u32 i, u32 axis)
 {
-    static const f32 slave1[2] = {1.0f, 0.87f};
-    return i >= BR_ICON_MODS ? modship_Get(i - BR_ICON_MODS)->levelSize[axis] : slave1[axis];
+    return modship_Get(i - BR_ICON_MODS)->levelSize[axis];
 }
 
 static u32 Bridge_IconMask(u32 crafts, u32 level)
 {
     u32 m = BR_CRAFT_MASK(crafts);
     const u32 ships = tie_ShipsFor(level);
-#ifdef RE_SLAVE1
-    if (ships & 1u << SHIP_ID_SLAVE1) m |= 1u << BR_ICON_SLAVE1;
-#endif
     for (u32 i = 0; i < modship_Count(); i++)
         if (ships & 1u << (TIEV_MOD_FIRST + i)) m |= 1u << (BR_ICON_MODS + i);
     return m;
@@ -443,15 +429,14 @@ static u32 Bridge_IconMask(u32 crafts, u32 level)
 // Puts one of them into a copy of the X-wing's picture (same size, 4 bits per pixel).
 static void Bridge_DrawTieIcon(HalTexInfo* tex, u32 icon)
 {
-    const bool mod = icon >= BR_ICON_MODS;
-    const u32 n = mod ? icon - BR_ICON_MODS : 0;
+    const u32 n = icon - BR_ICON_MODS;
     const char modName[6] = {'m', 'o', 'd', (char)('0' + n / 10), (char)('0' + n % 10), 0};
     if (tex->width != TIE_BLUEPRINT_W || tex->height != TIE_BLUEPRINT_H)
         return;
     u8* out = tex->mip[0];
     for (u32 y = 0; y < TIE_BLUEPRINT_H; y++) {
         for (u32 x = 0; x < TIE_BLUEPRINT_W; x++) {
-            char c = tie_BlueprintRow(mod ? TIEV_MOD_FIRST + n : SHIP_ID_SLAVE1, y)[x];
+            char c = tie_BlueprintRow(TIEV_MOD_FIRST + n, y)[x];
             u8 v = (u8)(c == '.' ? 0 : c <= '9' ? c - '0' : c - 'a' + 10);
             if (x & 1)
                 *out++ |= v;
@@ -459,7 +444,7 @@ static void Bridge_DrawTieIcon(HalTexInfo* tex, u32 icon)
                 *out = (u8)(v << 4);
         }
     }
-    memcpy(tex->name, mod ? modName : "slave", 6);  // was "xwing"
+    memcpy(tex->name, modName, 6);      // was "xwing"
 }
 
 // Place `slot` of `count` in two rows, for more icons than g_ShipSlotPos has.

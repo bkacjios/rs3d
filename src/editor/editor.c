@@ -80,6 +80,15 @@ void ed_SetStatus(const char* fmt, ...)
     re_Log("editor: %s\n", s_ed.status);
 }
 
+void ed_SetProblem(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(s_ed.status, sizeof s_ed.status, fmt, ap);
+    va_end(ap);
+    re_LogAt(RE_LOG_ERROR, "editor: %s\n", s_ed.status);
+}
+
 #ifdef RE_EDITOR_START
 static int HasWord(const char* cmd, const char* word)
 {
@@ -430,7 +439,7 @@ void editor_LevelLoaded(void)
     if (s_ed.mode == ED_EDIT) {
         if (newLevel) {
             if (!LoadDoc(level))
-                ed_SetStatus("lv_%c/dat could not be read", LevelChar(level));
+                ed_SetProblem("lv_%c/dat could not be read", LevelChar(level));
             else
                 ed_SetStatus("%s: %d actors", ed_LevelName(level), s_ed.doc.count[0]);
             if (s_ed.cam.speed == 0.0f) {
@@ -509,7 +518,7 @@ static int WriteDoc(const char* mod)
         ok &= fclose(f) == 0;
     free(bytes);
     if (!ok) {
-        ed_SetStatus("could not write %s", path);
+        ed_SetProblem("could not write %s", path);
         return 0;
     }
     if (ter_AnyEdited()) {   // the terrain beside it: "hmp"
@@ -522,7 +531,7 @@ static int WriteDoc(const char* mod)
             ok &= fclose(f) == 0;
         free(map);
         if (!ok)
-            ed_SetStatus("could not write %s", path);
+            ed_SetProblem("could not write %s", path);
     }
     return ok;
 }

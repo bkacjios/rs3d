@@ -55,6 +55,7 @@ static inline void Craft_PlayFoilSound(CraftVars* cv, s32 player, u16 fx2d, u16 
 
 #include "craft/scaled_throttle.h"
 #ifdef RE_ENHANCEMENTS
+void tie_ApplyNumbers(CraftVars* cv);       // interceptor.c: shields, guns and flight of tie_Variant()
 f32 Tie_Burst(CraftVars* cv, s32 player, f32 target, const ScaledThrottle* k, f32 dt);     // interceptor.c
 #endif
 

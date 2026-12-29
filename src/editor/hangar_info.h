@@ -21,7 +21,6 @@ typedef struct EdPlace {                // a HANGAR_PLACE_* (craft/mod_ships.h)
     float turnRate;                     // of the turn before the way out, 1 / seconds
     float camPos[3], camTarget[3];      // offRound: the camera leaves its way round for this
     int offRound, free, behindFalcon;
-    int own;                            // Slave I is there
 } EdPlace;
 
 typedef struct EdFit {                  // a ship at its place
@@ -44,12 +43,24 @@ typedef struct EdShip {                 // a ship.ini as the game reads it
 
 int  edhangar_NumPlaces(void);          // places are 1 .. this - 1
 void edhangar_Place(int place, EdPlace* out);
-const uint8_t* edhangar_OwnFile(const char* name, uint32_t* size);              // "slave1_HOB", "slave1_HMT"; NULL without it
 void edhangar_Sky(int level, const char** planet, float* scale, int* right);     // a mission's planet, and to which side ships leave
 
 // Ship slot (0 .. ED_SHIPS_MAX - 1) from the text of its ship.ini and its package's .HOB (NULL: not there).
 void edship_Read(int slot, const char* folder, const char* text, uint32_t size, const uint8_t* hob, uint32_t hobSize, EdShip* out);
 void edship_Fit(int count, EdFit* out); // the slots 0 .. count - 1 to their places, as when the hangar opens
+
+// The slot's ship.lua (craft/ship_script.h); it stays while the ship.ini is read again. text NULL: there is none.
+enum { ED_PARTS_MAX = 16 };
+typedef struct EdPose {                 // what it says of the ship in the hangar
+    int parts;
+    struct { char name[9]; float turn[3]; } part[ED_PARTS_MAX];     // degrees about x, y and z
+    float thrust;                       // less than 0: not said
+    float tilt, turn, lift, hover, shadow[2];
+} EdPose;
+void edship_SetScript(int slot, const char* folder, const char* text, uint32_t size);   // what it says goes to the Console
+int  edship_ScriptWorks(int slot);
+void edship_BeginScript(int slot);              // the hangar opens
+int  edship_Pose(int slot, float t, float scale, float y, EdPose* out);     // t: 0 parked .. 1 in the air, y: where it hangs. 0: no script
 
 // The settings a ship.ini can have.
 enum { EDKEY_TEXT, EDKEY_NUMBER, EDKEY_WHOLE, EDKEY_WORD, EDKEY_LINES, EDKEY_ICON };

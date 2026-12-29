@@ -251,7 +251,9 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 #include "main/frame_step.h"
 #include "world/world_map.h"
 #include "vr/vr.h"
-#include "craft/slave1.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#endif
 
 s32 g_FrameTicks = 1;
 
@@ -681,8 +683,8 @@ RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
 
 // 0046b8ee: creates each active player's craft object and its cockpit object, loading the
 // model packages first when the craft's model is not resident yet.
-#ifdef RE_SLAVE1
-s32 __cdecl Slave1_Handler(GameObj* obj, s16 msg, f32* data);   // naboo.c
+#ifdef RE_ENHANCEMENTS
+s32 __cdecl ModNaboo_Handler(GameObj* obj, s16 msg, f32* data);     // naboo.c
 #endif
 RE_FUNC(0x004705EB, u8,   __cdecl, Model_Exists, (const char* name));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
@@ -714,14 +716,14 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             return;
 
         char path[80];
-#ifdef RE_SLAVE1
-        const bool slave1 = craftType == 8 && g_Slave1Selected;
-        if (slave1 && !Model_Exists(SLAVE1_MODEL))
-            Model_LoadPackage(SLAVE1_MODEL, NULL, 1, 0x10000);
-        if (!slave1 && !Model_Exists(g_CraftNames[craftType])) {
-#else
-        if (!Model_Exists(g_CraftNames[craftType])) {
+#ifdef RE_ENHANCEMENTS
+        const ModShip* mod = modship_Flown(craftType);
+        if (mod != NULL) {
+            if (!Model_Exists(mod->model))
+                Model_LoadPackage(mod->package, NULL, 1, 0x10000);
+        } else
 #endif
+        if (!Model_Exists(g_CraftNames[craftType])) {
             const char* dir = (craftType == CRAFT_TIE) ? "imp_stuff" : "pl_crafts";
             CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
             if (craftType == CRAFT_VWING && (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CAR)))
@@ -730,18 +732,14 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             if (craftType == CRAFT_NABOO)
                 CRT_sprintf(path, "%s", g_CraftNames[craftType]);
 #endif
-#ifdef RE_ENHANCEMENTS
-            if (craftType == CRAFT_TIE)
-                CRT_strcpy(path, tie_Variant()->package);
-#endif
             Model_LoadPackage(path, craftType == CRAFT_NABOO ? ((void*)(uintptr_t)(g_NabooKey)) : NULL,
                               craftType != CRAFT_NABOO ? 1 : 0x8001, 0x10000);
         }
 
         f32 arg[8];
         arg[0] = (f32)p;
-#ifdef RE_SLAVE1
-        Obj_Create(slave1 ? (void*)Slave1_Handler : g_CraftCreateFns[craftType], arg, OBJF_NO_MEM, 100);
+#ifdef RE_ENHANCEMENTS
+        Obj_Create(mod != NULL && craftType == CRAFT_NABOO ? (void*)ModNaboo_Handler : g_CraftCreateFns[craftType], arg, OBJF_NO_MEM, 100);
 #else
         Obj_Create(g_CraftCreateFns[craftType], arg, OBJF_NO_MEM, 100);
 #endif

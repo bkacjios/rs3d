@@ -5,6 +5,7 @@
 #ifdef RE_ENHANCEMENTS
 #include "craft/tie_variants.h"
 #include "craft/mod_ships.h"
+#include "craft/scripted_ship.h"
 #include "craft/cockpit_view.h"
 #include "main/game.h"
 #include "main/renderfx.h"
@@ -43,6 +44,13 @@ void tie_AddCloudCarEngine(void* emitter, void* pos, void* vel, u32 lower, u8 vo
     enum { FX_CLOUD_CAR = 0x51, GROUP = 0x151 };    // of the others the game plays two at a time, the loudest
     sndFXAtLeastVoices(FX_CLOUD_CAR, 3);
     sndAddEmitterEx((SND_EMITTER*)emitter, pos, vel, 14.0f, 0.6f, 0xfu | lower, FX_CLOUD_CAR, GROUP, volume, 0);
+}
+
+void tie_AddShuttleEngine(void* emitter, void* pos, void* vel, u32 lower, u8 volume)
+{
+    enum { FX_SHUTTLE = 0x39, GROUP = 0x139 };      // the game plays this one once at a time, and the loudest of a group
+    sndFXAtLeastVoices(FX_SHUTTLE, 3);
+    sndAddEmitterEx((SND_EMITTER*)emitter, pos, vel, 14.0f, 0.4f, 0xfu | lower, FX_SHUTTLE, GROUP, volume, 0);
 }
 
 int tie_HasBombs(u32 craft)
@@ -95,6 +103,7 @@ void __cdecl Interceptor_Control(InterceptorVars* vars, f32 dt)
 #ifdef RE_ENHANCEMENTS
     if (tie_Variant()->guns == 2) {
         Craft_ControlScaled(Player_Craft(vars->player), vars->player, &vars->speedScale, dt, tie_Variant()->throttle);
+        scripted_Fly(Player_Craft(vars->player), dt);
         return;
     }
 #endif
@@ -305,6 +314,31 @@ static const CraftTuning kInterceptorTuning = {
     .unk_174 = 0.08f,
 };
 
+#ifdef RE_ENHANCEMENTS
+void tie_ApplyNumbers(CraftVars* cv)
+{
+    const TieVariant* v = tie_Variant();
+    const ScaledThrottle* k = v->throttle;
+    const ModShip* m = modship_Flown((u32)cv->craftType);
+    if (!(g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_LOW_HEALTH)))
+        cv->maxHealth = cv->health = (f32)v->shields;
+    cv->turnScale = v->turnScale;
+    cv->bankTurnGain = kInterceptorTuning.bankTurnGain;
+    cv->rollGain = kInterceptorTuning.rollGain;
+    if (m != NULL) {
+        cv->accelStep = m->thrust;
+        cv->decelStep = m->drag;
+        scripted_Begin(m);
+    }
+    cv->boostTimer = 0.0f;
+    cv->refireDelay = v->refire;
+    cv->refireDelayMulti = v->refireAll;
+    cv->speed = k->cruise;
+    cv->targetSpeed = k->cruise;
+    Craft_InitSpeed(k->minSpeed, k->cruise, k->maxSpeed, k->camDist, k->step, k->holdGain, cv);
+}
+#endif
+
 // 0x00417d30: TIE Interceptor setup: tuning, shields 50, throttle 2.25 .. 4.5 (cruise 3.375).
 void __cdecl Interceptor_Init(InterceptorVars* vars, s32 player, u16 status)
 {
@@ -315,19 +349,8 @@ void __cdecl Interceptor_Init(InterceptorVars* vars, s32 player, u16 status)
     vars->aimId = -1;
     Craft_InitSpeed(2.25f, 3.375f, 4.5f, 0.375f, 0.225f, 0.45f, cv);
 #ifdef RE_ENHANCEMENTS
-    if (tie_Variant()->guns == 2) {
-        const TieVariant* v = tie_Variant();
-        const ScaledThrottle* k = v->throttle;
-        if (!(g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_LOW_HEALTH)))
-            cv->maxHealth = cv->health = (f32)v->shields;
-        cv->turnScale = v->turnScale;
-        cv->boostTimer = 0.0f;
-        cv->refireDelay = v->refire;
-        cv->refireDelayMulti = v->refireAll;
-        cv->speed = k->cruise;
-        cv->targetSpeed = k->cruise;
-        Craft_InitSpeed(k->minSpeed, k->cruise, k->maxSpeed, k->camDist, k->step, k->holdGain, cv);
-    }
+    if (tie_Variant()->guns == 2)
+        tie_ApplyNumbers(cv);
 #endif
 }
 RE_HOOK(0x00417D30, Interceptor_Init);

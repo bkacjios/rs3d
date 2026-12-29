@@ -69,6 +69,7 @@ const char* ed_ArchiveDir(void);            // the folder of DATA.HDR / DATA.DAT
 // The models the level has loaded (the game finds an actor's model only among them); fn once for each.
 void ed_ForEachLoadedModel(void (*fn)(const char* name, void* ctx), void* ctx);
 void ed_SetStatus(const char* fmt, ...);
+void ed_SetProblem(const char* fmt, ...);      // the same for what did not work
 
 // actors
 void ed_ActorChanged(int kind, int index);  // its model or place changed: redo what is drawn

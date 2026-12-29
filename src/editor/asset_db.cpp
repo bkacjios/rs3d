@@ -17,6 +17,7 @@
 
 extern "C" const char* ed_ArchiveDir(void);    // editor_pack.c: the game's data folder (DATA/OUT)
 extern "C" void re_Log(const char* fmt, ...);
+extern "C" void re_LogAt(int level, const char* fmt, ...);     // 1: a warning (re/hook.h)
 #ifndef _WIN32
 extern "C" void linux_FilePath(char* out, const char* path);   // linux/files.c: the game's Windows path -> a path here
 #endif
@@ -97,7 +98,7 @@ void ReadArchive()
     FILE* h = OpenEither(dir, "DATA.HDR", "data.hdr", nullptr);
     FILE* d = OpenEither(dir, "DATA.DAT", "data.dat", &s_dat);
     if (!h || !d) {
-        re_Log("assets: no DATA.HDR / DATA.DAT in %s\n", dir.c_str());
+        re_LogAt(1, "assets: no DATA.HDR / DATA.DAT in %s\n", dir.c_str());
         if (h) fclose(h);
         if (d) fclose(d);
         return;
@@ -290,20 +291,8 @@ bool ReadGameFile(const std::string& group, const std::string& path, std::vector
     return false;
 }
 
-static std::map<std::string, std::vector<uint8_t>> s_builtIn;
-
-void AddBuiltIn(const std::string& path, const void* data, size_t size)
-{
-    s_builtIn[path].assign((const uint8_t*)data, (const uint8_t*)data + size);
-}
-
 bool ReadPath(const std::string& path, std::vector<uint8_t>& out)
 {
-    const auto own = s_builtIn.find(path);
-    if (own != s_builtIn.end()) {
-        out = own->second;
-        return true;
-    }
     if (path.compare(0, 5, "mods/") == 0) {
         for (size_t i = (Files(), s_numArchive); i < s_files.size(); i++)
             if (SameName(s_files[i].path, path))        // a ship.ini may write it in other letters than the disk
@@ -657,6 +646,8 @@ struct ModelReader {
             bone.name = nm != names.end() ? nm->second : parentBone < 0 ? m->name : "node_" + std::to_string(m->bones.size());
             memcpy(bone.rest, local.r, sizeof local.r);
             memcpy(bone.rest + 9, local.t, sizeof local.t);
+            for (int k = 0; k < 3; k++)
+                bone.pivot[k] = U32(b, o + 0x4c) & 1 ? F32(b, o + 0x50 + 4 * k) : 0;
             const int me = (int)m->bones.size();
             m->bones.push_back(bone);
             node = me;
@@ -753,7 +744,7 @@ const Package* GetPackage(const std::string& path)
     pk->path = path;
     ReadPackage(*pk);
     if (!pk->error.empty())
-        re_Log("assets: %s\n", pk->error.c_str());
+        re_LogAt(1, "assets: %s\n", pk->error.c_str());
     const Package* p = pk.get();
     s_packages[path] = std::move(pk);
     return p;
@@ -1044,6 +1035,20 @@ std::vector<std::string> ClipsOfModel(const std::string& model)
     return out;
 }
 
+static void MoveVertices(Model& m, const std::vector<Mtx>& world)     // one of each bone
+{
+    for (Batch& bt : m.batches)
+        for (Vertex& v : bt.verts) {
+            if (v.node >= world.size())
+                continue;
+            float p[3];
+            world[v.node].Apply(v.local, p);
+            v.pos[0] = -p[0];           // as the reader turns the game's axes
+            v.pos[1] = -p[1];
+            v.pos[2] = p[2];
+        }
+}
+
 Model PoseModel(const Model& m, const Clip& c, int track, float u)
 {
     Model out = m;
@@ -1065,16 +1070,45 @@ Model PoseModel(const Model& m, const Clip& c, int track, float u)
         }
         world[i] = m.bones[i].parent >= 0 ? Mul(world[(size_t)m.bones[i].parent], local) : local;
     }
-    for (Batch& bt : out.batches)
-        for (Vertex& v : bt.verts) {
-            if (v.node >= world.size())
-                continue;
-            float p[3];
-            world[v.node].Apply(v.local, p);
-            v.pos[0] = -p[0];           // as the reader turns the game's axes
-            v.pos[1] = -p[1];
-            v.pos[2] = p[2];
-        }
+    MoveVertices(out, world);
+    return out;
+}
+
+static Mtx Rotation(const float degrees[3])     // hal_MtxRotateX, then Y, then Z
+{
+    Mtx m;
+    for (int axis = 0; axis < 3; axis++) {
+        const float s = sinf(degrees[axis] / 57.29578f), c = cosf(degrees[axis] / 57.29578f);
+        const int a = axis == 0 ? 1 : 0, b = axis == 2 ? 1 : 2;
+        Mtx r;
+        r.r[a * 4] = r.r[b * 4] = c;
+        r.r[a * 3 + b] = axis == 1 ? s : -s;
+        r.r[b * 3 + a] = axis == 1 ? -s : s;
+        m = Mul(r, m);
+    }
+    return m;
+}
+
+Model TurnParts(const Model& m, const std::vector<PartTurn>& parts)
+{
+    Model out = m;
+    std::vector<Mtx> world(m.bones.size());
+    for (size_t i = 0; i < m.bones.size(); i++) {
+        Mtx local;
+        memcpy(local.r, m.bones[i].rest, sizeof local.r);
+        memcpy(local.t, m.bones[i].rest + 9, sizeof local.t);
+        for (const PartTurn& p : parts)
+            if (p.name == m.bones[i].name) {
+                Mtx to, back;
+                for (int k = 0; k < 3; k++) {
+                    to.t[k] = -m.bones[i].pivot[k];
+                    back.t[k] = m.bones[i].pivot[k];
+                }
+                local = Mul(local, Mul(back, Mul(Rotation(p.degrees), to)));
+            }
+        world[i] = m.bones[i].parent >= 0 ? Mul(world[(size_t)m.bones[i].parent], local) : local;
+    }
+    MoveVertices(out, world);
     return out;
 }
 
@@ -1360,7 +1394,7 @@ bool CanPlay()
         s_audioTried = true;
         s_audioOk = SDL_InitSubSystem(SDL_INIT_AUDIO);
         if (!s_audioOk)
-            re_Log("assets: no sound (%s)\n", SDL_GetError());
+            re_LogAt(1, "assets: no sound (%s)\n", SDL_GetError());
     }
     return s_audioOk;
 #else
@@ -1387,7 +1421,7 @@ void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key)
     const SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, rate};
     s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!s_stream) {
-        re_Log("assets: cannot play (%s)\n", SDL_GetError());
+        re_LogAt(1, "assets: cannot play (%s)\n", SDL_GetError());
         return;
     }
     s_pcm = pcm;

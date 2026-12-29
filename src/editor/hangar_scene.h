@@ -41,6 +41,7 @@ struct Instance {               // a model to be drawn
     V3 pos;
     bool lit = false;           // light from above, for the ships; the room has its light in its colours
     int ship = -1;              // Scene::ships
+    std::shared_ptr<const assets::Model> posed;     // in place of the package's
 };
 
 struct Mod {                    // a folder of mods/ that has a ship.ini
@@ -48,6 +49,7 @@ struct Mod {                    // a folder of mods/ that has a ship.ini
     std::string text, saved;    // the ship.ini as edited, and as it is on disk
     EdShip ship = {};
     EdFit fit = {};
+    bool hasScript = false;     // a ship.lua
     std::string package;        // the path for assets::GetPackage
     bool off = false;           // switched off on the game's mods page
 };
@@ -86,7 +88,9 @@ struct Scene {
     int outRight = 0;
 
     void Load();                            // the level, once
-    void LoadMods();                        // every ship.ini in mods/ (what was edited and not saved stays)
+    void LoadMods();                        // every ship.ini and ship.lua in mods/ (what was edited and not saved stays)
+    void ReadScript(int mod);               // its ship.lua again
+    void Begin() const;                     // the hangar opens: the scripts start anew
     void ReadMod(int mod);                  // after its text changed: read it again and place all ships
     void Place();
     void SetLevel(int level);
@@ -94,8 +98,9 @@ struct Scene {
     V3 PlacePos(int place) const;           // the middle of the place, on the floor
     int ShipOfMod(const std::string& folder) const; // -1
     void Instances(float seconds, std::vector<Instance>& out) const;    // everything but the ships
-    Instance ShipInstance(const Ship& s, V3 pos, V3 turn) const;
-    Instance ShadowInstance(const Ship& s, V3 pos, V3 turn) const;      // roughly as the game's, on the floor
+    // What its ship.lua says, false: it has none. out: how far it is on its way out, 0 parked .. 1 in the air. Once a frame.
+    bool Pose(const Ship& s, V3 pos, float out, EdPose& pose) const;
+    void ShipInstances(const Ship& s, V3 pos, V3 turn, const EdPose* pose, bool shadow, std::vector<Instance>& to) const;
 };
 
 const float FLOOR = 29.35f;
@@ -114,6 +119,7 @@ struct Director {
     void Go(const Scene& s, int place);     // by the game's way
     void TakeOff(const Scene& s, int ship);
     bool Step(const Scene& s, float dt);    // false: it stands still, or the take-off is over
+    float Out() const { return ship < 0 ? 0 : state == FLY_OUT ? flyT : 1; }    // of the ship that takes off, for Scene::Pose
     float progress = 0;                     // of the take-off, 0..1 roughly
 
 private:

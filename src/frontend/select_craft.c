@@ -7,6 +7,7 @@
 #include "frontend/hangar.h"
 #ifdef RE_ENHANCEMENTS
 #include "craft/tie_variants.h"
+#include "craft/scripted_ship.h"
 #endif
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
 #define HD_STATE     RE_GLOBAL(0x006486B0, u8)         // 0 init, 1 intro, 2 craft select, 3 craft shown, 4 falcon detour, 5 fly in, 6 turn, 7 take off, 8 leaving
@@ -26,7 +27,6 @@ static const f32 s_hangarSun[3] = {0.35f, 1.0f, 0.25f};
 #else
 #define HANGAR_SUN() ((void)0)
 #endif
-#include "craft/slave1.h"
 #include <stdio.h>
 
 RE_VAR(0x0064848C, FontFade *, g_HangarLabel);  // mission name fade at the top of the screen
@@ -212,7 +212,6 @@ RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 // hangar (Hangar_NextSel); for those that are not beside that way, the camera leaves it (Hangar_LeaveRound). Ships that have the same place
 // take turns there: down and up at a stop, up beside the interceptor. The original's ship comes first.
 enum { SEL_TIE = 7, SEL_CLOUD_CAR = 8, SEL_BOMBER = 9, SEL_SLAVE1 = 10, SEL_FREE = 11, SEL_COUNT = SEL_FREE + HANGAR_PLACES - HANGAR_PLACE_FREE };
-enum { SHIP_SLAVE1 };       // s_ships; the mods' from HANGAR_OWN_SHIPS on
 
 // From a place to the way out of the hangar.
 typedef struct HangarWay {
@@ -264,7 +263,7 @@ static const HangarPlace s_places[HANGAR_PLACES] = {
 };
 
 typedef struct HangarShip {
-    u8  variant;                // TIEV_*, SHIP_ID_SLAVE1 or a mod's
+    u8  variant;                // TIEV_MOD_FIRST and on
     u8  craft;                  // CRAFT_*
     const char* label;          // "+model"
     u8  place;                  // HANGAR_PLACE_*
@@ -274,18 +273,9 @@ typedef struct HangarShip {
     u16 fx;                     // engine
     HangarWay way;              // of its place (Hangar_PlaceShips)
 } HangarShip;
-static HangarShip s_ships[HANGAR_SHIPS_MAX] = {
-#ifdef RE_SLAVE1
-    {SHIP_ID_SLAVE1, CRAFT_NABOO, "+" SLAVE1_MODEL, HANGAR_PLACE_SLAVE1, 28.4f, 0.25f, 6.0f, 6.6f, SHADOW_BLOB, 0x39},
-#endif
-};
-#ifdef RE_SLAVE1
-static f32 s_slave1Rise;                // 0 lies on its back, 1 upright
-static f32 s_slave1Thrust;              // of the engines, 0..1: they light up before it lifts off
-#define SLAVE1_PARKED_TURN -129.0f       // from the way it flies out: lying there, it shows the camera its cockpit and side, not its belly
-static f32 s_slave1Turn;                // of that, what is left
-static f32 s_slave1Drop;                // from the entry's height to where it lies on the floor
-#endif
+static HangarShip s_ships[HANGAR_SHIPS_MAX];             // those of modship_Get, in its order
+static ShipPose s_shipPose[HANGAR_SHIPS_MAX];           // of their scripts
+static f32 s_shipOut[HANGAR_SHIPS_MAX];                 // how far each is on its way out: 0 parked .. 1 in the air
 static StaticActor s_shipActor[HANGAR_SHIPS_MAX];
 static u16 s_shipEntry[HANGAR_SHIPS_MAX];
 static f32 s_shipLightY[HANGAR_SHIPS_MAX];
@@ -309,18 +299,10 @@ static const HangarShip* Hangar_Ship(u32 entry)
 static u8 Hangar_Kind(u32 entry) { return Hangar_Ship(entry) ? Hangar_Ship(entry)->craft : HANGAR_ENTRY_KIND[entry]; }
 static const char* Hangar_ShipPackage(const HangarShip* ship)
 {
-#ifdef RE_SLAVE1
-    if (ship->variant == SHIP_ID_SLAVE1)
-        return SLAVE1_MODEL;
-#endif
     return tie_VariantInfo(ship->variant)->package;
 }
 static char* Hangar_ShipTitle(const HangarShip* ship)
 {
-#ifdef RE_SLAVE1
-    if (ship->variant == SHIP_ID_SLAVE1)
-        return (char*)"SLAVE I";
-#endif
     return (char*)tie_VariantInfo(ship->variant)->title;
 }
 // The entry of the original's ship at a place, 0 for the places it does not have.
@@ -432,23 +414,24 @@ static void Hangar_FitShip(HangarShip* s, const ModShip* m, bool usable, u8 coun
         s->place = usable ? (u8)Hangar_FindPlace(m->reach * m->scale, count) : HANGAR_PLACE_CENTRE;
         count[s->place] += usable;
     }
-    // One that is too large for its place is shown smaller, and none stands in the floor.
+    // One that is too large for its place is shown smaller, and none stands in the floor; but a script puts its ship where it wants.
+    const bool scripted = shipscript_Works(m->script);
     const f32 room = s_places[s->place].reach, tall = (m->above + m->below) * s->scale;
     if (m->reach * s->scale > room)
         s->scale = room / m->reach;
-    if (s->place != HANGAR_PLACE_FALCON && tall > 0.0f && (m->above + m->below) * s->scale > 4.4f)
+    if (!scripted && s->place != HANGAR_PLACE_FALCON && tall > 0.0f && (m->above + m->below) * s->scale > 4.4f)
         s->scale = 4.4f / (m->above + m->below);
     s->lightX = m->shadow[0] * (s->scale / m->scale);
     s->lightZ = m->shadow[1] * (s->scale / m->scale);
     s->y = m->height > 0.0f ? m->height : 28.44f - m->below * s->scale;     // as high above the floor as the TIEs
-    if (s->y > 29.25f - m->below * s->scale)
+    if (!scripted && s->y > 29.25f - m->below * s->scale)
         s->y = 29.25f - m->below * s->scale;
 }
 
 // When the hangar opens; s_shipsHere is known, and which of the original's ships are there.
 static void Hangar_PlaceShips(void)
 {
-    static const u8 engines[] = {0xe, 0x11, 0xf, 0x12, 0x13, 0x2e, 7, 7, 0x6f, 0x51};   // of the crafts, as Hangar_Init has them, and ENGINE_CLOUD_CAR
+    static const u8 engines[] = {0xe, 0x11, 0xf, 0x12, 0x13, 0x2e, 7, 7, 0x6f, 0x51, 0x39};     // of the crafts, as Hangar_Init has them, and ENGINE_*
     u8 count[HANGAR_PLACES] = {};
     // All mods' ships that work get a place, here or not, so that one does not stand elsewhere on another level.
     for (u32 i = 0; i < modship_Count(); i++)
@@ -456,10 +439,13 @@ static void Hangar_PlaceShips(void)
             count[modship_Get(i)->place]++;
     for (u32 i = 0; i < modship_Count(); i++) {
         const ModShip* m = modship_Get(i);
-        HangarShip* s = &s_ships[HANGAR_OWN_SHIPS + i];
-        *s = (HangarShip){.variant = (u8)(TIEV_MOD_FIRST + i), .craft = CRAFT_TIE, .label = m->label, .shadow = m->v.shadowType,
+        HangarShip* s = &s_ships[i];
+        *s = (HangarShip){.variant = (u8)(TIEV_MOD_FIRST + i), .craft = m->craft, .label = m->label, .shadow = m->v.shadowType,
             .fx = engines[m->v.soundCraft]};
         Hangar_FitShip(s, m, modship_Usable(i), count);
+        s_shipPose[i] = k_shipPose;
+        s_shipOut[i] = 0.0f;
+        scripted_Begin(m);
     }
     for (u32 i = 0; i < HANGAR_SHIPS; i++) {
         s_ships[i].way = s_places[s_ships[i].place].way;
@@ -524,32 +510,16 @@ static void Hangar_NoteVariant(void)
 {
     const u32 sel = g_HangarSelected;
     const HangarShip* ship = Hangar_ShipAt(sel);
-    g_TieVariant = ship && ship->craft == CRAFT_TIE ? ship->variant : TIEV_INTERCEPTOR;
-    u8 shown = g_TieVariant;
-#ifdef RE_SLAVE1
-    g_Slave1Selected = ship == &s_ships[SHIP_SLAVE1];       // for the line; Frontend_SelectCraft sets it for the mission
-    if (g_Slave1Selected)
-        shown = SHIP_ID_SLAVE1;
-#endif
-    if (shown != s_shownVariant) {
-        s_shownVariant = shown;
+    g_TieVariant = ship ? ship->variant : TIEV_INTERCEPTOR;
+    if (g_TieVariant != s_shownVariant) {
+        s_shownVariant = g_TieVariant;
         g_HangarLabelCraft = 0xff;      // set it again
     }
 }
 
-#ifdef RE_SLAVE1
-bool Hangar_Slave1Shown(void)       // the one flown out
-{
-    return Hangar_Ship(g_HangarPlayerEntry) == &s_ships[SHIP_SLAVE1];
-}
-#endif
-
 // What is said about the ships that the game itself says nothing about, if the player has the lines (Speech.c). In the
-// order of LINES in tools/extract/leader_speech.py; those after these are named by the ship.ini of the mods.
-enum { LINE_SLAVE1 = SPEECH_EXTRA, LINE_NABOO = LINE_SLAVE1 + 2 };
-#ifdef RE_SLAVE1
-static s16 s_linesSlave1[] = {LINE_SLAVE1, LINE_SLAVE1 + 1, -1};
-#endif
+// order of LINES in tools/extract/leader_speech.py; the others there are named by the ship.ini of the mods.
+enum { LINE_NABOO = SPEECH_EXTRA + 2 };
 static s16 s_linesNaboo[] = {LINE_NABOO, LINE_NABOO + 1, -1};
 
 #define Hangar_ShownEntry()     Hangar_EntryOf(g_HangarSelected)
@@ -560,12 +530,8 @@ static s16* Hangar_ExtraLines(u32 entry)    // NULL: none
     s16* lines = NULL;
     if (ship == NULL)
         lines = HANGAR_ENTRY_KIND[entry] == CRAFT_NABOO ? s_linesNaboo : NULL;
-#ifdef RE_SLAVE1
-    else if (ship == &s_ships[SHIP_SLAVE1])
-        lines = s_linesSlave1;
-#endif
     else
-        lines = modship_Get((u32)(ship - s_ships) - HANGAR_OWN_SHIPS)->lines;
+        lines = modship_Get((u32)(ship - s_ships))->lines;
     return lines != NULL && lines[0] >= 0 && Speech_HasExtra(lines[0]) ? lines : NULL;
 }
 #else
@@ -801,15 +767,16 @@ void __cdecl Hangar_UpdateLights(void)
         sizeZ = HANGAR_LIGHT_SIZE[i * 3 + 2];
         }
         pos[1] = 29.35f;
-#ifdef RE_SLAVE1
-        if (Hangar_Ship(idx) == &s_ships[SHIP_SLAVE1])
-            sizeZ *= 1.0f - 0.48f * s_slave1Rise;
+#ifdef RE_ENHANCEMENTS
+        const ShipPose* pose = i >= 8 ? &s_shipPose[i - 8] : &k_shipPose;
+        sizeX *= pose->shadowW;
+        sizeZ *= pose->shadowL;
 #endif
         hal_MtxSetScale(&node->local, sizeX, 1.0f, sizeZ);
         hal_MtxRotateZ(&node->local, -ent->rot.z);
-#ifdef RE_SLAVE1
-        if (Hangar_Ship(idx) == &s_ships[SHIP_SLAVE1])
-            hal_MtxRotateY(&node->local, s_slave1Turn);
+#ifdef RE_ENHANCEMENTS
+        if (pose->turn != 0.0f)
+            hal_MtxRotateY(&node->local, pose->turn);
 #endif
         hal_MtxRotateY(&node->local, (f32)((double)ent->rot.y + (double)180.0f));
         hal_MtxAddTranslation(&node->local, pos[0], pos[1], pos[2]);
@@ -950,41 +917,26 @@ RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
 #define g_HangarDriftB      RE_GLOBAL(0x006484B0, u16)
 #define g_HangarOptEntryA   RE_GLOBAL(0x006485DC, u16)   // entry shown only while g_HangarOptionA
 
-#ifdef RE_SLAVE1
-// Slave I lies on its back, with the engines to the floor, and turns upright as it lifts off; the wings stay level with the
-// floor. Turns the matrix (before the entry's own rotation) and returns the height to add to the entry's, so that the ship
-// neither floats nor sinks into the floor.
-static f32 Hangar_PoseSlave1(HangarEntry* e, HalMatrix* m)
+#ifdef RE_ENHANCEMENTS
+// What the ship's script says of it, NULL if it has none. It turns the matrix before the entry's own turn.
+static const ShipPose* Hangar_PoseShip(HangarEntry* e, u32 entry, HalMatrix* m)
 {
-    const u8 state = Hangar_Slave1Shown() ? HD_STATE : 0;       // it stays where it is while another one flies out
-    f32 drop = 0.0f;
-    if (state < 5) {
-        s_slave1Rise = 0.0f;
-        s_slave1Thrust = 0.0f;
-        s_slave1Turn = SLAVE1_PARKED_TURN;
-    } else if (state == 5) {
-        s_slave1Thrust = g_HangarFlyT < 0.25f ? g_HangarFlyT * 4.0f : 1.0f;
-        f32 t = (g_HangarFlyT - 0.25f) / 0.75f;   // lift-off, 0..1 in 3.5 s
-        drop = s_slave1Drop * (1.0f - Math_SmoothStep(g_HangarFlyT));
-        s_slave1Rise = t > 0.0f ? Math_SmoothStep(t < 1.0f ? t : 1.0f) : 0.0f;
-        t = (g_HangarFlyT - 0.2f) / 0.75f;      // it turns to its way out meanwhile
-        s_slave1Turn = SLAVE1_PARKED_TURN * (1.0f - (t > 0.0f ? Math_SmoothStep(t < 1.0f ? t : 1.0f) : 0.0f));
-    } else if (state < 8) {
-        s_slave1Rise = s_slave1Thrust = 1.0f;
-        s_slave1Turn = 0.0f;
-    }
-    const f32 tilt = 90.0f * (1.0f - s_slave1Rise);
-    hal_MtxRotateX(m, tilt);
-    hal_MtxRotateY(m, s_slave1Turn);
-    Slave1_SetWings(e->Inst, tilt, tilt);
-
-    const f32 tail = ((const ModelDef*)e->Inst->def)->boxMax.y;   // the model's lowest point when upright; the engines reach 5.55 to the back
-    const f32 rad = tilt / 57.29578f;
-    const f32 below = (tail * (f32)crt_sin(1.5707964f - rad) + 5.55f * (f32)crt_sin(rad)) * e->scale;
-    const f32 room = 29.35f - (0.02f + 0.35f * s_slave1Rise) - below - e->pos.y;
+    const HangarShip* ship = Hangar_Ship(entry);
+    if (ship == NULL || !Hangar_ShipHere(ship))
+        return NULL;
+    const u32 i = (u32)(ship - s_ships);
+    const ModShip* mod = modship_Get(i);
+    if (!mod->hasScript)
+        return NULL;
+    const u8 state = entry == g_HangarPlayerEntry ? HD_STATE : 0;       // it stays where it is while another one flies out
     if (state < 5)
-        s_slave1Drop = drop = room;
-    return room < drop ? room : drop;
+        s_shipOut[i] = 0.0f;
+    else if (state < 8)
+        s_shipOut[i] = state == 5 ? (g_HangarFlyT < 1.0f ? g_HangarFlyT : 1.0f) : 1.0f;
+    scripted_Hangar(mod, e->Inst, s_shipOut[i], e->scale, e->pos.y, &s_shipPose[i]);
+    hal_MtxRotateX(m, s_shipPose[i].tilt);
+    hal_MtxRotateY(m, s_shipPose[i].turn);
+    return &s_shipPose[i];
 }
 #endif
 
@@ -1002,11 +954,8 @@ void __cdecl Hangar_DrawObjects(void)
         e->prevPos.z = e->pos.z;
         f32 scale = e->scale;
         hal_MtxSetScale(m, scale, scale, scale);
-#ifdef RE_SLAVE1
-        f32 lift = 0.0f;
-        const bool slave1 = Hangar_Ship(i) == &s_ships[SHIP_SLAVE1] && Hangar_ShipHere(&s_ships[SHIP_SLAVE1]);
-        if (slave1)
-            lift = Hangar_PoseSlave1(e, m);
+#ifdef RE_ENHANCEMENTS
+        const ShipPose* pose = Hangar_PoseShip(e, i, m);
 #endif
         if (e->routeTime > 0.0f) {
             if (!(flags & HANGARF_CRAFT)) {
@@ -1022,9 +971,9 @@ void __cdecl Hangar_DrawObjects(void)
                                       e->routeLean, e->scale, t);
             } else {
                 f32 amp = (i == g_HangarPlayerEntry) ? g_HangarWobble : 0.5f;
-#ifdef RE_SLAVE1
-                if (slave1)
-                    amp *= s_slave1Rise;   // it does not hover while it lies on the floor
+#ifdef RE_ENHANCEMENTS
+                if (pose)
+                    amp *= pose->hover;
 #endif
                 if (flags & HANGARF_WOBBLE) {
                     hal_MtxRotateZ(m, (f32)(crt_sin((double)g_HangarClock / (double)9.0f) * (double)amp));
@@ -1051,8 +1000,8 @@ void __cdecl Hangar_DrawObjects(void)
             hal_MtxRotateY(m, e->rot.y);
             hal_MtxRotateZ(m, e->rot.z);
         }
-#ifdef RE_SLAVE1
-        hal_MtxAddTranslation(m, e->pos.x, e->pos.y + lift, e->pos.z);
+#ifdef RE_ENHANCEMENTS
+        hal_MtxAddTranslation(m, e->pos.x, e->pos.y + (pose ? pose->lift : 0.0f), e->pos.z);
 #else
         hal_MtxAddTranslation(m, e->pos.x, e->pos.y, e->pos.z);
 #endif
@@ -1063,10 +1012,6 @@ void __cdecl Hangar_DrawObjects(void)
             if (flags & HANGARF_GLOW)
 #endif
                 Glow_Draw(e->glow, g_HangarEye, (i == g_HangarPlayerEntry) ? g_HangarPlayerGlow : 3.0f);
-#ifdef RE_SLAVE1
-            if (slave1)
-                Slave1_SetThrust(e->Inst, s_slave1Thrust);   // off while it is parked
-#endif
             if (e->sound.flags != 0) {
                 u16 pitch = e->pitch;
                 sndFXPitchBend(sndCheckEmitter(&e->sound), pitch);
@@ -1586,13 +1531,11 @@ enter5:   // 00443be2 .. leave the craft pick: fly the camera to the craft, swit
     if (Hangar_Ship(HD_PLAYER)) {
         HangarEntry* e = HD_ENT(HD_PLAYER);
         const u32 lower = tie_VariantInfo(Hangar_Ship(HD_PLAYER)->variant)->soundFlags;
-#ifdef RE_SLAVE1
-        if (Hangar_Slave1Shown()) {
-            e->volume = SLAVE1_ENGINE_VOL_HANGAR;
-            Slave1_AddEngine(&e->sound, &e->pos, &e->vel, SLAVE1_ENGINE_VOL_HANGAR);
-        } else
-#endif
-        if (tie_VariantInfo(Hangar_Ship(HD_PLAYER)->variant)->soundCraft == ENGINE_CLOUD_CAR) {
+        const u8 engine = tie_VariantInfo(Hangar_Ship(HD_PLAYER)->variant)->soundCraft;
+        if (engine == ENGINE_SHUTTLE) {
+            e->volume = SHUTTLE_ENGINE_VOL_HANGAR;
+            tie_AddShuttleEngine(&e->sound, &e->pos, &e->vel, lower, SHUTTLE_ENGINE_VOL_HANGAR);
+        } else if (engine == ENGINE_CLOUD_CAR) {
             e->volume = CLOUD_CAR_ENGINE_VOL_HANGAR;
             tie_AddCloudCarEngine(&e->sound, &e->pos, &e->vel, lower, CLOUD_CAR_ENGINE_VOL_HANGAR);
         } else
@@ -2274,15 +2217,12 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     for (u32 i = 0; i < HANGAR_SHIPS; i++) {
         Hangar_InitList(&HI_ENT(s_shipEntry[i])->shadow, (u16)g_ShadowMaterials[s_ships[i].shadow], (const u8*)g_HangarShadowColour);
         s_shipLightY[i] = 0.0f;
+        if (Hangar_ShipHere(&s_ships[i]) && modship_Get(i)->hasScript) {
+            HangarEntry* e = HI_ENT(s_shipEntry[i]);
+            e->glow = Glow_Create(e->Inst);
+            e->flags |= HANGARF_GLOW;
+        }
     }
-#ifdef RE_SLAVE1
-    s_slave1Rise = s_slave1Thrust = 0.0f;
-    if (Hangar_ShipHere(&s_ships[SHIP_SLAVE1])) {
-        HangarEntry* e = HI_ENT(s_shipEntry[SHIP_SLAVE1]);
-        e->glow = Glow_Create(e->Inst);
-        e->flags |= HANGARF_GLOW;
-    }
-#endif
 #endif
     Font_LoadEffectMaterials(0);
     Font_Load(g_HangarPool, 0, 3, 0x80);
@@ -2335,7 +2275,7 @@ void hangar_EdPlace(u32 place, EdPlace* out)
     const u32 game = Hangar_GameEntry(place);
     *out = (EdPlace){.name = modship_EdPlaceName(place), .actor = actors[game], .reach = p->reach, .tab = p->tab, .tabTarget = p->tabTarget,
         .seconds = p->way.seconds, .offRound = p->way.camPos[1] > 0.0f, .free = place >= HANGAR_PLACE_FREE,
-        .behindFalcon = place == s_rows[0] || place == s_rows[1] || place == s_rows[2], .own = HANGAR_OWN_SHIPS && place == HANGAR_PLACE_SLAVE1};
+        .behindFalcon = place == s_rows[0] || place == s_rows[1] || place == s_rows[2]};
     memcpy(out->keys, p->way.keys, sizeof out->keys);
     memcpy(out->times, p->way.times, sizeof out->times);
     memcpy(out->camPos, p->way.camPos, sizeof out->camPos);

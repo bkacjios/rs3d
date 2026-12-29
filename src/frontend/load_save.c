@@ -6,7 +6,7 @@
 #include "Libs/insane/source/clami/value.h"
 #ifdef RE_ENHANCEMENTS
 #include "craft/tie_variants.h"
-#include "craft/slave1.h"
+#include "craft/mod_ships.h"
 #endif
 
 #define g_ProfileOwnerId   RE_GLOBAL(0x00704964, u8)
@@ -72,8 +72,8 @@ u8 __cdecl Craft_GetSecondaryAmmo(u8 craft, s8 weapon)
         case CRAFT_TIE: return 8;
 #endif
         case CRAFT_T16: return 0xff;
-#ifdef RE_SLAVE1
-        case CRAFT_NABOO: return g_Slave1Selected ? 6 : 10;     // the V-wing's cluster missiles
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_NABOO: return modship_Flown(CRAFT_NABOO) ? tie_Variant()->ammo : 10;
 #else
         case CRAFT_NABOO: return 10;
 #endif

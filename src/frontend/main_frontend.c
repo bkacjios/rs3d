@@ -3,7 +3,6 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\main_frontend.c.
 #include "frontend/common.h"
 #include "vr/vr.h"
-#include "craft/slave1.h"
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
 #ifdef RE_ENHANCEMENTS
@@ -106,19 +105,13 @@ static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
 #ifdef RE_ENHANCEMENTS
 u32 __cdecl Level_GetCraftMask(u32 level);
 
-// Slave I has a passcode and may go where the Naboo starfighter may, unlocked or not; a mod's ship says both itself, and goes where the
-// interceptor may whether that is unlocked or not.
+// A mod's ship says itself which passcode it needs and whose missions it may fly; it goes where the interceptor or the Naboo starfighter
+// may whether that is unlocked or not.
 u32 tie_ShipsFor(u32 level)
 {
     const u32 crafts = CraftMaskLevelRestrictions(CRAFTBIT_TIE | CRAFTBIT_NABOO, level) |
                        (Level_GetCraftMask(level) & ~(u32)(CRAFTBIT_TIE | CRAFTBIT_NABOO));
-    u32 m = 0;
-#ifdef RE_SLAVE1
-    if (CHEAT_ON(CHEAT_SLAVE1) && (crafts & CRAFTBIT_NABOO))
-        m |= 1u << SHIP_ID_SLAVE1;
-#endif
-    m |= modship_Here(crafts);
-    return m;
+    return modship_Here(crafts);
 }
 #endif
 
@@ -187,8 +180,8 @@ u32 __cdecl Craft_GetSecondaryWeapon(s8 level, s8 craft, u32 player)
         case CRAFT_TIE: weapon = -1; break;
 #endif
         case CRAFT_T16: weapon = -1; break;
-#ifdef RE_SLAVE1
-        case CRAFT_NABOO: weapon = g_Slave1Selected ? SECONDARY_CLUSTER : SECONDARY_HOMING_TORPEDO; break;
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_NABOO: weapon = modship_Flown(CRAFT_NABOO) ? tie_Variant()->secondary : SECONDARY_HOMING_TORPEDO; break;
 #else
         case CRAFT_NABOO: weapon = SECONDARY_HOMING_TORPEDO; break;
 #endif
@@ -243,9 +236,6 @@ RE_FUNC(0x0045B880, void, __cdecl, Ending_Run, (u8 arg0));
 RE_FUNC(0x004413D5, void, __cdecl, Hangar_Init, (u8 a, s8 level, u32 craftMask, u8 index));
 RE_FUNC(0x00443070, u32, __cdecl, Hangar_Run, (u8 index));
 RE_FUNC(0x004435E3, void, __cdecl, Hangar_Shutdown, (void));
-#ifdef RE_SLAVE1
-bool Hangar_Slave1Shown(void);   // select_craft.c
-#endif
 RE_FUNC(0x00447680, void, __cdecl, Bridge_Init, (u8 curLevel, u32 firstMask, u32 lastMask));
 RE_FUNC(0x00447F9F, s32, __cdecl, Bridge_Run, (void));
 RE_FUNC(0x0044828A, void, __cdecl, Bridge_Shutdown, (void));
@@ -318,9 +308,6 @@ static void Frontend_StartDemo()
     g_GameInfo.level = g_DemoLevelTable[g_GameInfo.demoIndex];
     g_GameInfo.craft = (u8)g_LevelDefaultCraft[g_GameInfo.level];
     g_GameInfo.difficulty = 0;
-#ifdef RE_SLAVE1
-    g_Slave1Selected = false;
-#endif
 }
 
 // 0043c97e: level select (the "bridge"). The player may pick levels up to the highest unlocked one
@@ -368,9 +355,6 @@ bool __cdecl Frontend_SelectCraft(GameInfo* info, u8 level, u32 index)
     Hangar_Shutdown();
     if (r != 0xfffffe)
         info->craft = (u8)r;
-#ifdef RE_SLAVE1
-    g_Slave1Selected = r == 8 && Hangar_Slave1Shown();
-#endif
     return r != 0xfffffe;
 }
 RE_HOOK(0x0043CAB5, Frontend_SelectCraft);

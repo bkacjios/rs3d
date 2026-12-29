@@ -192,23 +192,6 @@ void Scene::Load()
         if (place || w != routes.end())
             room.erase(room.begin() + (long)i);
     }
-    // Slave I, which is part of the game where the build has it
-    uint32_t hobSize = 0, hmtSize = 0;
-    const uint8_t *hob = edhangar_OwnFile("slave1_HOB", &hobSize), *hmt = edhangar_OwnFile("slave1_HMT", &hmtSize);
-    if (hob && hmt) {
-        assets::AddBuiltIn("slave1_HOB", hob, hobSize);
-        assets::AddBuiltIn("slave1_HMT", hmt, hmtSize);
-    }
-    for (int p = 1; p < (int)places.size(); p++)
-        if (places[(size_t)p].own && hob && hmt) {
-            Ship s;
-            s.place = p;
-            s.title = "SLAVE I";
-            s.pkg = assets::GetPackage("slave1");
-            s.model = FindModel(s.pkg, "slave1");
-            s.scale = 0.25f;
-            ships.push_back(s);
-        }
     std::sort(ships.begin(), ships.end(), [](const Ship& a, const Ship& b) { return a.place < b.place; });
     SetLevel(level);
 }
@@ -240,9 +223,27 @@ void Scene::LoadMods()
         m.off = mods_IsOff(folder.c_str()) != 0;
         mods.push_back(std::move(m));
     }
+    for (int i = 0; i < ED_SHIPS_MAX; i++)          // the slots are others now
+        ReadScript(i);
     for (int i = 0; i < (int)mods.size(); i++)
         ReadMod(i);
     Place();
+}
+
+void Scene::ReadScript(int i)
+{
+    std::vector<uint8_t> lua;
+    const bool there = i < (int)mods.size() && assets::ReadPath("mods/" + mods[(size_t)i].folder + "/ship.lua", lua);
+    if (i < (int)mods.size())
+        mods[(size_t)i].hasScript = there;
+    lua.push_back(0);
+    edship_SetScript(i, there ? mods[(size_t)i].folder.c_str() : "", there ? (const char*)lua.data() : nullptr, (uint32_t)lua.size() - 1);
+}
+
+void Scene::Begin() const
+{
+    for (int i = 0; i < (int)mods.size(); i++)
+        edship_BeginScript(i);
 }
 
 void Scene::ReadMod(int i)
@@ -324,11 +325,6 @@ void Scene::Place()
             const assets::Model& m = s.pkg->models[(size_t)s.model];
             s.reach = std::max({-m.lo[0], m.hi[0], -m.lo[2], m.hi[2]}) * s.scale;
         }
-        if (s.mod < 0 && p.own) {               // Slave I lies on its back
-            const assets::Model& m = s.pkg->models[(size_t)s.model];
-            s.turn.x += 90;
-            s.rest.y = FLOOR - 0.02f - std::max(0.0f, m.hi[2] < -m.lo[2] ? -m.lo[2] : m.hi[2]) * s.scale;
-        }
     }
     for (int p = 1; p < (int)places.size(); p++) {
         const std::vector<int> on = ShipsOn(p);
@@ -364,7 +360,7 @@ int Scene::ShipOfMod(const std::string& folder) const
     return -1;
 }
 
-Instance Scene::ShipInstance(const Ship& s, V3 pos, V3 turn) const
+static Instance ShipInstance(const Ship& s, V3 pos, V3 turn)
 {
     Instance in;
     in.pkg = s.pkg;
@@ -372,11 +368,11 @@ Instance Scene::ShipInstance(const Ship& s, V3 pos, V3 turn) const
     in.turn = Mul(RotY(turn.y), Mul(RotX(turn.x), Mul(RotZ(turn.z), Scale(s.scale))));
     in.pos = pos;
     in.lit = true;
-    in.ship = (int)(&s - ships.data());
     return in;
 }
 
-Instance Scene::ShadowInstance(const Ship& s, V3 pos, V3 turn) const
+// Roughly as the game's, on the floor. fit: of a mod's ship.
+static Instance ShadowInstance(const Ship& s, const EdFit* fit, V3 pos, V3 turn)
 {
     static assets::Package pkg;         // a square with a round dark patch, 1 x 1
     if (pkg.models.empty()) {
@@ -404,9 +400,9 @@ Instance Scene::ShadowInstance(const Ship& s, V3 pos, V3 turn) const
         pkg.models.push_back(m);
     }
     float w = s.reach * 2, l = s.reach * 2;
-    if (s.mod >= 0) {
-        w = mods[(size_t)s.mod].fit.shadow[0] * 1.3f;       // the game's picture has less of an edge
-        l = mods[(size_t)s.mod].fit.shadow[1] * 1.3f;
+    if (fit) {
+        w = fit->shadow[0] * 1.3f;          // the game's picture has less of an edge
+        l = fit->shadow[1] * 1.3f;
     } else if (s.pkg && s.model >= 0) {
         const assets::Model& m = s.pkg->models[(size_t)s.model];
         w = (m.hi[0] - m.lo[0]) * s.scale * 1.1f;
@@ -418,6 +414,69 @@ Instance Scene::ShadowInstance(const Ship& s, V3 pos, V3 turn) const
     in.turn = Mul(RotY(turn.y), {{w, 0, 0, 0, 1, 0, 0, 0, l}});
     in.pos = {pos.x, FLOOR - 0.03f, pos.z};
     return in;
+}
+
+// How far the engines burn, as SetThrust does it (craft/scripted_ship.c): the quads of eng_a are halos, those of eng_b flames, whose first
+// two corners are at the engine. The reader makes two triangles of a quad: its corners 0 1 2 and 0 2 3.
+static void Burn(assets::Model& m, float thrust)
+{
+    int halo = -1, flame = -1;
+    for (size_t i = 0; i < m.bones.size(); i++) {
+        if (m.bones[i].name == "eng_a")
+            halo = (int)i;
+        if (m.bones[i].name == "eng_b")
+            flame = (int)i;
+    }
+    for (assets::Batch& b : m.batches)
+        for (size_t i = 0; i + 5 < b.verts.size(); i += 3) {
+            const int node = b.verts[i].node;
+            if (node != halo && node != flame)
+                continue;
+            const float size = thrust <= 0 ? 0 : node == halo ? 0.6f + 0.4f * thrust : thrust;
+            float q[4][3];
+            for (int k = 0; k < 4; k++)
+                memcpy(q[k], b.verts[i + (size_t)(k < 3 ? k : 5)].local, sizeof q[k]);
+            for (int k = 0; k < 6; k++) {
+                const int corner = k < 3 ? k : k == 3 ? 0 : k - 2;
+                for (int c = 0; c < 3; c++) {
+                    const float from = node == halo ? (q[0][c] + q[2][c]) * 0.5f : q[corner == 3 ? 0 : corner == 2 ? 1 : corner][c];
+                    b.verts[i + (size_t)k].local[c] = from + (q[corner][c] - from) * size;
+                }
+            }
+            i += 3;
+        }
+}
+
+bool Scene::Pose(const Ship& s, V3 pos, float out, EdPose& pose) const
+{
+    return s.mod >= 0 && edship_Pose(s.mod, out, s.scale, pos.y, &pose);
+}
+
+void Scene::ShipInstances(const Ship& s, V3 pos, V3 turn, const EdPose* script, bool shadow, std::vector<Instance>& to) const
+{
+    EdPose pose = {};
+    pose.shadow[0] = pose.shadow[1] = 1;
+    if (script)
+        pose = *script;
+    Instance in = ShipInstance(s, {pos.x, pos.y + pose.lift, pos.z}, turn);
+    in.ship = (int)(&s - ships.data());
+    if (script && in.pkg && in.model >= 0) {
+        // the script's turn comes before the ship's own
+        in.turn = Mul(RotY(turn.y), Mul(RotX(turn.x), Mul(RotZ(turn.z), Mul(RotY(pose.turn), Mul(RotX(pose.tilt), Scale(s.scale))))));
+        assets::Model m = in.pkg->models[(size_t)in.model];
+        if (pose.thrust >= 0)
+            Burn(m, pose.thrust);
+        std::vector<assets::PartTurn> parts;
+        for (int i = 0; i < pose.parts; i++)
+            parts.push_back({pose.part[i].name, {pose.part[i].turn[0], pose.part[i].turn[1], pose.part[i].turn[2]}});
+        in.posed = std::make_shared<const assets::Model>(assets::TurnParts(m, parts));
+    }
+    to.push_back(in);
+    if (shadow) {
+        Instance dark = ShadowInstance(s, s.mod >= 0 ? &mods[(size_t)s.mod].fit : nullptr, pos, turn);
+        dark.turn = Mul(RotY(turn.y + pose.turn), Mul(RotY(-turn.y), Mul(dark.turn, {{pose.shadow[0], 0, 0, 0, 1, 0, 0, 0, pose.shadow[1]}})));
+        to.push_back(dark);
+    }
 }
 
 void Scene::Instances(float seconds, std::vector<Instance>& out) const
@@ -655,8 +714,6 @@ bool Director::Step(const Scene& s, float dt)
             shipPos.x = rest.x;
             shipPos.z = rest.z;
             shipTurn = {pitch * Smooth(1 - flyT), sh.turn.y, 0};
-            if (s.places[(size_t)sh.place].own)
-                shipPos.y = std::min(shipPos.y, sh.rest.y);
         }
         progress = 0.2f * flyT + 0.5f * std::min(1.0f, t);
         if (t < 1)
@@ -781,7 +838,7 @@ void Draw(const std::vector<Instance>& things, const Camera& cam, int w, int h, 
     for (const Instance& in : things) {
         if (!in.pkg || in.model < 0)
             continue;
-        const assets::Model& m = in.pkg->models[(size_t)in.model];
+        const assets::Model& m = in.posed ? *in.posed : in.pkg->models[(size_t)in.model];
         for (const assets::Batch& b : m.batches) {
             const assets::Image* tex = b.texture >= 0 ? &in.pkg->textures[(size_t)b.texture] : nullptr;
             for (size_t i = 0; i + 2 < b.verts.size(); i += 3) {

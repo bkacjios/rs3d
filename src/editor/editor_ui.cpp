@@ -12,6 +12,7 @@
 #include <dear-imgui/imgui.h>
 #include <dear-imgui/imgui_internal.h>
 
+#include "editor/console.h"
 #include "editor/editor.h"
 extern "C" void re_Log(const char* fmt, ...);   // re/hook.h (C)
 #include "editor/level_dat.h"
@@ -1327,6 +1328,8 @@ void MenuBar()
     SettingsMenu();
     if (ImGui::BeginMenu("View")) {
         ImGui::MenuItem("Gizmos", nullptr, &s_ui.showGizmos);   // the rest of the scene's view: its toolbar
+        if (ImGui::MenuItem("Console"))
+            console::Show(!asset_ui::AnimationShown() && !hangar_ui::Shown());
         ImGui::MenuItem("ImGui demo", nullptr, &s_ui.showDemo);
         ImGui::EndMenu();
     }
@@ -1600,8 +1603,9 @@ void StatusBar()
     ImGui::Begin("##status", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking |
                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
     const EdCamera& c = Ed()->cam;
-    ImGui::Text("%s", Ed()->status);
-    if (asset_ui::AnimationShown() || hangar_ui::Shown()) {     // the level's camera is not on these screens
+    const bool docked = !asset_ui::AnimationShown() && !hangar_ui::Shown();
+    console::Status(Ed()->status, docked);
+    if (!docked) {                          // the level's camera is not on these screens
         ImGui::End();
         ImGui::PopStyleVar();
         return;
@@ -1646,6 +1650,7 @@ void Dockspace()
                 n->LocalFlags |= ImGuiDockNodeFlags_NoTabBar | ImGuiDockNodeFlags_NoResizeY;
             ImGui::DockBuilderFinish(id);
         }
+        console::DockBesideProject();
     }
     ImGui::DockSpace(id, ImVec2(0, 0), ImGuiDockNodeFlags_PassthruCentralNode);
     ImGuiDockNode* c = ImGui::DockBuilderGetCentralNode(id);
@@ -1790,6 +1795,7 @@ extern "C" void ed_UiFrame(float dt)
     MenuBar();
     if (asset_ui::AnimationShown()) {     // a screen of its own: the level's windows and scene wait under it
         asset_ui::AnimationWindow();
+        console::Panel();
         StatusBar();
         hangar_ui::Dialogs();
         Popups();
@@ -1799,6 +1805,7 @@ extern "C" void ed_UiFrame(float dt)
     }
     if (hangar_ui::Shown()) {
         hangar_ui::Window();
+        console::Panel();
         StatusBar();
         hangar_ui::Dialogs();
         Popups();
@@ -1811,6 +1818,7 @@ extern "C" void ed_UiFrame(float dt)
     Hierarchy();
     Inspector();
     asset_ui::ProjectWindow();
+    console::Window();
     StatusBar();
     hangar_ui::Dialogs();
     Shortcuts();

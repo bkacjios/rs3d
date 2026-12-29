@@ -47,10 +47,6 @@ RE_HOOK(0x00429549, Crc32_Update);
 u8 __cdecl Cheat_IsSavable(u8 cheat)
 {
 #ifdef RE_ENHANCEMENTS
-#ifndef RE_SLAVE1
-    if (cheat == CHEAT_SLAVE1)
-        return 0;
-#endif
     if (cheat >= CHEAT_MOD_FIRST)
         return Cheat_OwnText(cheat)[0] != 0;
     return cheat < NUM_CHEATS && cheat != CHEAT_NABOO_KEY && cheat != CHEAT_TEAM_PICTURE && cheat != CHEAT_CREDITS &&
@@ -81,12 +77,7 @@ RE_HOOK(0x00429494, Cheat_CountEnabled);
 const char* Cheat_OwnText(unsigned cheat)
 {
     static const char codes[NUM_CHEATS - CHEAT_OWN_FIRST][CHEAT_CODE_LEN + 1] = {"EYEBALL", "BOMBSAWAY", "CLOUDCITY", "YOURFATHER",
-#ifdef RE_SLAVE1
-        "BOBAFETT",
-#else
-        "",
-#endif
-        "BULLSEYE", "EVENODDS",
+        "BOBAFETT", "BULLSEYE", "EVENODDS",
     };
     return cheat < NUM_CHEATS ? codes[cheat - CHEAT_OWN_FIRST] : cheat >= CHEAT_MOD_FIRST ? modship_Code(cheat - CHEAT_MOD_FIRST) : "";
 }
@@ -105,12 +96,7 @@ static u32 CheatCrc(u32 cheat, u32* table)
     }
     if (cheat >= CHEAT_OWN_FIRST) {
         static const u32 crcs[NUM_CHEATS - CHEAT_OWN_FIRST] = {0xa6286b18, 0x73c36926, 0x8be8bb94, 0x0cbf93d0,     // of Cheat_OwnText
-#ifdef RE_SLAVE1
-            0x7e9b2678,
-#else
-            0,
-#endif
-            0x8fbd1fd7, 0x2f9089b9,
+            0x7e9b2678, 0x8fbd1fd7, 0x2f9089b9,
         };
         return crcs[cheat - CHEAT_OWN_FIRST];
     }

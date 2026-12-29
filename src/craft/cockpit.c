@@ -24,7 +24,7 @@
 #include "main/renderfx.h"
 #include "sdl/gyro.h"
 #include "craft/tie_variants.h"
-#include "craft/slave1.h"
+#include "craft/mod_ships.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -107,14 +107,7 @@ RE_HOOK(0x00410F71, Craft_SteerInBounds);
 #ifdef RE_ENHANCEMENTS
 // The ships the original does not have hang up to 0.17 below their centre, its own 0.02 to 0.1. The original goes by the centre
 // near the ground: such a ship would be half under water before the spray starts, or before it is pushed out.
-static bool Craft_IsAdded(const CraftVars* cv)
-{
-#ifdef RE_SLAVE1
-    if (cv->craftType == CRAFT_NABOO && g_Slave1Selected)
-        return true;
-#endif
-    return cv->craftType == CRAFT_TIE && tie_Variant() != tie_VariantInfo(TIEV_INTERCEPTOR);
-}
+static bool Craft_IsAdded(const CraftVars* cv) { return modship_Flown((u32)cv->craftType) != NULL; }
 
 // How far the hull reaches below the centre as it is turned now: a rounded box.
 static f32 Craft_HullBelow(const CraftVars* cv)

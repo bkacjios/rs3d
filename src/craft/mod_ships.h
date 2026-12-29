@@ -1,5 +1,6 @@
-// Not original: ships that mods bring, each a folder's ship.ini (docs/mods.md). They fly as variants of the TIE Interceptor do
-// (craft/tie_variants.h), with the numbers TIEV_MOD_FIRST and on.
+// Not original: ships that mods bring, each a folder's ship.ini (docs/mods.md). They fly as variants of the TIE Interceptor or of the Naboo
+// Starfighter (craft/tie_variants.h), with the numbers TIEV_MOD_FIRST and on. What such a file cannot say is in a ship.lua beside it
+// (craft/ship_script.h).
 #pragma once
 #include "craft/scaled_throttle.h"
 #include "craft/tie_variants.h"
@@ -12,6 +13,12 @@ typedef struct ModShip {
     char title[24], package[32], model[16];
     char label[18];             // "+model", as the hangar names its entries
     char code[12];              // its passcode, "" none
+    u8   craft;                 // whose variant it is, with its guns and cockpit: CRAFT_TIE or CRAFT_NABOO
+    char pilot[32];             // names of its two pictures of the pilot, from the front and the side: they become the X-wing's
+    f32  thrust, drag;          // how fast it follows the throttle, up and down
+    u8   streaks;               // the model has two points glwa: it draws streaks near full speed, as the Naboo Starfighter
+    u8   hasScript;             // there is a ship.lua
+    struct ShipScript* script;  // NULL: none, or it did not work
     s8   cheat;                 // number of the code (frontend/cheats.h), -1 always there; CHEAT_MOD_FIRST and on are the mods' own
     u16  missions;              // CRAFTBIT_*: where that craft may go
     char cutscene[16];          // the game's model whose sound, shadow and distances it has in the cutscenes
@@ -37,7 +44,7 @@ enum {
     // the original's ships
     HANGAR_PLACE_XWING, HANGAR_PLACE_AWING, HANGAR_PLACE_YWING, HANGAR_PLACE_VWING, HANGAR_PLACE_SPEEDER, HANGAR_PLACE_FALCON,
     HANGAR_PLACE_NABOO, HANGAR_PLACE_INTERCEPTOR,
-    // those of the mods that come with this project, and Slave I
+    // those of the mods that come with this project
     HANGAR_PLACE_INTERCEPTOR_LEFT, HANGAR_PLACE_INTERCEPTOR_RIGHT, HANGAR_PLACE_BOMBER, HANGAR_PLACE_CLOUD_CAR, HANGAR_PLACE_SLAVE1,
     // free
     HANGAR_PLACE_FREE,
@@ -49,12 +56,17 @@ enum {
 u32 modship_Count(void);
 ModShip* modship_Get(u32 i);
 const ModShip* modship_ByModel(const char* model);      // NULL none
+const ModShip* modship_Flown(u32 craft);                // the ship that the player flies with this craft number (CRAFT_*); NULL the game's
 const ModShip* modship_OfFolder(const char* folder, u32* i);   // "mods\\<name>"; NULL: it brings none, or it was left out
 bool modship_TitleIn(const char* folder, char* title, u32 size); // the name that its ship.ini says, also of one that is not loaded
 // The numbers (+ first) of those with this in missions, in the order their icons are shown in: by where they stand in the hangar.
 u32 modship_InOrder(u32 mission, u8* out, u32 first);  // how many
 bool modship_NeedsCode(const ModShip* s);              // the pilot has not entered its passcode
 bool modship_IsPackage(const char* package);           // of the model of one of them
+const ModShip* modship_WithPilot(const char* file);     // whose package has this .HMT file, if its pilot is to be the X-wing's; NULL none
+// Copies the pictures of the pilot from the X-wing's .HMT file to its own, which only has stand-ins: a mod may not have the game's
+// pictures in it. Both as read from the archive, before their offsets are made pointers.
+void modship_TakePilot(const ModShip* s, u8* hmt, u32 size, const u8* xwing, u32 xwingSize);
 const char* modship_Code(u32 i);        // the i-th passcode that only the mods know, "" none
 bool modship_Usable(u32 i);             // the model is there and has what the ship needs. The game's data has to be open
 // Those that can be flown where these crafts (CRAFTBIT_*) may go, 1 << TIEV_MOD_FIRST and on: the passcode is entered, the model is there

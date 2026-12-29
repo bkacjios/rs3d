@@ -1,4 +1,4 @@
-"""Writes slave1.hob and slave1.hmt (the game's model package format) from slave1_lowpoly.blend.
+"""Writes the model of mods/slave1, slave_i_HOB and slave_i_HMT (the game's model package format), from slave1_lowpoly.blend.
 usage: blender -b --factory-startup assets/slave1/slave1_lowpoly.blend -P assets/slave1/export.py
 
 The format is the one tools/extract/models.py reads. Blender: the nose is +Z, the cockpit looks to -Y, the engines to +Y.
@@ -206,7 +206,7 @@ def glow_texture(star):
 
 def glow_quads():
     """-> the quads of eng_a (a halo per engine) and eng_b (flames: crossed sheets). Four corners each, (x, y, z), from the
-    engine to the tip for flames. Slave1_SetThrust in src/craft/slave1.c moves them: keep the order and the numbers."""
+    engine to the tip for flames. SetThrust in src/craft/scripted_ship.c moves them: keep the order and the numbers."""
     halos, flames = [], []
     for x, y, w, h in ENGINES:
         a, b, z = w * 1.45 + 1.1, h * 1.45 + 1.1, BACK - .12
@@ -219,7 +219,7 @@ def glow_quads():
 
 
 def export_model(ob):
-    """-> .hob with one model "slave1": node 0 the body, f_trns_r and f_trns_l the wings (named as the Naboo fighter's flaps)"""
+    """-> .hob with one model "slave_i": node 0 the body, f_trns_r and f_trns_l the wings (named as the Naboo fighter's flaps)"""
     materials = [m.material.name for m in ob.material_slots]
     tris = shading(split(parts(ob)), materials)
     glass = [t for m, t in tris[0] if materials[m] == 's1_glass']
@@ -232,7 +232,7 @@ def export_model(ob):
     d = f.here()
     f.b += bytes(0x74)
     centre = (lo + hi) / 2
-    f.put(d, '16s', b'slave1')
+    f.put(d, '16s', b'slave_i')
     f.put(d + 0x34, 'f', 1.125)
     f.put(d + 0x44, 'f', float(np.linalg.norm(allp, axis=1).max()))
     f.put(d + 0x48, '4f', float(((allp - centre) ** 2).sum(1).max()), *centre)
@@ -343,5 +343,6 @@ def export_model(ob):
 
 
 ship = bpy.data.objects['slave1_lowpoly']
-(HERE / 'slave1.hmt').write_bytes(export_textures(ship))
-(HERE / 'slave1.hob').write_bytes(export_model(ship))
+OUT = HERE.parents[1] / 'mods' / 'slave1' / 'data' / 'pl_crafts'
+(OUT / 'slave_i_HMT').write_bytes(export_textures(ship))
+(OUT / 'slave_i_HOB').write_bytes(export_model(ship))

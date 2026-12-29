@@ -22,7 +22,8 @@ void ExportMod(const std::string& folder);      // the dialog
 void ExportModel(const std::string& package, const std::string& model);
 void ImportPackage();                           // the dialog
 
-// For the tests: what a click would do. "place <name>", "mod <folder>", "set <section.key> <value>", "save", "fly", "free", "game",
+// For the tests: what a click would do. "place <name>", "mod <folder>", "set <section.key> <value>", "save", "script", "fly", "play",
+// "play left", "free", "game",
 // "export", "export go", "import", "new <package> <model>". False: it cannot.
 bool Test(const std::string& what);
 
