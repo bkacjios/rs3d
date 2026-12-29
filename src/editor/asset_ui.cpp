@@ -22,10 +22,11 @@
 #include "editor/edui.h"
 #include "editor/hangar_ui.h"
 
-// The backdrops are baseline JPEGs: stb_image (bimg's copy), static here so it does not meet bimg's own.
+// The backdrops are baseline JPEGs, the mods' icons Targa pictures: stb_image (bimg's copy), static here so it does not meet bimg's own.
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_TGA
 #define STBI_NO_STDIO
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
@@ -60,16 +61,18 @@ void Note(const char* text)
 using assets::Package;
 
 enum Kind { K_FOLDER, K_PACKAGE, K_MODEL, K_TEXTURE, K_PICTURES, K_JPEG, K_SAMPLE, K_SONG, K_TEXT, K_LEVEL, K_ANIM, K_FILE,
-            K_SPEECH, K_SHIP };
+            K_SPEECH, K_SHIP, K_TGA, K_PLAIN };
 
 const char* const kKindName[] = {"Folder", "Model package", "Model", "Texture", "Pictures", "Backdrop", "Sound",
-                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank", "Ship of a mod"};
-const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX", "SHIP"};
+                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank", "Ship of a mod",
+                                 "Picture", "Text"};
+const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX", "SHIP", "TGA", "TXT"};
 const ImU32 kKindColour[] = {IM_COL32(200, 170, 90, 255),  IM_COL32(90, 160, 230, 255), IM_COL32(90, 200, 255, 255),
                              IM_COL32(220, 120, 200, 255), IM_COL32(200, 110, 160, 255), IM_COL32(180, 130, 90, 255),
                              IM_COL32(120, 220, 120, 255), IM_COL32(110, 200, 170, 255), IM_COL32(200, 200, 200, 255),
                              IM_COL32(230, 200, 90, 255),  IM_COL32(120, 170, 255, 255), IM_COL32(140, 140, 150, 255),
-                             IM_COL32(240, 170, 110, 255), IM_COL32(255, 190, 70, 255)};
+                             IM_COL32(240, 170, 110, 255), IM_COL32(255, 190, 70, 255),
+                             IM_COL32(220, 120, 200, 255), IM_COL32(150, 190, 250, 255)};
 
 struct Item {
     Kind kind = K_FILE;
@@ -129,6 +132,29 @@ const Thumb* ImageThumb(const std::string& key, const Image& im)
     t.w = im.w;
     t.h = im.h;
     return &(s_thumbs[key] = t);
+}
+
+// Kept, by path. nullptr: it cannot be read.
+std::map<std::string, Image> s_targas;
+const Image* TargaImage(const std::string& path)
+{
+    auto it = s_targas.find(path);
+    if (it == s_targas.end()) {
+        it = s_targas.emplace(path, Image()).first;
+        Image& im = it->second;
+        std::vector<uint8_t> b;
+        int w = 0, h = 0, n = 0;
+        if (assets::ReadPath(path, b) && b.size() > 18)
+            if (stbi_uc* px = stbi_load_from_memory(b.data(), (int)b.size(), &w, &h, &n, 4)) {
+                im.name = path.substr(path.rfind('/') + 1);
+                im.w = w;
+                im.h = h;
+                im.flags = (uint16_t)n;             // of colours, with the alpha
+                im.rgba.assign(px, px + (size_t)w * h * 4);
+                stbi_image_free(px);
+            }
+    }
+    return it->second.w ? &it->second : nullptr;
 }
 
 // A backdrop decoded (kept, by path): a JPEG (the menus'), or a raw picture (the cutscenes' and the credits'); nullptr
@@ -236,13 +262,31 @@ std::string ModOf(const std::string& path)
     return path.compare(0, 5, "mods/") == 0 ? path.substr(5, path.find('/', 5) - 5) : "";
 }
 
+// The end of a file's name in small letters, with the dot; "" none.
+std::string Extension(const std::string& path)
+{
+    const size_t dot = path.rfind('.'), slash = path.rfind('/');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+        return "";
+    std::string e = path.substr(dot);
+    for (char& c : e)
+        c = (char)tolower((unsigned char)c);
+    return e;
+}
+
 Kind Classify(const std::string& full)
 {
     const std::string path = InGame(full);
+    const std::string ext = Extension(path);
+    if (ext == ".tga")
+        return K_TGA;
     if (path != full && assets::IsClipPath(path))
         return K_FILE;                      // the Animator works on the clips under their names in the game
     if (path == full && EndsWith(path, "/ship.ini"))
         return K_SHIP;
+    for (const char* e : {".lua", ".ini", ".txt", ".md", ".json", ".cfg"})
+        if (ext == e)
+            return K_PLAIN;
     if (assets::IsClipPath(path))
         return K_ANIM;
     if (EndsWith(path, "_SNG"))
@@ -328,6 +372,13 @@ void AddTextures(Folder* f)
         f->items.push_back({K_TEXTURE, pk->textures[i].name, f->path, (int)i});
 }
 
+// The selected asset's file, read once.
+struct Loaded {
+    std::string path;
+    std::vector<uint8_t> bytes;
+    std::vector<std::string> strings;
+} s_file;
+
 void OpenFolder(Folder* f)
 {
     AddTextures(f);
@@ -409,6 +460,10 @@ const Thumb* ItemThumb(const Item& it)
         if (const Image* im = JpegImage(it.path))
             return ImageThumb("J|" + it.path, *im);
         return nullptr;
+    case K_TGA:
+        if (const Image* im = TargaImage(it.path))
+            return ImageThumb("A|" + it.path, *im);
+        return nullptr;
     default:
         return nullptr;
     }
@@ -436,6 +491,8 @@ void Refresh()
         s.go = s.open->path;
     s.root.reset();
     s.open = nullptr;
+    s_targas.clear();
+    s_file = Loaded();
     for (auto it = s_thumbs.begin(); it != s_thumbs.end();)
         if (it->first.compare(1, 6, "|mods/") == 0) {
             if (it->second.id)
@@ -1013,12 +1070,110 @@ void HexDump(const std::vector<uint8_t>& b, size_t max)
     }
 }
 
-// The selected asset's file, read once.
-struct Loaded {
-    std::string path;
-    std::vector<uint8_t> bytes;
-    std::vector<std::string> strings;
-} s_file;
+// A text file with the numbers of its lines, its comments, words and texts in colours. Only what is seen is drawn.
+void CodeView(const std::string& path, const std::vector<uint8_t>& b)
+{
+    struct Line { uint32_t from, to; bool comment; };       // comment: it begins inside of one that is long
+    static std::string was;
+    static size_t wasSize;
+    static const uint8_t* wasAt;
+    static std::vector<Line> lines;
+    const bool lua = Extension(path) == ".lua", ini = Extension(path) == ".ini";
+    const char* text = (const char*)b.data();
+    if (was != path || wasSize != b.size() || wasAt != b.data()) {
+        was = path;
+        wasSize = b.size();
+        wasAt = b.data();
+        lines.clear();
+        bool comment = false;
+        for (uint32_t at = 0; at < b.size();) {
+            uint32_t to = at;
+            while (to < b.size() && b[to] != '\n')
+                to++;
+            lines.push_back({at, to > at && b[to - 1] == '\r' ? to - 1 : to, comment});
+            for (uint32_t i = at; lua && i + 1 < to; i++)
+                if (!comment && i + 4 <= to && memcmp(text + i, "--[[", 4) == 0)
+                    comment = true;
+                else if (!comment && b[i] == '-' && b[i + 1] == '-')
+                    break;
+                else if (comment && b[i] == ']' && b[i + 1] == ']')
+                    comment = false;
+            at = to + 1;
+        }
+    }
+    const ImVec4 plain = ImGui::GetStyleColorVec4(ImGuiCol_Text), dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+    const ImVec4 note(0.45f, 0.65f, 0.45f, 1), word(0.55f, 0.70f, 1.0f, 1), quote(0.90f, 0.70f, 0.45f, 1), number(0.75f, 0.85f, 0.60f, 1);
+    static const char* const words[] = {"and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local",
+                                        "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"};
+    ImGui::BeginChild("##code", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+    const float gutter = ImGui::CalcTextSize("00000").x;
+    ImGuiListClipper clip;
+    clip.Begin((int)lines.size());
+    while (clip.Step())
+        for (int n = clip.DisplayStart; n < clip.DisplayEnd; n++) {
+            const Line& l = lines[(size_t)n];
+            const char *p = text + l.from, *end = text + l.to;
+            ImGui::TextDisabled("%4d", n + 1);
+            ImGui::SameLine(gutter);
+            auto put = [&](const char* to, const ImVec4& col) {
+                if (to <= p)
+                    return;
+                ImGui::PushStyleColor(ImGuiCol_Text, col);
+                ImGui::TextUnformatted(p, to);
+                ImGui::PopStyleColor();
+                ImGui::SameLine(0, 0);
+                p = to;
+            };
+            bool comment = l.comment;
+            const char* q = p;
+            while (q < end) {
+                if (comment) {
+                    while (q < end && !(q + 1 < end && q[0] == ']' && q[1] == ']'))
+                        q++;
+                    q = std::min(end, q + 2);
+                    put(q, note);
+                    comment = false;
+                } else if ((lua && q + 1 < end && q[0] == '-' && q[1] == '-') || (ini && (*q == ';' || *q == '#') && q == text + l.from)) {
+                    put(q, plain);
+                    if (lua && q + 4 <= end && memcmp(q, "--[[", 4) == 0) {
+                        comment = true;
+                        q += 4;
+                        continue;
+                    }
+                    q = end;
+                    put(q, note);
+                } else if (ini && *q == '[' && q == text + l.from) {
+                    q = end;
+                    put(q, word);
+                } else if (lua && (*q == '"' || *q == '\'')) {
+                    put(q, plain);
+                    const char mark = *q++;
+                    while (q < end && *q != mark)
+                        q += *q == '\\' && q + 1 < end ? 2 : 1;
+                    q = std::min(end, q + 1);
+                    put(q, quote);
+                } else if (lua && (isalnum((unsigned char)*q) || *q == '_')) {
+                    const char* a = q;
+                    while (q < end && (isalnum((unsigned char)*q) || *q == '_' || (*q == '.' && isdigit((unsigned char)*a))))
+                        q++;
+                    const std::string w(a, q);
+                    const bool key = std::find(std::begin(words), std::end(words), w) != std::end(words);
+                    if (key || isdigit((unsigned char)*a)) {
+                        const char* z = q;
+                        put(a, plain);
+                        put(z, key ? word : number);
+                    }
+                } else {
+                    q++;
+                }
+            }
+            put(end, plain);
+            ImGui::NewLine();
+        }
+    if (lines.empty())
+        ImGui::TextColored(dim, "The file is empty.");
+    ImGui::EndChild();
+}
 
 const std::vector<uint8_t>& FileBytes(const std::string& path)
 {
@@ -1968,10 +2123,47 @@ void Inspector()
         ImGui::SameLine();
         if (ImGui::Button("Export as mod package..."))
             hangar_ui::ExportMod(mod);
-        ImGui::Separator();
-        const std::vector<uint8_t>& b = FileBytes(it.path);
-        ImGui::TextUnformatted((const char*)b.data(), (const char*)b.data() + b.size());
+        CodeView(it.path, FileBytes(it.path));
         EndDetails(false, "");
+        break;
+    }
+    case K_PLAIN: {
+        const std::vector<uint8_t>& b = FileBytes(it.path);
+        BeginDetails(false);
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)b.size());
+        const std::string mod = ModOf(it.path);
+        if (it.path == "mods/" + mod + "/ship.lua") {
+            Note("The script of the mod's ship (docs/mods.md). What it prints and its errors go to the Console.");
+            if (ImGui::Button("Show in the hangar"))
+                hangar_ui::OpenMod(mod);
+        }
+        if (ImGui::Button("Copy")) {
+            const std::string all(b.begin(), b.end());
+            ImGui::SetClipboardText(all.c_str());
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Read again"))
+            s_file = Loaded();
+        else
+            CodeView(it.path, b);
+        EndDetails(false, "");
+        break;
+    }
+    case K_TGA: {
+        const Image* im = TargaImage(it.path);
+        BeginDetails(im != nullptr);
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)FileBytes(it.path).size());
+        if (im) {
+            static const char* const colours[] = {"", "grey", "grey and alpha", "colour", "colour and alpha"};
+            ImGui::Text("%d x %d Targa, %s", im->w, im->h, colours[im->flags <= 4 ? im->flags : 0]);
+        } else {
+            Note("Not a Targa picture that the editor can read.");
+            HexDump(FileBytes(it.path), 512);
+        }
+        EndDetails(im != nullptr, "Preview");
+        if (im)
+            if (const Thumb* th = ImageThumb("A|" + it.path, *im))
+                FitImage(th->id, th->w, th->h, ImGui::GetContentRegionAvail(), true);
         break;
     }
     case K_SPEECH:

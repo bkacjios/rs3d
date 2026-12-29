@@ -18,6 +18,7 @@
 #include "editor/edui.h"
 #include "editor/hangar_scene.h"
 #include "editor/hangar_ui.h"
+#include "editor/hangar_gpu.h"
 #include "editor/mod_package.h"
 
 extern "C" void re_LogAt(int level, const char* fmt, ...);       // re/hook.h (C)
@@ -45,6 +46,8 @@ struct State {
     V3 pivot;                           // of the free camera
     float yaw = 0, pitch = 0, dist = 10;    // degrees, pitch > 0 looks down
     bool camWay = true, waysOut = true, spots = true, names = true, stands = false, live = true;
+    bool gpu = false;                   // the game's renderer draws it, in the hole of the window
+    ImVec2 hole[2];
     unsigned long long picture = 0;
     int pw = 0, ph = 0;
     std::string drawn;
@@ -115,9 +118,63 @@ void Report(int mod)
 void LoadMods()
 {
     u.noPart.clear();
+    edgpu_Reset();
     u.scene.LoadMods();
     for (int i = 0; i < (int)u.scene.mods.size(); i++)
         Report(i);
+}
+
+// A package for the renderer; false: it has to do without.
+bool LoadGpu(const std::string& path)
+{
+    if (edgpu_Has(path.c_str()))
+        return true;
+    std::vector<uint8_t> hmt, hob, xwing;
+    if (!assets::ReadPath(path + "_HMT", hmt) || !assets::ReadPath(path + "_HOB", hob))
+        hmt.clear();
+    bool mods = false;
+    for (int i = 0; i < (int)u.scene.mods.size(); i++)
+        if (u.scene.mods[(size_t)i].package == path) {
+            mods = true;
+            if (!hmt.empty() && assets::ReadPath("pl_crafts/xwing_HMT", xwing))
+                edship_TakePilot(i, hmt.data(), (uint32_t)hmt.size(), xwing.data(), (uint32_t)xwing.size());
+        }
+    const bool metal = mods || path.compare(0, 10, "imp_stuff/") == 0 || path.compare(0, 10, "pl_crafts/") == 0;
+    return edgpu_Load(path.c_str(), hmt.empty() ? nullptr : hmt.data(), (uint32_t)hmt.size(), hob.data(), (uint32_t)hob.size(), metal) != 0;
+}
+
+// The frame to the renderer. rect: where it goes, in window pixels.
+void DrawGpu(const hangar::Camera& cam, std::vector<hangar::Instance>& things, const std::map<int, EdPose>& poses, ImVec2 p0, ImVec2 size)
+{
+    ed_SetSceneRect((int)p0.x, (int)p0.y, (int)size.x, (int)size.y);
+    V3 f = {cam.target.x - cam.eye.x, cam.target.y - cam.eye.y, cam.target.z - cam.eye.z};
+    const float l = std::max(1e-6f, sqrtf(f.x * f.x + f.y * f.y + f.z * f.z));
+    f = {f.x / l, f.y / l, f.z / l};
+    const float flat = std::max(1e-6f, sqrtf(f.x * f.x + f.z * f.z));
+    const V3 right = {f.z / flat, 0, -f.x / flat};
+    const V3 down = {f.y * right.z - f.z * right.y, f.z * right.x - f.x * right.z, f.x * right.y - f.y * right.x};
+    edgpu_Begin(&cam.eye.x, &right.x, &down.x, &f.x, cam.fov, u.freeCam ? 400.0f : 93.75f);
+    std::stable_sort(things.begin(), things.end(), [](const hangar::Instance& a, const hangar::Instance& b) { return a.order < b.order; });
+    for (const hangar::Instance& in : things) {
+        EdGpuThing t = {};
+        memcpy(t.turn, in.turn.m, sizeof t.turn);
+        memcpy(t.pos, &in.pos.x, sizeof t.pos);
+        t.shape = in.shadow;
+        t.alpha = in.alpha;
+        if (in.shadow < 0) {
+            if (!LoadGpu(in.pkg->path))
+                continue;
+            t.package = in.pkg->path.c_str();
+            t.model = in.pkg->models[(size_t)in.model].name.c_str();
+            t.layer = in.layer == hangar::Instance::FIRST ? EDGPU_FIRST : in.layer == hangar::Instance::FAR ? EDGPU_FAR : EDGPU_NEAR;
+            t.ship = in.ship >= 0;
+            const auto p = poses.find(in.ship);
+            t.pose = in.ship >= 0 && p != poses.end() ? &p->second : nullptr;
+            t.flames = in.flames;
+        }
+        edgpu_Add(&t);
+    }
+    edgpu_End();
 }
 
 void ReloadScript(int mod);
@@ -661,28 +718,46 @@ void View(ImVec2 size)
             }
         }
     }
-    if (all != u.drawn) {
-        u.drawn = all;
+    u.gpu = edgpu_Can() != 0;
+    if (u.gpu || all != u.drawn) {
+        u.drawn = u.gpu ? "" : all;
         std::vector<hangar::Instance> things;
         u.scene.Instances(u.clock, things);
+        if (u.gpu)
+            u.scene.RoomShadows(things, things);
         for (int s : u.scene.onPlace) {
             if (s < 0)
                 continue;
             const hangar::Ship& sh = u.scene.ships[(size_t)s];
             const bool flies = u.playing && u.dir.ship == s;
             const V3 pos = flies ? u.dir.shipPos : sh.rest, turn = flies ? u.dir.shipTurn : sh.turn;
-            u.scene.ShipInstances(sh, pos, turn, poses.count(s) ? &poses[s] : nullptr, pos.z < 24, things);
+            const EdPose* pose = poses.count(s) ? &poses[s] : nullptr;
+            const size_t at = things.size();
+            u.scene.ShipInstances(sh, pos, turn, pose, !u.gpu && pos.z < 24, things);
+            if (sh.mod < 0 && sh.like != 7)         // Hangar_Init: the interceptor has none
+                things[at].flames = flies && u.dir.Out() >= 1 ? 8.0f : 3.0f;
+            if (u.gpu && pos.z < 24)
+                u.scene.ShipShadow(sh, pos, turn, pose, things);
         }
-        std::vector<uint8_t> px;
-        hangar::Draw(things, cam, w, h, 0xff1c1612, px);
-        if (u.picture)
-            edui_SetImage(u.picture, w, h, px.data());
-        else
-            u.picture = edui_NewImage(w, h, px.data());
+        if (u.gpu) {
+            DrawGpu(cam, things, poses, p0, size);
+        } else {
+            std::vector<uint8_t> px;
+            hangar::Draw(things, cam, w, h, 0xff1c1612, px);
+            if (u.picture)
+                edui_SetImage(u.picture, w, h, px.data());
+            else
+                u.picture = edui_NewImage(w, h, px.data());
+        }
     }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 p1(p0.x + size.x, p0.y + size.y);
-    dl->AddImage(ImTextureRef((ImTextureID)u.picture), p0, p1);
+    if (u.gpu) {
+        u.hole[0] = p0;
+        u.hole[1] = p1;
+    } else {
+        dl->AddImage(ImTextureRef((ImTextureID)u.picture), p0, p1);
+    }
     dl->PushClipRect(p0, p1, true);
     int over = 0;
     const Overlay o = {dl, cam, p0, fw, fh};
@@ -1535,7 +1610,20 @@ void Window()
     ImVec4 bg = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
     bg.w = 1;
     ImGui::PushStyleColor(ImGuiCol_WindowBg, bg);
-    ImGui::Begin("Hangar###hangar", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove |
+    // The renderer's picture lies under the windows: the ground is drawn round it, behind this window (the first frame has it whole)
+    const ImVec2 w0 = vp->WorkPos, w1(w0.x + vp->WorkSize.x, w0.y + vp->WorkSize.y);
+    ImDrawList* ground = ImGui::GetBackgroundDrawList(vp);
+    const ImU32 col = ImGui::GetColorU32(bg);
+    const ImVec2 h0(std::max(w0.x, floorf(u.hole[0].x)), std::max(w0.y, floorf(u.hole[0].y))), h1(std::min(w1.x, u.hole[1].x), std::min(w1.y, u.hole[1].y));
+    if (u.gpu && h1.x > h0.x && h1.y > h0.y) {
+        ground->AddRectFilled(w0, ImVec2(w1.x, h0.y), col);
+        ground->AddRectFilled(ImVec2(w0.x, h1.y), w1, col);
+        ground->AddRectFilled(ImVec2(w0.x, h0.y), ImVec2(h0.x, h1.y), col);
+        ground->AddRectFilled(ImVec2(h1.x, h0.y), ImVec2(w1.x, h1.y), col);
+    } else {
+        ground->AddRectFilled(w0, w1, col);
+    }
+    ImGui::Begin("Hangar###hangar", nullptr, ImGuiWindowFlags_NoBackground | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoMove |
                                                  ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoBringToFrontOnFocus);
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();

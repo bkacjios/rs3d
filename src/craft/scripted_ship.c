@@ -34,13 +34,14 @@ static void NoPart(const ModShip* m, const char* name)
 #endif
 }
 
-static void TurnParts(const ModShip* m, ModelInst* inst, const ShipPose* p)
+void scripted_TurnParts(const ModShip* m, ModelInst* inst, const ShipPose* p)
 {
     for (u32 i = 0; i < p->numParts; i++) {
         void* found = NULL;
         void* node = Model_FindNode(inst, p->parts[i].name, &found);
         if (node == NULL) {
-            NoPart(m, p->parts[i].name);
+            if (m != NULL)
+                NoPart(m, p->parts[i].name);
             continue;
         }
         NodeAnimInfo* info = found;
@@ -58,9 +59,8 @@ static void TurnParts(const ModShip* m, ModelInst* inst, const ShipPose* p)
 
 // How far the engines burn, 0..1: the halos grow and the flames get longer. They are the model's objects eng_a and eng_b, of quads; the
 // first two corners of a flame's are at the engine, the others are its tip.
-static void SetThrust(const ModShip* m, ModelInst* inst, f32 thrust)
+void scripted_SetThrust(EngineRest rests[2], ModelInst* inst, f32 thrust)
 {
-    static struct { s16* v; u32 count; } rests[MOD_SHIPS_MAX][2];      // as in the file
     static u32 noise = 1;
     if (thrust < 0.0f)
         return;
@@ -70,7 +70,7 @@ static void SetThrust(const ModShip* m, ModelInst* inst, f32 thrust)
             continue;
         HalObject* obj = named->fn;
         s16* v = (s16*)obj->verts;
-        typeof(&rests[0][0]) r = &rests[m - modship_Get(0)][k];
+        EngineRest* r = &rests[k];
         if (r->v == NULL) {             // nothing else changes them, so the first time they are still what the file has
             r->v = malloc(obj->numVerts * 4 * sizeof *r->v);
             if (r->v == NULL)
@@ -95,6 +95,12 @@ static void SetThrust(const ModShip* m, ModelInst* inst, f32 thrust)
     }
 }
 
+static void SetThrust(const ModShip* m, ModelInst* inst, f32 thrust)
+{
+    static EngineRest rests[MOD_SHIPS_MAX][2];
+    scripted_SetThrust(rests[m - modship_Get(0)], inst, thrust);
+}
+
 void scripted_Begin(const ModShip* m) { shipscript_Begin(m->script); }
 
 void scripted_Fly(CraftVars* cv, f32 dt)
@@ -113,7 +119,7 @@ void scripted_Fly(CraftVars* cv, f32 dt)
         st.roll = g_CtrlAxes[cv->player][1];        // axis 1 > 0: right
     }
     shipscript_Call(m->script, SHIPCALL_FLY, &st, &p);
-    TurnParts(m, cv->inst, &p);
+    scripted_TurnParts(m, cv->inst, &p);
 }
 
 bool scripted_Engines(const char* model, ModelInst* inst, f32 speed)
@@ -128,7 +134,7 @@ bool scripted_Engines(const char* model, ModelInst* inst, f32 speed)
     const ShipState st = State(m, speed);
     ShipPose p;
     shipscript_Call(m->script, SHIPCALL_ENGINES, &st, &p);
-    TurnParts(m, inst, &p);
+    scripted_TurnParts(m, inst, &p);
     SetThrust(m, inst, p.thrust);
     return true;
 }
@@ -140,7 +146,7 @@ void scripted_Hangar(const ModShip* m, ModelInst* inst, f32 t, f32 scale, f32 y,
     st.scale = scale;
     st.floor = 29.35f - y;
     shipscript_Call(m->script, SHIPCALL_HANGAR, &st, out);
-    TurnParts(m, inst, out);
+    scripted_TurnParts(m, inst, out);
     SetThrust(m, inst, out->thrust);
     s_posed = inst;
 }

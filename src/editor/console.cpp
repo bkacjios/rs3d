@@ -42,7 +42,8 @@ std::deque<Line> s_lines;
 int s_count[LEVELS];
 std::string s_problem;                          // the last warning or error, until there is a newer status
 int s_problemLevel;
-bool s_shown[LEVELS] = {true, true, true}, s_collapse = true, s_changed = true, s_toEnd = true, s_open;
+bool s_shown[LEVELS] = {true, true, true}, s_collapse = true, s_changed = true, s_toEnd = true;
+bool s_front, s_window = true, s_open;                    // the dockable one, the panel
 char s_filter[64];
 std::string s_selected;                         // its text
 std::vector<Row> s_rows;
@@ -150,7 +151,7 @@ bool CountButton(int level, bool on, float height)
     return hit;
 }
 
-void Content()
+void Content(bool close)                        // close: with a button for it, where there is no tab
 {
     Take();
     // the bar
@@ -165,6 +166,8 @@ void Content()
     float counts = 0;
     for (int i = 0; i < LEVELS; i++)
         counts += CountWidth(i) + ImGui::GetStyle().ItemSpacing.x;
+    if (close)
+        counts += ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
     ImGui::SetNextItemWidth(std::max(60 * S(), std::min(260 * S(), ImGui::GetContentRegionAvail().x - counts)));
     if (ImGui::InputTextWithHint("##filter", "Search", s_filter, sizeof s_filter))
         s_changed = true;
@@ -178,6 +181,13 @@ void Content()
         }
         if (ImGui::IsItemHovered())
             ImGui::SetTooltip("%s the %s", s_shown[i] ? "Hide" : "Show", kNames[i][1]);
+    }
+    if (close) {
+        ImGui::SameLine();
+        if (ImGui::Button("x", ImVec2(ImGui::GetFrameHeight(), 0)))
+            s_open = false;
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Hide the Console");
     }
     MakeRows();
     // the lines, and the whole text of the chosen one under them
@@ -256,8 +266,13 @@ bool Has(int level, const char* part)
 
 void Window()
 {
-    if (ImGui::Begin("Console", nullptr, ImGuiWindowFlags_NoFocusOnAppearing))
-        Content();
+    if (!s_window)
+        return;
+    if (s_front)
+        ImGui::SetNextWindowFocus();
+    s_front = false;
+    if (ImGui::Begin("Console", &s_window, ImGuiWindowFlags_NoFocusOnAppearing))
+        Content(false);
     ImGui::End();
 }
 
@@ -293,18 +308,23 @@ void Panel()
     if (ImGui::IsItemActive())
         s_height = std::max(110.0f, std::min(vp->WorkSize.y * 0.7f, h - ImGui::GetIO().MouseDelta.y) / S());
     ImGui::SetCursorPos(next);
-    Content();
+    Content(true);
     ImGui::End();
 }
 
 void Show(bool docked)
 {
-    if (docked)
-        ImGui::SetWindowFocus("Console");
-    else
+    if (!docked) {
         s_open = true;
+    } else {
+        s_front = true;             // the window may only be there in this frame
+        s_window = true;
+    }
     s_toEnd = true;
 }
+
+void Hide(bool docked) { (docked ? s_window : s_open) = false; }
+bool Open(bool docked) { return docked ? s_window : s_open; }
 
 void Status(const char* status, bool docked)
 {

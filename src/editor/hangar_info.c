@@ -68,6 +68,12 @@ void edship_Fit(int count, EdFit* out)
     hangar_EdFit(list, s_usable, (u32)count, out);
 }
 
+void edship_TakePilot(int slot, uint8_t* hmt, uint32_t size, const uint8_t* xwing, uint32_t xwingSize)
+{
+    if (s_ships[slot].pilot[0])
+        modship_TakePilot(&s_ships[slot], hmt, size, xwing, xwingSize);
+}
+
 static void ScriptTell(void* folder, bool error, const char* text)
 {
     re_LogAt(error ? RE_LOG_ERROR : RE_LOG_INFO, "mods/%s/ship.lua: %s\n", (const char*)folder, text);

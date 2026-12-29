@@ -41,6 +41,12 @@ struct Instance {               // a model to be drawn
     V3 pos;
     bool lit = false;           // light from above, for the ships; the room has its light in its colours
     int ship = -1;              // Scene::ships
+    // for the game's renderer (hangar_gpu.h)
+    enum Layer { NEAR, FIRST, FAR };
+    int layer = NEAR, order = 0;    // order: among those of FIRST
+    int shadow = -1;            // a shadow on the floor (SHADOW_* of re/renderfx.h): turn has its size
+    float alpha = -1;
+    float flames = 0;
     std::shared_ptr<const assets::Model> posed;     // in place of the package's
 };
 
@@ -101,6 +107,9 @@ struct Scene {
     // What its ship.lua says, false: it has none. out: how far it is on its way out, 0 parked .. 1 in the air. Once a frame.
     bool Pose(const Ship& s, V3 pos, float out, EdPose& pose) const;
     void ShipInstances(const Ship& s, V3 pos, V3 turn, const EdPose* pose, bool shadow, std::vector<Instance>& to) const;
+    // The game's own shadows on the floor, of the ship and of what has one in the room. They are for its renderer only.
+    void ShipShadow(const Ship& s, V3 pos, V3 turn, const EdPose* pose, std::vector<Instance>& to) const;
+    void RoomShadows(const std::vector<Instance>& room, std::vector<Instance>& to) const;
 };
 
 const float FLOOR = 29.35f;
@@ -128,6 +137,9 @@ private:
     enum { ROUND, TO_TIES, AT_TIES, FROM_TIES, FLY_OUT, FLY_TURN, FLY_AWAY } state = ROUND;
     float detour = 0, blend = 1, targetBlend = 1;
     int row = 0;                            // the place beside the interceptor that is looked at
+    std::vector<float> rowWay;              // by place: how much of the way to the TIEs bends to it
+    V3 TiePos, TieTarget;                   // on that way (TieWay)
+    void TieWay(const Scene& s, float dt);  // dt less than 0: at once
     V3 fromPos, fromTarget, backPos, backTarget, flyPos, turnPos, turnRot;
     float flyT = 0, routePos = 0, startY = 0;
     Route way;

@@ -38,6 +38,8 @@ The game goes straight into the level and holds it still (edit mode). The editor
     their own, so it is heard while edit mode keeps the level's music silent. Songs play only while a level is open, and
     the files the game has no song id for (`c2l5_spc01`) do not play;
   - whatever plays stops when the Inspector stops showing its asset (another asset or a record selected, the Animator);
+  - Targa pictures of mods (`icon.tga`), with thumbnails, and text files (`.lua`, `.ini`, `.txt`, `.md`, `.json`, `.cfg`) with line numbers and,
+    for Lua and ini files, colours. Copy takes the whole text, Read again reads the file anew;
   - text tables, decoded; anything else as hex;
   - animation clips (the walkers' `_walk`, `_start`, `_stop`, `_die` files, `src/hal/asys.c`): played on their model with
     play / pause, loop, a timeline to scrub and the length of a run (the game sets it from the walker's speed). The clip's
@@ -73,7 +75,9 @@ The game goes straight into the level and holds it still (edit mode). The editor
   a model without clips needs game code to be animated.
 - The Hangar tab shows the hangar where the ships are chosen, with the game's ships and those of all mods (`src/editor/hangar_ui.cpp`,
   `hangar_scene.cpp`). Which spot a ship gets, its height, scale and shadow, and whether its `ship.ini` is right come from the game's own
-  code (`src/craft/mod_ships.c` and the end of `src/frontend/select_craft.c`, through `hangar_info.c`); the picture is made on the CPU.
+  code (`src/craft/mod_ships.c` and the end of `src/frontend/select_craft.c`, through `hangar_info.c`). The picture is
+  made by the game's renderer, as the hangar of the game is (`hangar_gpu.c`), so it follows the settings of the Lighting and Display menus. Where
+  that cannot draw it (the original renderers, no room left for the materials beside the level's) it is made on the CPU, without those.
   - Left: the mods' ships, the game's ships and the free spots. A mod whose ship the game would leave out is red, and says why.
   - The view: the game's camera going from ship to ship as in the game (`<` `>` or the arrow keys: the next to the left and right), or a free one
     (drag: round, right button: look, middle: move, wheel: nearer; From above). Click a ship or spot to choose it.
@@ -92,7 +96,7 @@ The game goes straight into the level and holds it still (edit mode). The editor
 - The Console (`src/editor/console.cpp`) has every line of `rogue_re.log` since the start, with warnings and errors marked: what the scripts of
   mods print, why one is off and in which line, what is wrong with a `ship.ini`, files that could not be read or written. It is a tab beside
   Project, and a panel at the bottom of the Hangar and Animation tabs. The status bar shows the last problem and how many there are; a click
-  there opens and closes it. Collapse shows equal lines once, the three numbers hide a kind, a click shows a long line whole, and a
+  there opens and closes it, and so do its x and View > Console. Collapse shows equal lines once, the three numbers hide a kind, a click shows a long line whole, and a
   double-click on one about a mod goes to its ship in the hangar.
 - Packages: right-click a model, a package or a mod's folder in the Project window ([Mods](mods.md), Packages).
 - The editor follows Windows' display scale (and the monitor's, when the window moves). It always starts in a window.

@@ -21,11 +21,14 @@ typedef struct EdPlace {                // a HANGAR_PLACE_* (craft/mod_ships.h)
     float turnRate;                     // of the turn before the way out, 1 / seconds
     float camPos[3], camTarget[3];      // offRound: the camera leaves its way round for this
     int offRound, free, behindFalcon;
+    float shadow[2];                    // of the game's own ship: its size on the floor and its picture
+    int shape;
 } EdPlace;
 
 typedef struct EdFit {                  // a ship at its place
     int place;
     float y, scale, shadow[2];
+    int shape;                          // the shadow's picture
 } EdFit;
 
 enum { ED_SHIPS_MAX = 64, ED_PROBLEMS = 8, ED_ICON_W = 64, ED_ICON_H = 80 };
@@ -61,6 +64,9 @@ void edship_SetScript(int slot, const char* folder, const char* text, uint32_t s
 int  edship_ScriptWorks(int slot);
 void edship_BeginScript(int slot);              // the hangar opens
 int  edship_Pose(int slot, float t, float scale, float y, EdPose* out);     // t: 0 parked .. 1 in the air, y: where it hangs. 0: no script
+
+// The X-wing's pictures of its pilot into the ship's .HMT file, as the game does if its ship.ini asks for it.
+void edship_TakePilot(int slot, uint8_t* hmt, uint32_t size, const uint8_t* xwing, uint32_t xwingSize);
 
 // The settings a ship.ini can have.
 enum { EDKEY_TEXT, EDKEY_NUMBER, EDKEY_WHOLE, EDKEY_WORD, EDKEY_LINES, EDKEY_ICON };

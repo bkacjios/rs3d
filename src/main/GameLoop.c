@@ -20,6 +20,7 @@ void L3d_FreeFarScenery(void);
 #endif
 #ifdef RE_EDITOR
 #include "editor/editor.h"
+#include "editor/hangar_gpu.h"
 #endif
 #ifdef __ANDROID__
 #include "linux/touch.h"
@@ -497,6 +498,10 @@ void __cdecl GameLoop_Run()
             Viewport* vp = &g_Viewports[v];
             if (vp->active == 0)
                 continue;
+#ifdef RE_EDITOR
+            if (edgpu_Shown())              // the hangar instead of the level
+                continue;
+#endif
             vr_ApplyHead(1);                // VR: the camera with the head's movement, until the views are drawn
             draw.view = &vp->view.hal;
             draw.drawList[0] = &vp->drawList[0];
@@ -602,6 +607,11 @@ void __cdecl GameLoop_Run()
             g_BlankFrames--;
         } else {
             hal_SetBorderColor(g_WorldFogColor[0], g_WorldFogColor[1], g_WorldFogColor[2]);
+#ifdef RE_EDITOR
+            if (edgpu_Shown())
+                edgpu_Render();
+            else
+#endif
             Camera_RenderViews();
         }
 

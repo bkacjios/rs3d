@@ -479,6 +479,37 @@ void Scene::ShipInstances(const Ship& s, V3 pos, V3 turn, const EdPose* script, 
     }
 }
 
+void Scene::ShipShadow(const Ship& s, V3 pos, V3 turn, const EdPose* pose, std::vector<Instance>& to) const
+{
+    const EdPlace& p = places[(size_t)s.place];
+    const float* size = s.mod >= 0 ? mods[(size_t)s.mod].fit.shadow : p.shadow;
+    Instance in;
+    in.shadow = s.mod >= 0 ? mods[(size_t)s.mod].fit.shape : p.shape;
+    in.alpha = std::max(0.0f, std::min(255.0f, (pos.y - 26) / 3.35f * 128 + 130));
+    in.turn = Mul(RotY(turn.y + 180 + (pose ? pose->turn : 0)),
+                  Mul(RotZ(-turn.z), {{size[0] * (pose ? pose->shadow[0] : 1), 0, 0, 0, 1, 0, 0, 0, size[1] * (pose ? pose->shadow[1] : 1)}}));
+    in.pos = {pos.x, FLOOR, pos.z};
+    to.push_back(in);
+}
+
+void Scene::RoomShadows(const std::vector<Instance>& room, std::vector<Instance>& to) const
+{
+    static const struct { const char* model; float size; int shape; } kinds[] = {{"r2d2", 2.5f, 10}, {"gt_rprun", 0.35f, 10}, {"platform", 1, 11}};
+    std::vector<Instance> out;
+    for (const Instance& r : room)
+        for (const auto& k : kinds)
+            if (r.pkg && r.ship < 0 && r.pkg->models[(size_t)r.model].name == k.model) {
+                const assets::Model& m = r.pkg->models[(size_t)r.model];
+                Instance in;
+                in.shadow = k.shape;
+                const float yaw = atan2f(r.turn.m[2], r.turn.m[8]) * kDeg;
+                in.turn = Mul(RotY(yaw), {{(m.hi[0] - m.lo[0]) * k.size, 0, 0, 0, 1, 0, 0, 0, (m.hi[2] - m.lo[2]) * k.size}});
+                in.pos = {r.pos.x, FLOOR, r.pos.z};
+                out.push_back(in);
+            }
+    to.insert(to.end(), out.begin(), out.end());
+}
+
 void Scene::Instances(float seconds, std::vector<Instance>& out) const
 {
     static std::map<std::string, std::pair<const assets::Package*, int>> found;
@@ -503,6 +534,15 @@ void Scene::Instances(float seconds, std::vector<Instance>& out) const
         in.model = it->second.second;
         in.turn = turn;
         in.pos = pos;
+        // Hangar_Init: the order of those that are drawn first
+        static const char* const first[] = {"hangar_pc", "floor_fl", "floor_fr", "floor_bl", "floor_br", "ceiling", "stars"};
+        for (int i = 0; i < 7; i++)
+            if (name == first[i]) {
+                in.layer = Instance::FIRST;
+                in.order = i;
+            }
+        if (name == planet || name == "transport")
+            in.layer = Instance::FAR;
         out.push_back(in);
     };
     for (const Thing& t : room)
@@ -539,6 +579,7 @@ void Director::Start(const Scene& s, int p)
         state = AT_TIES;
         detour = 1;
         row = p;
+        TieWay(s, -1);
         cam.eye = at.offRound ? Of(at.camPos) : s.cam[4].At(1);
         cam.target = at.offRound ? Of(at.camTarget) : s.cam[5].At(1);
         return;
@@ -613,6 +654,27 @@ static void Ease(float& cur, float tab, float& vel, float cap, float stepCap, fl
         cur -= 1;
 }
 
+// Hangar_TieWay
+void Director::TieWay(const Scene& s, float dt)
+{
+    const float t = Smooth(detour);
+    TiePos = s.cam[4].At(t);
+    TieTarget = s.cam[5].At(t);
+    const V3 endPos = s.cam[4].At(1), endTarget = s.cam[5].At(1);
+    rowWay.resize(s.places.size(), 0);
+    V3 bendPos, bendTarget;
+    for (size_t p = 1; p < s.places.size(); p++) {
+        const bool chosen = (int)p == row;
+        rowWay[p] = dt < 0 ? (float)chosen : std::max(0.0f, std::min(1.0f, rowWay[p] + (chosen ? dt : -dt) / 2.2f));
+        if (!s.places[p].behindFalcon || !s.places[p].offRound)
+            continue;
+        bendPos = bendPos + (Of(s.places[p].camPos) - endPos) * (t * Smooth(rowWay[p]));
+        bendTarget = bendTarget + (Of(s.places[p].camTarget) - endTarget) * (t * Smooth(rowWay[p]));
+    }
+    TiePos = TiePos + bendPos;
+    TieTarget = TieTarget + bendTarget;
+}
+
 bool Director::Step(const Scene& s, float dt)
 {
     if (view.empty())
@@ -648,6 +710,8 @@ bool Director::Step(const Scene& s, float dt)
                 target = stop->tabTarget;
                 posVel = targetVel = detour = 0;
                 From();
+                row = place;
+                TieWay(s, -1);
                 state = TO_TIES;
             }
             return true;
@@ -656,37 +720,42 @@ bool Director::Step(const Scene& s, float dt)
     }
     case TO_TIES:
         if (!to.behindFalcon) {
-            From();
             state = FROM_TIES;
             return true;
         }
-        if (!Blend(s.cam[4].At(Smooth(detour)), s.cam[5].At(Smooth(detour)), dt * 3.5f))
+        row = place;
+        if (!Blend(TiePos, TieTarget, dt * 3.5f))
             return true;
-        detour += dt / 5;
-        if (detour >= 1) {
-            detour = 1;
-            row = 0;
+        TieWay(s, dt);
+        detour = std::min(1.0f, detour + dt / 5);
+        if (detour >= 1)
             state = AT_TIES;
-        }
         return true;
-    case AT_TIES:
+    case AT_TIES: {
         if (!to.behindFalcon) {
-            From();
             state = FROM_TIES;
             return true;
         }
         if (row != place) {
             row = place;
             From();
+            TieWay(s, -1);
         }
-        if (to.offRound)
-            Blend(Of(to.camPos), Of(to.camTarget), dt * 4.5f);
-        else
-            Blend(s.cam[4].At(1), s.cam[5].At(1), dt * 3.5f);
-        return blend < 1 || targetBlend < 1;
+        const bool still = Blend(TiePos, TieTarget, dt * 3.5f) && rowWay[(size_t)row] >= 1;
+        if (blend >= 1 && targetBlend >= 1)
+            TieWay(s, dt);
+        const V3 a = cam.eye - TiePos, b = cam.target - TieTarget;
+        return !still || Dot(a, a) + Dot(b, b) > 0;
+    }
     case FROM_TIES:
+        if (to.behindFalcon && detour > 0) {    // the other way again
+            row = place;
+            state = TO_TIES;
+            return true;
+        }
         if (detour > 0) {
-            if (Blend(s.cam[4].At(Smooth(detour)), s.cam[5].At(Smooth(detour)), dt * 3.5f)) {
+            if (Blend(TiePos, TieTarget, dt * 3.5f)) {
+                TieWay(s, dt);
                 detour -= dt / 5;
                 if (detour <= 0) {
                     detour = 0;

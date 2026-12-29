@@ -17,6 +17,8 @@ void DockBesideProject();       // while the layout is made: the first time
 float PanelHeight();            // what the screens without docking leave free above the status bar, 0: it is closed
 void Panel();                   // there
 void Show(bool docked);         // to the front, or the panel opened
+void Hide(bool docked);
+bool Open(bool docked);
 void Status(const char* status, bool docked);   // in the status bar: status or a newer warning or error, and how many there are; a click shows them
 
 int Count(int level);           // for the tests

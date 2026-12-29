@@ -1328,8 +1328,9 @@ void MenuBar()
     SettingsMenu();
     if (ImGui::BeginMenu("View")) {
         ImGui::MenuItem("Gizmos", nullptr, &s_ui.showGizmos);   // the rest of the scene's view: its toolbar
-        if (ImGui::MenuItem("Console"))
-            console::Show(!asset_ui::AnimationShown() && !hangar_ui::Shown());
+        const bool docked = !asset_ui::AnimationShown() && !hangar_ui::Shown();
+        if (ImGui::MenuItem("Console", nullptr, console::Open(docked)))
+            console::Open(docked) ? console::Hide(docked) : console::Show(docked);
         ImGui::MenuItem("ImGui demo", nullptr, &s_ui.showDemo);
         ImGui::EndMenu();
     }
