@@ -8,13 +8,12 @@ enum TieVariantId {
     TIEV_FIGHTER,
     TIEV_BOMBER,
     TIEV_CLOUD_CAR,
-    TIEV_ADVANCED,              // its model is tie_advanced.c
     TIEV_COUNT
 };
 
-#ifdef RE_SLAVE1
-enum { SHIP_ID_SLAVE1 = TIEV_COUNT };   // no TIE variant (craft/slave1.h), but a ship of tie_ShipsFor as they are
-#endif
+// More ships of tie_ShipsFor: Slave I, which is no TIE variant (craft/slave1.h, with RE_SLAVE1 only), and then the mods'
+// (craft/mod_ships.h), which are.
+enum { SHIP_ID_SLAVE1 = TIEV_COUNT, TIEV_MOD_FIRST };
 
 typedef struct TieVariant {
     const char* package;        // of the model
@@ -32,15 +31,16 @@ typedef struct TieVariant {
     f32 shadowW, shadowL;
     f32 turnScale;
     f32 refire, refireAll;      // seconds after one shot, after one from each gun
-    const struct ScaledThrottle* throttle;      // craft/craft_ctrl.h
+    const struct ScaledThrottle* throttle;      // craft/scaled_throttle.h
 } TieVariant;
 
-extern u8 g_TieVariant;                     // TIEV_*, the one chosen
+extern u8 g_TieVariant;                     // TIEV_*, or TIEV_MOD_FIRST and on: the one chosen
 const TieVariant* tie_Variant(void);        // the interceptor in a recorded demo
 const TieVariant* tie_VariantInfo(u32 id);
+u32 tie_VariantId(void);                    // of tie_Variant()
 // The cloud car's engine, the sound of the game's own cloud cars, beside theirs. Its sample is nearly twice as loud as the fighters'.
 enum { CLOUD_CAR_ENGINE_VOL = 85, CLOUD_CAR_ENGINE_VOL_HANGAR = 75 };
 enum { ENGINE_SOUND_CLOUD_CAR = 0x400 };    // in EngineSoundParams.craftType
 void tie_AddCloudCarEngine(void* emitter, void* pos, void* vel, u8 volume);
 int tie_HasBombs(u32 craft);                // craft: CRAFT_*
-u32 tie_ShipsFor(u32 level);                // those that may be flown there, 1 << TIEV_* each, or SHIP_ID_SLAVE1 (main_frontend.c)
+u32 tie_ShipsFor(u32 level);                // those that may be flown there, 1 << TIEV_* each, SHIP_ID_SLAVE1 or a mod's (main_frontend.c)

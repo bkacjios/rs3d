@@ -4,7 +4,7 @@
 #include "main/sim.h"
 #ifdef RE_ENHANCEMENTS
 #include "craft/tie_variants.h"
-#include "craft/tie_advanced.h"
+#include "craft/mod_ships.h"
 #include "craft/cockpit_view.h"
 #include "main/game.h"
 #include "main/renderfx.h"
@@ -30,22 +30,22 @@ static const TieVariant kVariants[TIEV_COUNT] = {
         .ammo = 8, .guns = 2, .shot = SHOT_LASER, .soundCraft = CRAFT_SPEEDER, .shadowType = SHADOW_BLOB, .shadowW = 0.2f, .shadowL = 0.15f,
         .turnScale = 1.45f, .refire = 0.13f, .refireAll = 0.32f,
         .throttle = &(const ScaledThrottle){0.375f, 0.175f, 0.375f, 1.875f, 0.35f, 2.8125f, 3.9375f, 2.0625f, false}},
-    [TIEV_ADVANCED] = {.package = TIE_ADVANCED_PACKAGE, .model = TIE_ADVANCED_MODEL, .title = "TIE ADVANCED", .shields = 150, .damage = 1.5f,
-        .secondary = -1, .ammo = 8, .guns = 2, .shot = SHOT_LASER_GREEN, .soundCraft = CRAFT_TIE, .soundFlags = SND_EMITTER_LOWER,
-        .shadowType = SHADOW_TIE_BOMBER, .shadowW = 0.16f, .shadowL = 0.13f, .turnScale = 1.5f, .refire = 0.1f, .refireAll = 0.26f,
-        .throttle = &(const ScaledThrottle){0.375f, 0.2f, 0.375f, 2.25f, 0.42f, 3.1875f, 4.3125f, 2.0f, false, 6.0f}},
 };
 
 const TieVariant* tie_VariantInfo(u32 id)
 {
+    if (id >= TIEV_MOD_FIRST && id - TIEV_MOD_FIRST < modship_Count())
+        return &modship_Get(id - TIEV_MOD_FIRST)->v;
     return &kVariants[id < TIEV_COUNT ? id : TIEV_INTERCEPTOR];
 }
 
-const TieVariant* tie_Variant(void)
+u32 tie_VariantId(void)
 {
     const bool replay = (g_GameInfo.flags & (GAMEF_DEMO | GAMEF_UNK_40)) != 0;
-    return tie_VariantInfo(replay ? TIEV_INTERCEPTOR : g_TieVariant);
+    return replay ? TIEV_INTERCEPTOR : g_TieVariant;
 }
+
+const TieVariant* tie_Variant(void) { return tie_VariantInfo(tie_VariantId()); }
 
 void sndFXAtLeastVoices(u16 fxId, u8 n);     // musyx/fx.c
 
@@ -63,7 +63,7 @@ int tie_HasBombs(u32 craft)
 #endif
 
 #ifdef RE_ENHANCEMENTS
-// The TIE Advanced's burst, as the V-wing's afterburner (Vwing_Control): 6 s at k->burst, turning less, then 6 s in which it goes no
+// A burst on the special button (the TIE Advanced's), as the V-wing's afterburner (Vwing_Control): 6 s at k->burst, turning less, then 6 s in which it goes no
 // faster than its cruise. Returns the throttle's target.
 f32 Tie_Burst(CraftVars* cv, s32 player, f32 target, const ScaledThrottle* k, f32 dt)
 {

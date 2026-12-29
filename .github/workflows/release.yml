@@ -5,7 +5,7 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    paths: ['src/**', 'cmake/**', 'third_party/**', 'tools/**', 'CMakeLists.txt', '.github/workflows/release.yml']
+    paths: ['src/**', 'cmake/**', 'third_party/**', 'tools/**', 'mods/**', 'CMakeLists.txt', '.github/workflows/release.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -53,9 +53,10 @@ jobs:
           mkdir out
           cp build-linux/*.AppImage out/Rogue_Squadron_3D-linux-${{ matrix.appimage }}.AppImage
           cp build-windows/Rogue\ Squadron\ RE*.exe out/Rogue_Squadron_3D-windows-${{ matrix.exe }}.exe
+          python -m zipfile -c out/Rogue_Squadron_3D-mods.zip mods/
           python tools/licenses.py out/LICENSES.txt
           python tools/check_release.py out/*
-          [ ${{ matrix.bits }} = 64 ] || rm out/LICENSES.txt
+          [ ${{ matrix.bits }} = 64 ] || rm out/LICENSES.txt out/Rogue_Squadron_3D-mods.zip
       - uses: actions/upload-artifact@v7
         with:
           name: pc-${{ matrix.bits }}

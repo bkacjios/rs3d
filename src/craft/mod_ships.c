@@ -1,0 +1,450 @@
+// Not original: ships that mods bring (mod_ships.h). A line that is wrong is told in rogue_re.log and left out; a ship that would
+// stop the game, because its model is missing or has no guns, is left out as a whole.
+#ifdef RE_ENHANCEMENTS
+#include "re/hook.h"
+#include "craft/mod_ships.h"
+#include "craft/craft_ctrl.h"
+#include "craft/craft_fire.h"
+#include "frontend/cheats.h"
+#include "main/game.h"
+#include "main/object.h"
+#include "main/renderfx.h"
+#include "musyx/types.h"
+#include "gsys/gsys.h"
+#ifdef RE_STANDALONE
+#include "re/mods.h"
+#endif
+
+#include <windows.h>
+#include <stddef.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+RE_FUNC(0x00586E60, s32, __stdcall, modship_LoadResource, (u32 thread, u16* asyncStatus, s32 group, const char* name, u16 flags));
+RE_FUNC(0x005872D0, u8, __stdcall, modship_UnloadResource, (u32 thread, s32 slot));
+RE_FUNC(0x00587390, u8, __stdcall, modship_ResourceExists, (s32 group, const char* name));
+RE_FUNC(0x00587480, u32, __stdcall, modship_ResourceSize, (s32 group, const char* name));
+RE_FUNC(0x00587500, u8, __stdcall, modship_GetData, (u32 thread, u16* asyncStatus, s32 slot, u32 offset, u32 length, void* dest));
+
+static ModShip s_ships[MOD_SHIPS_MAX];
+static u32 s_numShips;
+
+// ---- ship.ini ----
+
+typedef struct Word { const char* name; s32 value; } Word;
+static const Word kCrafts[] = {{"xwing", CRAFT_XWING}, {"ywing", CRAFT_YWING}, {"awing", CRAFT_AWING}, {"vwing", CRAFT_VWING},
+    {"speeder", CRAFT_SPEEDER}, {"falcon", CRAFT_FALCON}, {"tie", CRAFT_TIE}, {"t16", CRAFT_T16}, {"naboo", CRAFT_NABOO}, {NULL}};
+static const Word kMissions[] = {{"xwing", CRAFTBIT_XWING}, {"ywing", CRAFTBIT_YWING}, {"awing", CRAFTBIT_AWING}, {"vwing", CRAFTBIT_VWING},
+    {"tie", CRAFTBIT_TIE}, {"naboo", CRAFTBIT_NABOO}, {NULL}};
+static const Word kLasers[] = {{"green", SHOT_LASER_GREEN}, {"red", SHOT_LASER}, {NULL}};
+static const Word kWeapons[] = {{"none", -1}, {"missiles", SECONDARY_MISSILE}, {"seeker_missiles", SECONDARY_HOMING_MISSILE},
+    {"bombs", SECONDARY_BOMB}, {"torpedoes", SECONDARY_TORPEDO}, {"seeker_torpedoes", SECONDARY_HOMING_TORPEDO},
+    {"cluster_missiles", SECONDARY_CLUSTER}, {"seeker_cluster_missiles", SECONDARY_HOMING_CLUSTER}, {NULL}};
+static const Word kShadows[] = {{"tie", SHADOW_TIE}, {"flyer", SHADOW_FLYER}, {"round", SHADOW_BLOB}, {"tie_bomber", SHADOW_TIE_BOMBER}, {NULL}};
+static const Word kPlaces[] = {{"interceptor_right", HANGAR_PLACE_INTERCEPTOR_RIGHT}, {NULL}};
+static const Word kDeeper[] = {{"no", 0}, {"yes", SND_EMITTER_LOWER}, {NULL}};
+
+enum { K_TEXT, K_F32, K_WHOLE, K_WORD, K_LINES, K_ICON };
+typedef struct Key {
+    const char* name;           // section.key
+    u8 kind, size;              // K_TEXT: the room for it; K_F32: how many; K_WHOLE, K_WORD: bytes of the field
+    u16 at;                     // in ModShip
+    f32 lo, hi;
+    const Word* words;
+} Key;
+#define AT(m)       offsetof(ModShip, m)
+#define TEXT_OF(m)  K_TEXT, sizeof(((ModShip*)0)->m), AT(m)
+#define FLOATS(m,n) K_F32, n, AT(m)
+#define WHOLE(m)    K_WHOLE, sizeof(((ModShip*)0)->m), AT(m)
+#define WORD_OF(m)  K_WORD, sizeof(((ModShip*)0)->m), AT(m), 0, 0
+static const Key kKeys[] = {
+    {"ship.name", TEXT_OF(title)}, {"ship.package", TEXT_OF(package)}, {"ship.model", TEXT_OF(model)}, {"ship.code", TEXT_OF(code)},
+    {"ship.missions", WORD_OF(missions), kMissions}, {"ship.cutscene_like", TEXT_OF(cutscene)},
+    {"flight.shields", WHOLE(v.shields), 1, 5000}, {"flight.turn", FLOATS(v.turnScale, 1), 0.1f, 5},
+    {"flight.speed_min", FLOATS(throttle.minSpeed, 1), 0.5f, 15}, {"flight.speed_cruise", FLOATS(throttle.cruise, 1), 0.5f, 15},
+    {"flight.speed_max", FLOATS(throttle.maxSpeed, 1), 0.5f, 15}, {"flight.brake", FLOATS(throttle.step, 1), 0.01f, 2},
+    {"flight.accelerate", FLOATS(throttle.holdGain, 1), 0.01f, 5}, {"flight.burst", FLOATS(throttle.burst, 1), 0, 15},
+    {"flight.camera", FLOATS(throttle.camDist, 1), 0.1f, 3}, {"flight.camera_pull", FLOATS(throttle.zoomRange, 1), 0.1f, 15},
+    {"guns.laser", WORD_OF(v.shot), kLasers}, {"guns.damage", FLOATS(v.damage, 1), 0.1f, 20},
+    {"guns.delay_single", FLOATS(v.refire, 1), 0.03f, 5}, {"guns.delay_both", FLOATS(v.refireAll, 1), 0.03f, 5},
+    {"special.weapon", WORD_OF(v.secondary), kWeapons}, {"special.ammo", WHOLE(v.ammo), 0, 99},
+    {"sound.engine", WORD_OF(v.soundCraft), kCrafts}, {"sound.deeper", WORD_OF(v.soundFlags), kDeeper},
+    {"shadow.shape", WORD_OF(v.shadowType), kShadows}, {"shadow.width", FLOATS(v.shadowW, 1), 0.01f, 3},
+    {"shadow.length", FLOATS(v.shadowL, 1), 0.01f, 3},
+    {"hangar.place", WORD_OF(place), kPlaces}, {"hangar.height", FLOATS(height, 1), 20, 29}, {"hangar.scale", FLOATS(scale, 1), 0.01f, 2},
+    {"hangar.shadow", FLOATS(shadow, 2), 0.1f, 20}, {"hangar.lines", K_LINES, 4, AT(lines), 0, 255},
+    {"icon.file", K_ICON, 0, 0}, {"icon.level_size", FLOATS(levelSize, 2), 0.1f, 2}, {"icon.shield_size", FLOATS(shieldSize, 2), 0.1f, 2},
+};
+enum { NUM_KEYS = sizeof kKeys / sizeof kKeys[0] };
+
+static u8* ReadFileOf(const char* path, u32* size)     // with a zero after it
+{
+    HANDLE h = CreateFileA(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (h == INVALID_HANDLE_VALUE)
+        return NULL;
+    const DWORD n = GetFileSize(h, NULL);
+    u8* data = n <= 0x100000 ? malloc(n + 1) : NULL;
+    DWORD got = 0;
+    if (data != NULL && (!ReadFile(h, data, n, &got, NULL) || got != n)) {
+        free(data);
+        data = NULL;
+    }
+    CloseHandle(h);
+    if (data != NULL) {
+        data[n] = 0;
+        *size = n;
+    }
+    return data;
+}
+
+// A Targa picture of 64 x 80 pixels, with or without run lengths, of 8 (grey), 16 (grey and alpha), 24 or 32 bits. Without alpha
+// black is clear.
+static bool ReadIcon(ModShip* s, const char* path)
+{
+    u32 size = 0;
+    u8* f = ReadFileOf(path, &size);
+    if (f == NULL)
+        return false;
+    bool ok = false;
+    const u32 type = size > 18 ? f[2] : 0, bytes = size > 18 ? f[16] / 8u : 0;
+    const bool grey = (type & 7) == 3, packed = (type & 8) != 0;
+    if ((type == 2 || type == 3 || type == 10 || type == 11) && f[1] == 0 && (f[12] | f[13] << 8) == MOD_ICON_W &&
+        (f[14] | f[15] << 8) == MOD_ICON_H && (grey ? bytes == 1 || bytes == 2 : bytes == 3 || bytes == 4)) {
+        u32 at = 18u + f[0];
+        u32 run = 0;
+        bool same = false;
+        ok = true;
+        for (u32 i = 0; i < MOD_ICON_W * MOD_ICON_H; i++) {
+            if (packed && run == 0) {
+                if (at >= size) {
+                    ok = false;
+                    break;
+                }
+                same = (f[at] & 0x80) != 0;
+                run = (f[at++] & 0x7fu) + 1;
+            }
+            if (at + bytes > size) {
+                ok = false;
+                break;
+            }
+            const u8* p = f + at;
+            const u32 g = grey ? p[0] : (p[0] + p[1] + p[2]) / 3u;
+            const u32 a = bytes == 2 ? p[1] : bytes == 4 ? p[3] : g ? 255 : 0;
+            const u32 x = i % MOD_ICON_W, y = i / MOD_ICON_W;
+            s->icon[f[17] & 0x20 ? y : MOD_ICON_H - 1 - y][x] = a < 128 ? '.' : "0123456789abcdef"[(g * 15 + 127) / 255];
+            if (!packed || --run == 0 || !same)
+                at += bytes;
+        }
+    }
+    free(f);
+    s->hasIcon = ok;
+    return ok;
+}
+
+static void PutWhole(void* at, u32 size, s32 v)
+{
+    const u8 b = (u8)v;
+    const u16 w = (u16)v;
+    memcpy(at, size == 1 ? (const void*)&b : size == 2 ? (const void*)&w : (const void*)&v, size);
+}
+
+// NULL, or what is wrong.
+static const char* SetKey(ModShip* s, const char* folder, const char* name, const char* value)
+{
+    u32 n = 0;
+    while (n < NUM_KEYS && _stricmp(kKeys[n].name, name) != 0)
+        n++;
+    if (n == NUM_KEYS)
+        return "there is no such setting";
+    const Key* k = &kKeys[n];
+    u8* at = (u8*)s + k->at;
+    if (k->kind == K_TEXT) {
+        if (strlen(value) >= k->size)
+            return "the text is too long";
+        strcpy((char*)at, value);
+        return NULL;
+    }
+    if (k->kind == K_WORD) {
+        for (const Word* w = k->words; w->name; w++)
+            if (_stricmp(w->name, value) == 0) {
+                PutWhole(at, k->size, w->value);
+                return NULL;
+            }
+        return "it cannot be this (docs/mods.md has what it can be)";
+    }
+    if (k->kind == K_ICON) {
+        char path[MAX_PATH];
+        if (strstr(value, "..") || strchr(value, ':') || snprintf(path, sizeof path, "%s\\%s", folder, value) >= (int)sizeof path)
+            return "the file has to be in the mod's folder";
+        return ReadIcon(s, path) ? NULL : "the picture has to be a .tga of 64 x 80 pixels";
+    }
+    f32 v[4];
+    const char* p = value;
+    n = 0;
+    while (*p && n < 4) {
+        char* end;
+        const f32 x = (f32)strtod(p, &end);
+        if (end == p || !(x >= k->lo && x <= k->hi) || (k->kind != K_F32 && x != (f32)(s32)x))
+            return "the number is wrong, too small or too large";
+        v[n++] = x;
+        for (p = end; *p == ' ' || *p == '\t' || *p == ','; p++)
+            ;
+    }
+    if (*p || n == 0 || (k->kind == K_F32 && n != k->size) || (k->kind == K_WHOLE && n != 1))
+        return "it has too many or too few numbers";
+    if (k->kind == K_F32) {
+        memcpy(at, v, n * sizeof v[0]);
+    } else if (k->kind == K_WHOLE) {
+        PutWhole(at, k->size, (s32)v[0]);
+    } else {
+        for (u32 i = 0; i < n; i++)
+            s->lines[i] = (s16)(SPEECH_EXTRA + (s32)v[i]);
+        s->lines[n] = -1;
+    }
+    return NULL;
+}
+
+// What a ship.ini does not say: a ship like the TIE Fighter.
+static void SetDefaults(ModShip* s)
+{
+    memset(s, 0, sizeof *s);
+    s->v = (TieVariant){.shields = 75, .damage = 1.0f, .secondary = -1, .ammo = 8, .guns = 2, .shot = SHOT_LASER_GREEN,
+        .soundCraft = CRAFT_TIE, .shadowType = SHADOW_FLYER, .shadowW = 0.125f, .shadowL = 0.125f, .turnScale = 1.45f, .refire = 0.11f,
+        .refireAll = 0.28f};
+    s->throttle = (ScaledThrottle){0.375f, 0.2f, 0.375f, 2.25f, 0.4f, 3.0f, 4.125f, 1.875f, false};
+    s->cheat = -1;
+    s->missions = CRAFTBIT_TIE;
+    strcpy(s->cutscene, "tie_fighter");
+    s->height = 27.04f;
+    s->scale = 0.175f;
+    s->shadow[0] = s->shadow[1] = 3.5f;
+    s->lines[0] = -1;
+    s->levelSize[0] = s->shieldSize[0] = 0.9f;
+    s->levelSize[1] = s->shieldSize[1] = 0.75f;
+}
+
+static char* Trim(char* s)
+{
+    while (*s == ' ' || *s == '\t')
+        s++;
+    char* end = s + strlen(s);
+    while (end > s && (end[-1] == ' ' || end[-1] == '\t' || end[-1] == '\r'))
+        *--end = 0;
+    return s;
+}
+
+// The pointers and what follows from the settings. NULL, or why the ship cannot be used.
+static const char* Finish(ModShip* s)
+{
+    if (!s->title[0] || !s->package[0] || !s->model[0])
+        return "it needs a name, a package and a model";
+    for (const char* c = s->model; *c; c++)
+        if (!((*c >= 'a' && *c <= 'z') || (*c >= '0' && *c <= '9') || *c == '_'))
+            return "the model's name may only have small letters, digits and _";
+    const char last = s->model[strlen(s->model) - 1];
+    if (last >= '0' && last <= '9')
+        return "the model's name may not end in a digit: the hangar takes that for the number of a copy";
+    const ScaledThrottle* k = &s->throttle;
+    if (!(k->minSpeed <= k->cruise && k->cruise <= k->maxSpeed))
+        return "speed_min, speed_cruise and speed_max have to go up";
+    s->throttle.camStep = s->throttle.camDist;
+    s->v.title = s->title;
+    s->v.package = s->package;
+    s->v.model = s->model;
+    s->v.throttle = &s->throttle;
+    s->label[0] = '+';
+    strcpy(s->label + 1, s->model);
+    if (s->code[0]) {
+        for (u32 c = CHEAT_OWN_FIRST; c < NUM_CHEATS; c++)
+            if (strcmp(Cheat_OwnText(c), s->code) == 0)
+                s->cheat = (s8)c;
+        if (s->cheat < 0)
+            re_Log("mods: %s: the game does not know the passcode %s, the ship is always there\n", s->file, s->code);
+    }
+    return NULL;
+}
+
+static bool HasModel(const char* model)
+{
+    for (u32 i = 0; i < s_numShips; i++)
+        if (strcmp(s_ships[i].model, model) == 0)
+            return true;
+    return false;
+}
+
+static void __attribute__((unused)) LoadShip(const char* folder)
+{
+    char path[MAX_PATH];
+    if (snprintf(path, sizeof path, "%s\\ship.ini", folder) >= (int)sizeof path)
+        return;
+    u32 size = 0;
+    char* text = (char*)ReadFileOf(path, &size);
+    if (text == NULL)
+        return;                 // a mod without a ship
+    if (s_numShips == MOD_SHIPS_MAX) {
+        re_Log("mods: %s left out, there is room for %d ships\n", path, MOD_SHIPS_MAX);
+        free(text);
+        return;
+    }
+    ModShip* s = &s_ships[s_numShips];
+    SetDefaults(s);
+    snprintf(s->file, sizeof s->file, "%s", path);
+    char section[32] = "";
+    u32 number = 0;
+    char* line = text;
+    if (size >= 3 && memcmp(text, "\xef\xbb\xbf", 3) == 0)
+        line += 3;              // Notepad's mark for UTF-8
+    while (line != NULL) {
+        char* next = strchr(line, '\n');
+        if (next)
+            *next++ = 0;
+        number++;
+        char* comment = strchr(line, ';');
+        if (comment)
+            *comment = 0;
+        line = Trim(line);
+        char* equals = strchr(line, '=');
+        char* close = strchr(line, ']');
+        const char* wrong = NULL;
+        if (line[0] == '[' && close) {
+            *close = 0;
+            snprintf(section, sizeof section, "%s", line + 1);
+        } else if (equals) {
+            *equals = 0;
+            char name[80];
+            snprintf(name, sizeof name, "%s.%s", section, Trim(line));
+            wrong = SetKey(s, folder, name, Trim(equals + 1));
+        } else if (line[0]) {
+            wrong = "this is neither a [section] nor a setting";
+        }
+        if (wrong)
+            re_Log("mods: %s, line %u: %s\n", path, (unsigned)number, wrong);
+        line = next;
+    }
+    free(text);
+    const char* wrong = Finish(s);
+    if (wrong == NULL && HasModel(s->model))
+        wrong = "another mod has a ship with a model of this name";
+    if (wrong) {
+        re_Log("mods: %s left out: %s\n", path, wrong);
+        return;
+    }
+    s_numShips++;
+    re_Log("mods: ship %s (%s)\n", s->title, path);
+}
+
+static void LoadShips(void)
+{
+    static bool done;
+    if (done)
+        return;
+    done = true;
+#ifdef RE_STANDALONE
+    for (int i = 0; i < mods_RootCount(); i++)
+        LoadShip(mods_Root(i));
+#endif
+}
+
+u32 modship_Count(void)
+{
+    LoadShips();
+    return s_numShips;
+}
+
+ModShip* modship_Get(u32 i) { return &s_ships[i]; }
+
+const ModShip* modship_ByModel(const char* model)
+{
+    LoadShips();
+    for (u32 i = 0; i < s_numShips; i++)
+        if (strcmp(s_ships[i].model, model) == 0)
+            return &s_ships[i];
+    return NULL;
+}
+
+// ---- the model ----
+
+// Points of a model in a package's .HOB (main/object.c): how many of this name, -1 without the model.
+static s32 CountPoints(const u8* hob, u32 size, const char* model, const char* point)
+{
+    enum { DEF = 8, DEF_SIZE = 0x74, POINTS = 0x30, NAME = 7, POINT_SIZE = 36 };
+    if (size < DEF)
+        return -1;
+    const u32 count = hob[0] | hob[1] << 8;
+    for (u32 i = 0; i < count && DEF + (i + 1) * DEF_SIZE <= size; i++) {
+        const u8* def = hob + DEF + i * DEF_SIZE;
+        if (strncmp((const char*)def, model, 16) != 0)
+            continue;
+        u32 at;
+        memcpy(&at, def + POINTS, 4);
+        while (at != 0 && at < size && size - at >= NAME + 1 && hob[at] != 0) {
+            const u32 n = hob[at + NAME];
+            if (strncmp((const char*)hob + at, point, NAME) == 0)
+                return (s32)n;
+            at += NAME + 1 + n * POINT_SIZE;
+        }
+        return 0;
+    }
+    return -1;
+}
+
+static const char* CheckModel(const ModShip* s, const u8* hob, u32 size)
+{
+    const s32 guns = CountPoints(hob, size, s->model, "a_b");
+    if (guns < 0)
+        return "its package has no model of this name";
+    if (guns < 2)
+        return "the model needs two points a_b, for the guns";
+    if (s->v.secondary == SECONDARY_BOMB) {
+        if (CountPoints(hob, size, s->model, "zb") < 1)
+            return "the model needs a point zb, for the bombs";
+    } else if (s->v.secondary >= 0 && CountPoints(hob, size, s->model, "scnd") < 1) {
+        return "the model needs a point scnd, for the special weapon";
+    }
+    if (s->throttle.burst > 0.0f && CountPoints(hob, size, s->model, "trl") < 2)
+        return "the model needs two points trl, for the streaks of the burst";
+    return NULL;
+}
+
+static bool IsUsable(u32 i)
+{
+    ModShip* s = &s_ships[i];
+    if (s->checked)
+        return s->usable;
+    char hmt[48], hob[48];
+    snprintf(hmt, sizeof hmt, "%s_HMT", s->package);
+    snprintf(hob, sizeof hob, "%s_HOB", s->package);
+    s->checked = 1;
+    const char* wrong = "its package is not there";
+    if (modship_ResourceExists(g_LevelResGroup, hmt) == 1 && modship_ResourceExists(g_LevelResGroup, hob) == 1) {
+        const u32 size = modship_ResourceSize(g_LevelResGroup, hob);
+        u8* data = malloc(size);
+        wrong = "its package cannot be read";
+        if (data != NULL) {
+            const s32 slot = modship_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, hob, 0);
+            if (slot != GSYS_HANDLE_ERROR) {
+                if (modship_GetData(g_GameThreadId, NULL, slot, 0, size, data) == 0)
+                    wrong = CheckModel(s, data, size);
+                modship_UnloadResource(g_GameThreadId, slot);
+            }
+            free(data);
+        }
+    }
+    if (wrong)
+        re_Log("mods: %s left out: %s\n", s->file, wrong);
+    s->usable = wrong == NULL;
+    return s->usable;
+}
+
+u32 modship_Here(u32 crafts)
+{
+    u32 m = 0;
+    for (u32 i = 0; i < modship_Count(); i++) {
+        const ModShip* s = &s_ships[i];
+        if ((crafts & s->missions) && (s->cheat < 0 || CHEAT_ON(s->cheat)) && IsUsable(i))
+            m |= 1u << (TIEV_MOD_FIRST + i);
+    }
+    return m;
+}
+#endif

@@ -1,13 +1,14 @@
-// The icons of the TIE Fighter, the TIE Bomber, the cloud car, the TIE Advanced and Slave I on the level select, in the style of the game's
+// The icons of the TIE Fighter, the TIE Bomber, the cloud car and Slave I on the level select, in the style of the game's
 // "blueprints/..." pictures. Made for this project; the original has none for them. Seen from above (Slave I from the front, as it flies), light and dark
 // after the game's models of the ships. They fill the picture; the layers' scale (select_level.c) gives them their shape.
-// 64x80 pixels of 16 greys, '.' = 0. In the order of TIEV_FIGHTER, TIEV_BOMBER, TIEV_CLOUD_CAR, TIEV_ADVANCED, SHIP_ID_SLAVE1.
+// 64x80 pixels of 16 greys, '.' = 0. In the order of TIEV_FIGHTER, TIEV_BOMBER, TIEV_CLOUD_CAR, SHIP_ID_SLAVE1. A mod's ship brings its own (craft/mod_ships.h).
 #pragma once
+#include "craft/mod_ships.h"
 
 #define TIE_BLUEPRINT_W 64
 #define TIE_BLUEPRINT_H 80
 
-static const char k_tieBlueprints[5][TIE_BLUEPRINT_H][TIE_BLUEPRINT_W + 1] = {
+static const char k_tieBlueprints[4][TIE_BLUEPRINT_H][TIE_BLUEPRINT_W + 1] = {
     {   // tie_fighter
         ".c9c........................................................c9c.",
         ".a59........................................................95a.",
@@ -254,88 +255,6 @@ static const char k_tieBlueprints[5][TIE_BLUEPRINT_H][TIE_BLUEPRINT_W + 1] = {
         ".........aa7aa....................................aa7aa.........",
         "...........b........................................b...........",
     },
-    {   // tie_advanced
-        "................................................................",
-        "..bbd......................................................dbb..",
-        "..baad....................................................daab..",
-        "..e8ddee................................................eedd8e..",
-        "..e22eeee..............................................eeee22e..",
-        "..e222eeee............................................eeee222e..",
-        "..e5555deed..........................................deed5555e..",
-        "..e22222aeeee......................................eeeea22222e..",
-        "..e2222222eeee....................................eeee2222222e..",
-        "..e55555555eee....................................eee55555555e..",
-        "..e222222222ce....................................ec222222222e..",
-        "..e222665222ce..............aaaaaaaa..............ec222566222e..",
-        "..e555555555ce...........baa55588555aab...........ec555555555e..",
-        "..e222677222ee...........bab55deed55bab...........ee222776222e..",
-        "..e222222222ce..........bbdc98deed89cdbb..........ec222222222e..",
-        "..e555567555ee.........b9ae558cccc855ea9b.........ee555765555e..",
-        "..e222222222de.........a2222222222222222a.........ed222222222e..",
-        "..e222566222de.........b7996bbdbbdbb6997b.........ed222665222e..",
-        "..e555555555ce....bbbba86b97cd4554dc79b68abbbb....ec555555555e..",
-        "..e222566222ceebbb78b9228b7ad44bb44da7b8229b87bbbeec222665222e..",
-        "..e222222222aee77258ba2a8a6b444aa444b6a8a2ab85277eea222222222e..",
-        "..e5555555558ed55776895755544ff77ff44555759867755de8555555555e..",
-        ".ee2222222227ed56787a9298b744ffaaff447b8929a78765de7222222222ee.",
-        ".ee99acddcbcdea5677799288a44fffbbfff44a8829977765aedcbcddca99ee.",
-        ".eeeeeeeeeeeee95777699588944fffaafff44988599677759eeeeeeeeeeeee.",
-        ".b22222222222e82679898265744fffccfff44756289897628e22222222222b.",
-        ".deeeeeeeeeeeea789cccb675944fffddfff449576bccc987aeeeeeeeeeeeed.",
-        ".de766788755ce6555556c776944fffccfff449677c6555556ec557887667ed.",
-        ".de2222222229e7222222e728a44fffbbfff44a827e2222227e9222222222ed.",
-        "..e222222222ae2222222c826a644ffaaff446a628c2222222ea222222222e..",
-        "..e555555555cec78975568558644ffeeff44685586557987cec555555555e..",
-        "..e222255222ced7998562722255444bb4445522272658997dec222552222e..",
-        "..e222255222dec678877867579a64455446a975768778876ced222552222e..",
-        "..e555555555ce8555557a67568985488458986576a7555558ec555555555e..",
-        "..e222255222cec77679a9572577868888687752759a97677cec222552222e..",
-        "..e222255222aec7876999877255a566665a5527789996787cea222552222e..",
-        "..e555555555aeb5666787878555a986689a5558787876665bea555555555e..",
-        "..e222255222ceb58a9ab9aaa922ccbaabcc229aaa9ba9a85bec222552222e..",
-        "..e222555222de822225778aa952ddbaabdd259aa877522228ed222555222e..",
-        "..e555556555bec5785555555555ecbaabce5555555555875ceb555655555e..",
-        "..e222555222cee67969caa59865eccaacce56895aac96976eec222555222e..",
-        "..e222256222bee7896788b5a62272222227226a5b8876987eeb222652222e..",
-        "..e555555555cea579555595a555ab9dd9ba555a595555975aec555555555e..",
-        "..e222256222aea578522285a622ca2772ac226a582225875aea222652222e..",
-        "..e222555222cea57959b8a7b985dc9aa9cd589b7a8b95975aec222555222e..",
-        "..e555555555aeb68a59b9a6b985cb5665bc589b6a9b95a86bea555555555e..",
-        "..e5225552229eb68a59b892a982dc2882cd289a298b95a86be9222555225e..",
-        "..e2222552227e82562575626622a957759a22662657526528e7222552222e..",
-        "..e555555555ce65585799955575ec5885ce57555999758556ec555555555e..",
-        "..e222255222beb5222799922572ec2882ce2752299972225beb222552222e..",
-        "..e222556222deb7782799926665ee5665ee5666299972877bed222655222e..",
-        "..e555555555beb6785699957765ee5555ee5677599965876beb555555555e..",
-        "..e222556222cea77958ba928766ee2662ee667829ab85977aec222655222e..",
-        "..e222255222bea67828daa28775ec9889ce57782aad82876aeb222552222e..",
-        "..e555566555cea77855c9958766ec5665ce6678599c55877aec555665555e..",
-        "..e222252222beba882222728765dc2552cd567827222288abeb222252222e..",
-        "..e222566222ceb9882298528776cc2552cc6778258922889bec222665222e..",
-        "..e555555555deb778569a95a996ee5775ee699a59a965877bed555555555e..",
-        "..e222266222dec5562566627662de2552ed2667266652655ced222662222e..",
-        "..e222222222aee857289a829975bc2222cb579928a982758eea222222222e..",
-        "..e555566555ceb868589a858765bb5555bb567858a985868bec555665555e..",
-        "..e222255222aea25828a982b985cb2662bc589b289a82852aea222552222e..",
-        "..e222256222cea22828aa82db95bb2882bb59bd28aa82822aec222652222e..",
-        "..e555555555bea55758a965ba85ab7997ba58ab569a85755aeb555555555e..",
-        "..e222255222beeb722899229996cb2222bc699922998227beeb222552222e..",
-        "..e222555222becd722899229a96cb2552bc69a922998227dceb222555222e..",
-        "..e555555555beeb5857be955567cda66adc765559eb7585beeb555555555e..",
-        "..e222252222be..a858be922227cb2662bc722229eb858a..eb222252222e..",
-        "..e222222225ee...b6a9ba22226cb2662bc62222ab9a6b...ee522222222e..",
-        "..e55555558eed....bb7a758666aa5555aa666857a7bb....dee85555555e..",
-        "..e2222228eeb.......b798a976ba2552ab679a897b.......bee8222222e..",
-        "..e22222beeb.........bbbacb6dc2772cd6bcabbb.........beeb22222e..",
-        "..e55559eec.............bb66ceaaaaec66bb.............cee95555e..",
-        "..e222beec................b7de2662ed7b................ceeb222e..",
-        "..e228eeb..................bce2222ecb..................bee822e..",
-        "..e58eeb...................baa5555aab...................bee85e..",
-        "..e7dcb...................ffff2222ffff...................bcd7e..",
-        "..ccab....................ffffdccdffff....................bacc..",
-        "..b9b......................bbcdccdcbb......................b9b..",
-        "...b........................................................b...",
-    },
     {   // slave1
         "................................................................",
         "...............................aa...............................",
@@ -419,3 +338,11 @@ static const char k_tieBlueprints[5][TIE_BLUEPRINT_H][TIE_BLUEPRINT_W + 1] = {
         "................................................................",
     },
 };
+
+// Line y of a ship's icon: TIEV_FIGHTER and on, SHIP_ID_SLAVE1 or a mod's. Without one of its own it has the TIE Fighter's.
+static const char* tie_BlueprintRow(u32 id, u32 y)
+{
+    if (id >= TIEV_MOD_FIRST && modship_Get(id - TIEV_MOD_FIRST)->hasIcon)
+        return modship_Get(id - TIEV_MOD_FIRST)->icon[y];
+    return k_tieBlueprints[id >= TIEV_MOD_FIRST ? 0 : id - TIEV_FIGHTER][y];
+}

@@ -187,6 +187,7 @@ RE_HOOK(0x00414437, CraftFx_ExplosionRumble);
 
 #include "craft/glow.h"
 #include "craft/slave1.h"
+#include "craft/mod_ships.h"
 #include "main/camera.h"
 #include "main/game.h"
 
@@ -486,7 +487,7 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
 #ifdef RE_ENHANCEMENTS
     // the player's other TIEs and the cloud car (tie_variants.h) have no such parts, like the interceptor
     if (var->kind < 0 && (crt_strcmp(name, "tie_fighter") == 0 || crt_strcmp(name, "tie_bomber") == 0 || crt_strcmp(name, "v_tcc_hi") == 0 ||
-                          crt_strcmp(name, "tie_advanced") == 0))
+                          modship_ByModel(name) != NULL))
         var->kind = 6;
 #endif
     if (var->kind < 0)

@@ -205,15 +205,15 @@ RE_VAR(0x005F1B64, const s16*[9], g_HangarSpeechIds);  // per craft: -1 terminat
 
 #ifdef RE_ENHANCEMENTS
 // ---- ships that are not in the original (craft/tie_variants.h) ----
-// Each is there with its passcode (tie_ShipsFor). The TIE fighter and the TIE Advanced stand beside the interceptor: left and right go between
-// the three (s_tieRow). The others are stops of their own on the camera's way round the hangar: the cloud car between the snowspeeder and the A-wing, the TIE
+// Each is there with its passcode (tie_ShipsFor). The TIE fighter and the mods' ships stand beside the interceptor: left and right go between
+// them (s_tieRow). The others are stops of their own on the camera's way round the hangar: the cloud car between the snowspeeder and the A-wing, the TIE
 // bomber between the V-wing and the Y-wing, Slave I on the pad in the
 // middle, between the Naboo starfighter and the V-wing. The camera leaves its way round for Slave I and the cloud car (Hangar_LeaveRound).
 enum { SEL_VWING = 2, SEL_YWING = 3, SEL_TIE = 7, SEL_CLOUD_CAR = 8, SEL_BOMBER = 9, SEL_SLAVE1 = 10 };
-enum { SHIP_FIGHTER, SHIP_BOMBER, SHIP_CLOUD_CAR, SHIP_ADVANCED, SHIP_SLAVE1 };     // s_ships
+enum { SHIP_FIGHTER, SHIP_BOMBER, SHIP_CLOUD_CAR, SHIP_SLAVE1 };     // s_ships; the mods' from HANGAR_OWN_SHIPS on
 
 typedef struct HangarShip {
-    u8  variant;                // TIEV_* or SHIP_ID_SLAVE1
+    u8  variant;                // TIEV_*, SHIP_ID_SLAVE1 or a mod's
     u8  craft;                  // CRAFT_*
     const char* label;          // "+model"
     f32 keys[6][3];             // its way out as a spline, from the second to the fifth; x and z, and y from the actor's
@@ -225,15 +225,13 @@ typedef struct HangarShip {
     u16 fx;                     // engine
     f32 camPos[3], camTarget[3];// where it is looked at from, for those that are not on the way round
 } HangarShip;
-static HangarShip s_ships[HANGAR_SHIPS] = {
+static HangarShip s_ships[HANGAR_SHIPS_MAX] = {
     {TIEV_FIGHTER, CRAFT_TIE, "+tie_fighter", {{33.0f, 0, -27.0f}, {32.6f, 0, -25.6f}, {28.4f, 0, -12.5f}, {7.73f, 0, -4.28f}, {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}},
         {0.0f, 0.305f, 0.716f, 1.0f, 2.0f}, 27.04f, 42.0f, 0.175f, 3.5f, 3.5f, SHADOW_FLYER, 7, 7, {31.6f, 26.7f, -18.9f}, {32.6f, 27.1f, -25.6f}},
     {TIEV_BOMBER, CRAFT_TIE, "+tie_bomber", {{-27.4f, 0, -15.6f}, {-26.5f, 0, -14.5f}, {-18.0f, 0, -5.5f}, {-8.0f, 0, 1.8f}, {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}},
         {0.0f, 0.36f, 0.7f, 1.0f, 2.0f}, 27.55f, 34.0f, 0.175f, 5.5f, 4.0f, SHADOW_TIE_BOMBER, 4, 7, {0}, {0}},
     {TIEV_CLOUD_CAR, CRAFT_TIE, "+v_tcc_hi", {{23.6f, 0, 15.5f}, {22.0f, 0, 14.2f}, {15.4f, 0, 9.8f}, {8.0f, 0, 7.6f}, {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}},
         {0.0f, 0.36f, 0.68f, 1.0f, 2.0f}, 27.8f, 25.0f, 0.175f, 5.5f, 4.5f, SHADOW_BLOB, 1, 0x51, {17.5f, 26.9f, 7.6f}, {22.0f, 28.0f, 14.2f}},
-    {TIEV_ADVANCED, CRAFT_TIE, "+tie_advanced", {{37.7f, 0, -14.9f}, {36.2f, 0, -14.5f}, {28.4f, 0, -12.5f}, {7.73f, 0, -4.28f}, {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}},
-        {0.0f, 0.2f, 0.66f, 1.0f, 2.0f}, 27.3f, 38.0f, 0.175f, 3.6f, 3.2f, SHADOW_TIE_BOMBER, 7, 7, {29.8f, 26.7f, -11.2f}, {36.2f, 27.3f, -14.5f}},
 #ifdef RE_SLAVE1
     {SHIP_ID_SLAVE1, CRAFT_NABOO, "+" SLAVE1_MODEL, {{-7.9f, 0, -4.5f}, {-7.2f, 0, -3.45f}, {-4.7f, 0, 0.25f}, {-2.3f, 0, 3.95f}, {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}},
         {0.0f, 0.33f, 0.66f, 1.0f, 2.0f}, 28.4f, 17.0f, 0.25f, 6.0f, 6.6f, SHADOW_BLOB, 3, 0x39, {-0.4f, 26.5f, 3.5f}, {-7.4f, 28.0f, -3.2f}},
@@ -248,11 +246,18 @@ static f32 s_slave1View;                // 0 the camera is on its way round, 1 i
 static f32 s_slave1Drop;                // from the entry's height to where it lies on the floor
 #endif
 static f32 s_cloudCarView;              // the same as s_slave1View for the cloud car
-static StaticActor s_shipActor[HANGAR_SHIPS];
-static u16 s_shipEntry[HANGAR_SHIPS];
-static f32 s_shipLightY[HANGAR_SHIPS];
+static StaticActor s_shipActor[HANGAR_SHIPS_MAX];
+static u16 s_shipEntry[HANGAR_SHIPS_MAX];
+static f32 s_shipLightY[HANGAR_SHIPS_MAX];
 static u32 s_shipsHere;                 // tie_ShipsFor the level
-static u8  s_tieRow;                    // 0 the interceptor, 1 the fighter, 2 the Advanced
+static u8  s_tieRow;                    // 0 the interceptor, 1 the fighter, 2 and on the mods'
+static const HangarShip* s_onPlace[HANGAR_PLACES];      // of the mods' ships that share a place, the one that stands there
+
+// Where the mods' ships can stand: all of a HangarShip but what is the ship's own.
+static const HangarShip s_places[HANGAR_PLACES] = {
+    [HANGAR_PLACE_INTERCEPTOR_RIGHT] = {.keys = {{37.7f, 0, -14.9f}, {36.2f, 0, -14.5f}, {28.4f, 0, -12.5f}, {7.73f, 0, -4.28f}, {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}},
+        .times = {0.0f, 0.2f, 0.66f, 1.0f, 2.0f}, .seconds = 38.0f, .like = 7, .camPos = {29.8f, 26.7f, -11.2f}, .camTarget = {36.2f, 27.3f, -14.5f}},
+};
 static u8  s_shownVariant;              // whose weapon the label shows
 
 // The ship of an entry, NULL for the original's.
@@ -294,17 +299,63 @@ static const HangarShip* Hangar_ShipAt(u32 sel)
 static u8 Hangar_EntryOf(u32 sel) { const HangarShip* s = Hangar_ShipAt(sel); return s ? (u8)s_shipEntry[s - s_ships] : g_HangarCraftMap[sel]; }
 static u8 Hangar_CraftOf(u32 sel) { return Hangar_ShipAt(sel) ? Hangar_ShipAt(sel)->craft : g_HangarCraftLabel[sel]; }
 static bool Hangar_ShipHere(const HangarShip* ship) { return (s_shipsHere >> ship->variant & 1) != 0; }
+static const ModShip* Hangar_ModShip(const HangarShip* ship)    // NULL: it is no mod's
+{
+    return ship >= &s_ships[HANGAR_OWN_SHIPS] ? modship_Get((u32)(ship - s_ships) - HANGAR_OWN_SHIPS) : NULL;
+}
+static bool Hangar_ShipStands(const HangarShip* ship)   // is here, and not put away for another one on its place
+{
+    const ModShip* mod = Hangar_ModShip(ship);
+    return Hangar_ShipHere(ship) && (mod == NULL || s_onPlace[mod->place] == ship);
+}
+
+// The mods' ships, when the hangar opens; s_shipsHere is known.
+static void Hangar_PlaceModShips(void)
+{
+    static const u8 engines[9] = {0xe, 0x11, 0xf, 0x12, 0x13, 0x2e, 7, 7, 0x6f};        // of the crafts, as Hangar_Init has them
+    memset(s_onPlace, 0, sizeof s_onPlace);
+    for (u32 i = 0; i < modship_Count(); i++) {
+        const ModShip* m = modship_Get(i);
+        HangarShip* s = &s_ships[HANGAR_OWN_SHIPS + i];
+        *s = s_places[m->place];
+        s->variant = (u8)(TIEV_MOD_FIRST + i);
+        s->craft = CRAFT_TIE;
+        s->label = m->label;
+        s->y = m->height;
+        s->scale = m->scale;
+        s->lightX = m->shadow[0];
+        s->lightZ = m->shadow[1];
+        s->shadow = m->v.shadowType;
+        s->fx = engines[m->v.soundCraft];
+        if (Hangar_ShipHere(s) && s_onPlace[m->place] == NULL)
+            s_onPlace[m->place] = s;
+    }
+}
 // Behind the Falcon: the ship of a row (s_tieRow), NULL for the interceptor.
-static const HangarShip* Hangar_RowShip(u32 row) { return row == 0 ? NULL : &s_ships[row == 1 ? SHIP_FIGHTER : SHIP_ADVANCED]; }
+static const HangarShip* Hangar_RowShip(u32 row) { return row == 0 ? NULL : &s_ships[row == 1 ? SHIP_FIGHTER : HANGAR_OWN_SHIPS + row - 2]; }
+static u32 Hangar_NumRows(void) { return 2 + modship_Count(); }
 static bool Hangar_RowHere(u32 row) { return row == 0 ? g_HangarOptionA != 0 : Hangar_ShipHere(Hangar_RowShip(row)); }
 static u8 Hangar_RowEntry(u32 row) { return row == 0 ? 7 : (u8)s_shipEntry[Hangar_RowShip(row) - s_ships]; }
-static bool Hangar_AnyTie(void) { return Hangar_RowHere(0) || Hangar_RowHere(1) || Hangar_RowHere(2); }
+static bool Hangar_AnyTie(void)
+{
+    for (u32 row = 0; row < Hangar_NumRows(); row++)
+        if (Hangar_RowHere(row))
+            return true;
+    return false;
+}
 static u8 Hangar_NextRow(u32 row, u32 step)     // the same one if it is alone
 {
     do
-        row = (row + step) % 3;
+        row = (row + step) % Hangar_NumRows();
     while (!Hangar_RowHere(row));
     return (u8)row;
+}
+static void Hangar_GoToRow(u8 row)
+{
+    s_tieRow = row;
+    const ModShip* mod = row != 0 ? Hangar_ModShip(Hangar_RowShip(row)) : NULL;
+    if (mod != NULL)
+        s_onPlace[mod->place] = Hangar_RowShip(row);
 }
 static bool Hangar_MayFly(u32 sel) { return Hangar_ShipAt(sel) ? Hangar_ShipHere(Hangar_ShipAt(sel)) : (g_HangarCraftMask >> g_HangarCraftLabel[sel] & 1) != 0; }
 // Stops that are passed over. The Falcon's is not when a TIE is behind it, as the way there is from it.
@@ -361,13 +412,13 @@ bool Hangar_Slave1Shown(void)       // the one flown out
 
 // What is said about the ships that the game itself says nothing about, if the player has the lines (Speech.c). In the
 // order of LINES in tools/extract/leader_speech.py; there are none for the cloud car.
-enum { LINE_SLAVE1 = SPEECH_EXTRA, LINE_NABOO = LINE_SLAVE1 + 2, LINE_FIGHTER = LINE_NABOO + 2, LINE_ADVANCED = LINE_FIGHTER + 1,
-       LINE_BOMBER = LINE_ADVANCED + 2 };
+enum { LINE_SLAVE1 = SPEECH_EXTRA, LINE_NABOO = LINE_SLAVE1 + 2, LINE_FIGHTER = LINE_NABOO + 2,
+       LINE_BOMBER = LINE_FIGHTER + 3 };        // between them the two of the TIE Advanced (mods/tie_advanced/ship.ini)
 #ifdef RE_SLAVE1
 static s16 s_linesSlave1[] = {LINE_SLAVE1, LINE_SLAVE1 + 1, -1};
 #endif
 static s16 s_linesNaboo[] = {LINE_NABOO, LINE_NABOO + 1, -1}, s_linesFighter[] = {LINE_FIGHTER, -1},
-           s_linesAdvanced[] = {LINE_ADVANCED, LINE_ADVANCED + 1, -1}, s_linesBomber[] = {LINE_BOMBER, LINE_BOMBER + 1, -1};
+           s_linesBomber[] = {LINE_BOMBER, LINE_BOMBER + 1, -1};
 
 // The entry that the camera looks at, behind the Falcon too.
 static u8 Hangar_ShownEntry(void) { return g_HangarSelected == SEL_TIE ? Hangar_RowEntry(s_tieRow) : Hangar_EntryOf(g_HangarSelected); }
@@ -378,8 +429,6 @@ static s16* Hangar_ExtraLines(u32 entry)    // NULL: none
     s16* lines = NULL;
     if (ship == &s_ships[SHIP_FIGHTER])
         lines = s_linesFighter;
-    else if (ship == &s_ships[SHIP_ADVANCED])
-        lines = s_linesAdvanced;
     else if (ship == &s_ships[SHIP_BOMBER])
         lines = s_linesBomber;
 #ifdef RE_SLAVE1
@@ -388,7 +437,9 @@ static s16* Hangar_ExtraLines(u32 entry)    // NULL: none
 #endif
     else if (ship == NULL && HANGAR_ENTRY_KIND[entry] == CRAFT_NABOO)
         lines = s_linesNaboo;
-    return lines != NULL && Speech_HasExtra(lines[0]) ? lines : NULL;
+    else if (ship != NULL && Hangar_ModShip(ship) != NULL)
+        lines = modship_Get((u32)(ship - s_ships) - HANGAR_OWN_SHIPS)->lines;
+    return lines != NULL && lines[0] >= 0 && Speech_HasExtra(lines[0]) ? lines : NULL;
 }
 #else
 #define Hangar_ShownEntry()     g_HangarCraftMap[g_HangarSelected]
@@ -638,7 +689,7 @@ void __cdecl Hangar_UpdateLights(void)
         if (!(hal_SphereInView(&g_HangarView, NULL, (HalVec3*)pos, radius, &depth) & 0xff))
             continue;
 #ifdef RE_ENHANCEMENTS
-        if (Hangar_Ship(idx) ? !Hangar_ShipHere(Hangar_Ship(idx)) : HANGAR_ENTRY_KIND[idx] == 6 && g_HangarOptionA == 0)
+        if (Hangar_Ship(idx) ? !Hangar_ShipStands(Hangar_Ship(idx)) : HANGAR_ENTRY_KIND[idx] == 6 && g_HangarOptionA == 0)
             continue;
 #else
         if (HANGAR_ENTRY_KIND[idx] == 6 && g_HangarOptionA == 0)
@@ -894,7 +945,7 @@ void __cdecl Hangar_DrawObjects(void)
             }
         }
 #ifdef RE_ENHANCEMENTS
-        if (Hangar_Ship(i) && !Hangar_ShipHere(Hangar_Ship(i)))
+        if (Hangar_Ship(i) && !Hangar_ShipStands(Hangar_Ship(i)))
             continue;
 #endif
         if ((i == g_HangarOptEntryA && g_HangarOptionA == 0) || (i == g_HangarOptEntryB && g_HangarOptionB == 0) ||
@@ -1162,9 +1213,9 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
     case 4: {
 #ifdef RE_ENHANCEMENTS
         if (g_HangarDetourDir > 0.0f && g_HangarDetourT >= 1.0f && Hangar_RowHere(s_tieRow)) {      // at the TIEs: between them
-            const u8 row = !(HD_KEYS & (MENUKEYS_LEFT | MENUKEYS_RIGHT)) ? s_tieRow : Hangar_NextRow(s_tieRow, HD_KEYS & MENUKEYS_LEFT ? 1 : 2);
+            const u8 row = !(HD_KEYS & (MENUKEYS_LEFT | MENUKEYS_RIGHT)) ? s_tieRow : Hangar_NextRow(s_tieRow, HD_KEYS & MENUKEYS_LEFT ? 1 : Hangar_NumRows() - 1);
             if (row != s_tieRow) {
-                s_tieRow = row;
+                Hangar_GoToRow(row);
                 HD_PLAYER = Hangar_RowEntry(row);
                 HD_BITS(&g_HangarCraftY) = HD_PLAYER_Y;
                 sndFXStart(0x17, 0x64, 0x40);
@@ -1218,7 +1269,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
                     HD_BITS(&g_HangarSpeechTimer) = 0x40800000;   // 4.0
 #ifdef RE_ENHANCEMENTS
                     if (g_HangarOptionA == 0) {         // only the others are there
-                        s_tieRow = Hangar_RowHere(1) ? 1 : 2;
+                        Hangar_GoToRow(Hangar_NextRow(0, 1));
                         FontFade_SetText(g_HangarLabelFade, Hangar_ShipTitle(Hangar_RowShip(s_tieRow)));
                         HD_PLAYER = Hangar_RowEntry(s_tieRow);
                         HD_BITS(&g_HangarCraftY) = HD_PLAYER_Y;
@@ -1764,6 +1815,7 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     g_HangarOptionA = (Level_GetCraftMask(index) & CRAFTBIT_TIE) != 0;
 #ifdef RE_ENHANCEMENTS
     s_shipsHere = tie_ShipsFor(index);
+    Hangar_PlaceModShips();
 #endif
 #ifdef RE_V10
     g_HangarOptionB = g_NabooKey != 0;

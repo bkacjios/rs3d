@@ -197,6 +197,15 @@ Section "${NAME}" SecGame
     !insertmacro CopyData "DATA\OUT\" "DATA.DAT"
     !insertmacro CopyData "DATA\OUT\" "DATA.HDR"
 
+    ; The TIE Advanced is a mod (docs\mods.md)
+    SetOutPath "$INSTDIR\mods\tie_advanced\data\imp_stuff"
+    File "..\..\mods\tie_advanced\data\imp_stuff\tieadvanced_HMT"
+    File "..\..\mods\tie_advanced\data\imp_stuff\tieadvanced_HOB"
+    SetOutPath "$INSTDIR\mods\tie_advanced"
+    File "..\..\mods\tie_advanced\ship.ini"
+    File "..\..\mods\tie_advanced\icon.tga"
+    SetOutPath "$INSTDIR"
+
     ; Pilots and settings of the one-file build (RE_EMBED_DATA), if there are none here yet. Copied: they stay there too.
     ${If} ${FileExists} "$LOCALAPPDATA\${NAME}\PlayerProfiles\*.sav"
     ${AndIfNot} ${FileExists} "$INSTDIR\PlayerProfiles\*.sav"
@@ -244,6 +253,14 @@ Section "Uninstall"
     Delete "$INSTDIR\DATA\BUNDLE.001"
     Delete "$INSTDIR\DATA\OUT\DATA.DAT"
     Delete "$INSTDIR\DATA\OUT\DATA.HDR"
+    Delete "$INSTDIR\mods\tie_advanced\data\imp_stuff\tieadvanced_HMT"
+    Delete "$INSTDIR\mods\tie_advanced\data\imp_stuff\tieadvanced_HOB"
+    Delete "$INSTDIR\mods\tie_advanced\ship.ini"
+    Delete "$INSTDIR\mods\tie_advanced\icon.tga"
+    RMDir "$INSTDIR\mods\tie_advanced\data\imp_stuff"
+    RMDir "$INSTDIR\mods\tie_advanced\data"
+    RMDir "$INSTDIR\mods\tie_advanced"
+    RMDir "$INSTDIR\mods"
     Delete "$INSTDIR\rogue_re.log"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR\DATA\OUT"           ; only empty folders go

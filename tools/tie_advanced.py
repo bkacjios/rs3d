@@ -1,7 +1,7 @@
-# The TIE Advanced x1 of src/craft/tie_advanced.c: made from nothing here, no data of the game in it.
+# The TIE Advanced x1 of mods/tie_advanced: made from nothing here, no data of the game in it.
 #   blender -b --factory-startup -P tools/tie_advanced.py -- <out folder>
-# Writes tie_advanced_model.h for src/craft (the package's two files, as main/object.c loads them), and for a look tie_advanced.blend, the
-# texture and the two files on their own. The right half is modelled; the left is its mirror image and shares the texture.
+# Writes the package's two files (as main/object.c loads them), for mods/tie_advanced/data/imp_stuff, and for a look tie_advanced.blend and
+# the texture. The right half is modelled; the left is its mirror image and shares the texture.
 # Measured from plan views; the unit is the game's (the cockpit's radius is 2.9). Blender: x right, y forward, z up. Game: y down, z forward.
 import bpy, bmesh, math, os, struct, sys
 import numpy as np
@@ -665,13 +665,7 @@ struct.pack_into('<II', obj, 0x20, MESH, VERTS)
 hob = struct.pack('<HHI', 1, 0, VERTS) + d + node + obj + struct.pack('<4I', 0, 0, POLYS, len(polys)) + struct.pack('<HHII', 1, 1, 1, NODE)
 hob += struct.pack('<HHII', 1, 1, OBJ, 0) + bytes(12) + shapes + spot + b''.join(struct.pack('<4h', *v, 0) for v in verts) + body
 assert hob[POLYS:] == body
-for n, b in (('adv_HMT', hmt), ('adv_HOB', hob)):
+for n, b in (('tieadvanced_HMT', hmt), ('tieadvanced_HOB', hob)):
     open(os.path.join(OUT, n), 'wb').write(b)
-with open(os.path.join(OUT, 'tie_advanced_model.h'), 'w', newline='\n') as f:
-    f.write('// The TIE Advanced: made by tools/tie_advanced.py, do not edit. See tie_advanced.c.\n')
-    for n, b in (('Hmt', hmt), ('Hob', hob)):
-        f.write('const u8 g_tieAdvanced%s[%d] = {\n' % (n, len(b)))
-        f.writelines(','.join(map(str, b[i:i + 40])) + ',\n' for i in range(0, len(b), 40))
-        f.write('};\n')
 bpy.ops.wm.save_as_mainfile(filepath=os.path.join(OUT, 'tie_advanced.blend'))
 print('MODEL', len(verts), 'vertices', len(polys), 'polygons', sum(len(c) - 2 for _, c in polys), 'triangles; size', hi3 - lo3, 'files', len(hmt), len(hob))

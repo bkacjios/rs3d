@@ -13,8 +13,7 @@
 #include <string.h>
 #include <stdio.h>
 #ifdef RE_ENHANCEMENTS
-#include "craft/tie_variants.h"
-#include "craft/tie_advanced.h"
+#include "craft/mod_ships.h"
 static u8 s_csFlown[256];       // per object of the script: the player's ship (Cutscene_LoadCraftModel)
 #endif
 #define g_CsEventIdx    RE_GLOBAL(0x0064775C, u16)       // next event record of the running script
@@ -2577,8 +2576,9 @@ RE_VAR_DEF(0x00646838, 0x80, void*[32], CUT_AnimData);
 static u8 Cutscene_FindCraft(const char* model)
 {
 #ifdef RE_ENHANCEMENTS
-    if (strcmp(model, TIE_ADVANCED_MODEL) == 0)     // not in the game's table: the TIE Bomber's sound, shadow and distances
-        model = "tie_bomber";
+    const ModShip* own = modship_ByModel(model);    // not in the game's table: another's sound, shadow and distances
+    if (own != NULL)
+        model = own->cutscene;
 #endif
 #ifdef RE_SLAVE1
     if (strcmp(model, SLAVE1_MODEL) == 0)
@@ -2638,8 +2638,9 @@ void __cdecl Cutscene_CreateCrafts(CsScript* script, s8 level, s8 pass)
             if ((u8)level == LEVEL_TEST && (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CAR)) && crt_strcmp(pkg, "pl_crafts/vwing") == 0)
                 pkg = "pl_crafts/rmobil";
 #ifdef RE_ENHANCEMENTS
-            if (strcmp(&name[k], TIE_ADVANCED_MODEL) == 0)
-                pkg = TIE_ADVANCED_PACKAGE;
+            const ModShip* own = modship_ByModel(&name[k]);
+            if (own != NULL)
+                pkg = own->package;
 #endif
             for (u8 q = 0; q < nloaded; q++) {
                 if (crt_strcmp(loaded[q], pkg) == 0) {

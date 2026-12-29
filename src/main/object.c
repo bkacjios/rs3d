@@ -7,9 +7,6 @@
 #include "main/extern.h"
 #include "main/sim.h"
 #ifdef RE_ENHANCEMENTS
-#include "craft/tie_advanced.h"
-#endif
-#ifdef RE_ENHANCEMENTS
 #include "pc/option_pages.h"
 #endif
 #ifdef RE_MODERN_RENDERER
@@ -1533,11 +1530,6 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
 #endif
 
     u32 size = Opkg_ResourceLength(file);
-#ifdef RE_ENHANCEMENTS
-    const bool ours = strcmp(name, TIE_ADVANCED_PACKAGE) == 0;      // not in the archive
-    if (ours)
-        size = g_tieAdvancedHmtSize;
-#endif
 #ifdef RE_EDITOR
     // Not original: a package the data lacks is left out, not fatal (the test level, lv_j, has no sky; the original
     // asserts here, on the allocation of 0 bytes).
@@ -1550,11 +1542,6 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     HmtFile* omat = (HmtFile*)gsys_malloc(size, 0);
     if (omat == NULL)
         Assert_Fail("omat != NULL", kFile, 0x114);
-#ifdef RE_ENHANCEMENTS
-    if (ours)
-        memcpy(omat, g_tieAdvancedHmt, size);
-    else
-#endif
     Opkg_ReadResource(file, size, omat);
 #ifndef RE_V10
     if (strcmp(name, "koelsch") == 0)
@@ -1612,20 +1599,11 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     if (type > 0)
         *variant = (char)(type + '0');
     size = Opkg_ResourceLength(file);
-#ifdef RE_ENHANCEMENTS
-    if (ours)
-        size = g_tieAdvancedHobSize;
-#endif
     HobFile* opkg = (HobFile*)gsys_malloc(size, compile ? 0x104 : 0x100);
     if (opkg == NULL)
         opkg = (HobFile*)gsys_malloc(size, 0x100);      // the original tries again the same way
     if (opkg == NULL)
         Assert_Fail("opkg != NULL", kFile, 0x16f);
-#ifdef RE_ENHANCEMENTS
-    if (ours)
-        memcpy(opkg, g_tieAdvancedHob, size);
-    else
-#endif
     Opkg_ReadResource(file, size, opkg);
 
     u32 srcBase = (u32)(uintptr_t)opkg;

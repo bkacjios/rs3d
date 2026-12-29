@@ -445,10 +445,10 @@ RE_FUNC(0x005698B0, u32, __fastcall, hud_MaterialCreateAuto, (HalMaterial* tmpl,
 // the craft's icon `res` (4 bits of intensity, 4 of alpha), as the original's icons are their blueprints made smaller.
 static u16 Hud_LoadTieIcon(const char* res, u32 variant)
 {
-    static const f32 size[5][2] = {{0.70f, 0.75f}, {0.84f, 0.69f}, {0.80f, 0.77f}, {0.86f, 0.74f}, {0.80f, 0.87f}};     // of the icon's width and height
-    const u32 n = variant - TIEV_FIGHTER;
-    if (n >= 5)
+    static const f32 size[4][2] = {{0.70f, 0.75f}, {0.84f, 0.69f}, {0.80f, 0.77f}, {0.80f, 0.87f}};     // of the icon's width and height
+    if (variant == TIEV_INTERCEPTOR || (variant >= TIEV_MOD_FIRST && variant - TIEV_MOD_FIRST >= modship_Count()))
         return hud_LoadTexture(res, NULL, 0);
+    const f32* fit = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST)->shieldSize : size[variant - TIEV_FIGHTER];
     BitmapRes* data = hud_DataLoad(res);
     if (data == NULL)
         return hud_LoadTexture(res, NULL, 0);
@@ -456,7 +456,7 @@ static u16 Hud_LoadTieIcon(const char* res, u32 variant)
     HalTexInfo* tex = BITMAP_OPEN(&data->tex, &info);
     HalMaterial mat = {.flags = HALMATF_TEXTURED, .scaleU = 0.2f, .scaleV = 1.0f, .unk_10 = 1};     // as Texture_LoadResource
     if ((tex->flags & (HALTEXF_KIND_MASK | HALTEXF_ALPHA)) == (HALTEX_I4 | HALTEXF_ALPHA)) {
-        const f32 w = tex->width, h = tex->height, dx = TIE_BLUEPRINT_W / (w * size[n][0]), dy = TIE_BLUEPRINT_H / (h * size[n][1]);
+        const f32 w = tex->width, h = tex->height, dx = TIE_BLUEPRINT_W / (w * fit[0]), dy = TIE_BLUEPRINT_H / (h * fit[1]);
         for (u32 y = 0; y < tex->height; y++) {
             for (u32 x = 0; x < tex->width; x++) {
                 const f32 u = ((f32)x - w * 0.5f) * dx + TIE_BLUEPRINT_W * 0.5f, v = ((f32)y - h * 0.5f) * dy + TIE_BLUEPRINT_H * 0.5f;
@@ -466,7 +466,7 @@ static u16 Hud_LoadTieIcon(const char* res, u32 variant)
                     const f32 px = u + ((f32)(k & 7) + 0.5f) * 0.125f * dx, py = v + ((f32)(k >> 3) + 0.5f) * 0.125f * dy;
                     if (px < 0.0f || py < 0.0f || px >= TIE_BLUEPRINT_W || py >= TIE_BLUEPRINT_H)
                         continue;
-                    const char c = k_tieBlueprints[n][(u32)py][(u32)px];
+                    const char c = tie_BlueprintRow(variant, (u32)py)[(u32)px];
                     if (c == '.')
                         continue;
                     solid++;
@@ -476,7 +476,7 @@ static u16 Hud_LoadTieIcon(const char* res, u32 variant)
                 tex->mip[0][y * tex->width + x] = (u8)(grey << 4 | (solid * 15 + 32) / 64);
             }
         }
-        snprintf(mat.name, sizeof mat.name, "%s", n == 4 ? "s1_icon" : tie_VariantInfo(variant)->model);
+        snprintf(mat.name, sizeof mat.name, "%s", variant == SHIP_ID_SLAVE1 ? "s1_icon" : tie_VariantInfo(variant)->model);
         tex->name = mat.name;
     } else {
         snprintf(mat.name, sizeof mat.name, "%.15s", tex->name);
@@ -537,7 +537,7 @@ static void Hud_Init(GameObj* obj)
     found = Hud_Resolve(name, NULL);
 #ifdef RE_ENHANCEMENTS
     if (hud_CraftType(0) == CRAFT_TIE)
-        sv->craftTex = Hud_LoadTieIcon(name, (u32)(tie_Variant() - tie_VariantInfo(TIEV_INTERCEPTOR)));
+        sv->craftTex = Hud_LoadTieIcon(name, tie_VariantId());
 #ifdef RE_SLAVE1
     else if (hud_CraftType(0) == CRAFT_NABOO && g_Slave1Selected)
         sv->craftTex = Hud_LoadTieIcon(name, SHIP_ID_SLAVE1);

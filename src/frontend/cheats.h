@@ -70,7 +70,7 @@ typedef enum CheatId {
     CHEAT_TIE_FIGHTER      = 35, // EYEBALL
     CHEAT_TIE_BOMBER       = 36, // BOMBSAWAY
     CHEAT_CLOUD_CAR        = 37, // CLOUDCITY
-    CHEAT_TIE_ADVANCED     = 38, // YOURFATHER
+    CHEAT_TIE_ADVANCED     = 38, // YOURFATHER  the ship of mods/tie_advanced
 
     CHEAT_SLAVE1           = 39, // BOBAFETT    craft/slave1.h; no code without RE_SLAVE1, but the number stays taken
 

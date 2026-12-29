@@ -23,14 +23,19 @@ typedef struct HangarShadow {
 } HangarShadow;
 RE_LAYOUT32(HangarShadow, 0x1ac);
 
-#if defined(RE_SLAVE1)
-enum { HANGAR_SHIPS = 5 };      // those of craft/tie_variants.h and Slave I
-#elif defined(RE_ENHANCEMENTS)
-enum { HANGAR_SHIPS = 4 };      // craft/tie_variants.h: before the planet
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#ifdef RE_SLAVE1
+enum { HANGAR_OWN_SHIPS = 4 };  // those of craft/tie_variants.h and Slave I; before the planet, the mods' after them
 #else
-enum { HANGAR_SHIPS = 0 };
+enum { HANGAR_OWN_SHIPS = 3 };
 #endif
-enum { HANGAR_ENTRIES = 0x38, HANGAR_MAX_OBJ = 0x30 + HANGAR_SHIPS }; // room for, and used
+enum { HANGAR_SHIPS_MAX = HANGAR_OWN_SHIPS + MOD_SHIPS_MAX, HANGAR_ENTRIES = 0x30 + HANGAR_SHIPS_MAX };     // room for
+#define HANGAR_SHIPS    (HANGAR_OWN_SHIPS + modship_Count())
+#define HANGAR_MAX_OBJ  (0x30 + HANGAR_SHIPS)       // used
+#else
+enum { HANGAR_SHIPS = 0, HANGAR_ENTRIES = 0x38, HANGAR_MAX_OBJ = 0x30 };
+#endif
 
 // A model in the hangar. Flags: 1 craft, 2 stands still, 4 floor or sky (drawn first), 8 always visible, 0x10 visible also in front of
 // the near plane, 0xc0 has a shadow (0x80 an oval one), 0x100 shadow 2.5 times the size, 0x200 engine glow, 0x400 wobbles,
