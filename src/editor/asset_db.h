@@ -6,6 +6,7 @@
 //   - a model package is <path>_HOB (the models) with <path>_HMT (their materials and textures), see tools/extract/models.py;
 //   - a picture list (_TM, _IMGS, ov/..., blueprints/...) is {u32 size, one texture} after another;
 //   - a sound sample is a record of sound/sdir_SND (24 bytes) into sound/samp_SND (s16 mono), see docs/audio.md 3.4, 3.5.
+// The files that lie in the folders of mods/ are there too, under "mods/<folder>/<group>/<path>" as if that were their name.
 // Linux and Windows alike: no system headers here; sound goes through SDL3 where the build has it (RE_SDL, Linux).
 #ifndef EDITOR_ASSET_DB_H
 #define EDITOR_ASSET_DB_H
@@ -20,13 +21,18 @@ namespace assets {
 // ---- files ----
 
 struct File {
-    std::string group;          // "data", "data2", ...
+    std::string group;          // "data", "data2", ...; "mods": a file in a mod's folder, path is then all of it
     std::string path;           // "level/lv_0/opkg_HOB": '/' separated, as gsys names it
     uint32_t offset = 0;        // in DATA.DAT
     uint32_t size = 0;
 };
 
-const std::vector<File>& Files();                      // the archive's files (read once)
+const std::vector<File>& Files();                      // the archive's files (read once), then those of the mods
+const std::vector<std::string>& ModFolders();          // the folders in mods/, by name, but those with _ or a dot in front
+void RefreshMods();                                    // look into mods/ again: Files, PackageList and the mods' packages
+std::string HostPath(const std::string& path);         // a game path as this system's file calls take it
+void AddBuiltIn(const std::string& path, const void* data, size_t size);   // a file that is in the program, for ReadPath
+bool ReadGameFile(const std::string& group, const std::string& path, std::vector<uint8_t>& out);  // from the archive, no mod's
 const File* FindFile(const std::string& path);         // in any group
 bool Read(const File& f, std::vector<uint8_t>& out);   // the mod's loose copy if it has one
 bool ReadPath(const std::string& path, std::vector<uint8_t>& out);
@@ -97,7 +103,8 @@ struct Package {
     std::string error;          // why it could not be read, "" fine
 };
 
-// The package (read and decoded once, then kept). Never NULL; check error.
+// The package (read and decoded once, then kept). Never NULL; check error. Of a mod's package ("mods/mine/data/imp_stuff/ship") what
+// its folder does not have is read from the game.
 const Package* GetPackage(const std::string& path);
 // Every package's path and the names of its models, from the _HOB headers alone.
 struct PackageInfo {

@@ -26,6 +26,8 @@ An added file does nothing by itself: something has to ask for it by its name, a
 ## A ship
 
 A file `ship.ini` in the mod's folder makes a new ship to fly. [`mods/tie_advanced`](../mods/tie_advanced/ship.ini) is one to start from.
+The TIE Fighter, the TIE Bomber and the cloud car are mods too (`mods/tie_fighter`, `mods/tie_bomber`, `mods/cloud_car`), with a model that
+the game already has: such a mod is only a `ship.ini` and an icon. Without its folder a ship is not there.
 The Blender add-on writes the first one for a new ship ([Making a ship in Blender](ship_modelling.md)).
 One mod has one ship, and there can be 16 of them. A ship flies as the TIE Interceptor does, with its own numbers. What the file does
 not say is as with the TIE Fighter; only `name`, `package` and `model` have to be there. A `;` begins a comment.
@@ -36,10 +38,10 @@ The mods page of the options says why a ship was left out, `rogue_re.log` also w
 |---|---|---|
 | `[ship]` | `name` | shown in the hangar, up to 23 letters; shown in capitals |
 | | `package` | the model's two files without `_HMT` and `_HOB`, `imp_stuff/tieadvanced` for `data\imp_stuff\tieadvanced_HMT` |
-| | `model` | the model's name in the package: up to 15 small letters, digits and `_`, no digit at the end, and none that a model of the game has |
+| | `model` | the model's name in the package: up to 15 small letters, digits and `_`, no digit at the end. A new model needs a name that no model of the game has |
 | | `code` | the passcode that unlocks it, a word of your own: up to 10 letters A to Z and spaces. Without one the ship is always there. Ships with the same code are unlocked together; one of the game's codes ([Passcodes](passcodes.md)) does both |
 | | `missions` | it goes where this one may: `xwing`, `ywing`, `awing`, `vwing`, `tie`, `naboo` |
-| | `cutscene_like` | the model of the game whose sound and shadow it has in the cutscenes, `tie_bomber` |
+| | `cutscene_like` | the model of the game whose sound and shadow it has in the cutscenes, `tie_bomber`; for a model of the game its own name |
 | `[flight]` | `shields` | 1 to 5000; the TIE Fighter has 75, the Y-wing 350 |
 | | `turn` | how nimble it is, 1.45 for the TIE Fighter |
 | | `speed_min`, `speed_cruise`, `speed_max` | 0.5 to 15; the TIE Fighter has 2.25, 3.0 and 4.125 |
@@ -51,7 +53,7 @@ The mods page of the options says why a ship was left out, `rogue_re.log` also w
 | | `delay_single`, `delay_both` | seconds between shots, the guns in turn and together |
 | `[special]` | `weapon` | `none`, `bombs`, `missiles`, `seeker_missiles`, `torpedoes`, `seeker_torpedoes`, `cluster_missiles`, `seeker_cluster_missiles` |
 | | `ammo` | how many, up to 99 |
-| `[sound]` | `engine` | whose: `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo` |
+| `[sound]` | `engine` | whose: `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo`, or `cloud_car` |
 | | `deeper` | `yes`: the engine and the lasers sound lower |
 | `[shadow]` | `shape`, `width`, `length` | on the ground: `tie`, `flyer`, `round` or `tie_bomber`, and its size |
 | `[hangar]` | `spot` | where it stands, see below. Without one it gets a free spot that it fits |
@@ -73,8 +75,9 @@ back. At the Falcon only down goes through its ships, as up leads to the TIEs.
 | `xwing`, `awing`, `ywing`, `vwing`, `speeder`, `naboo` | with the game's ship of that name | 4.5, 4.0, 4.6, 4.0, 4.0, 4.2 |
 | `falcon` | with the Falcon | 9.5 |
 | `interceptor` | behind the Falcon, with the TIE Interceptor | 2.3 |
-| `interceptor_left`, `interceptor_right` | beside it; the TIE Fighter and the TIE Advanced are there | 2.6, 3.0 |
-| `bomber`, `cloud_car`, `slave1` | with the ship of that name, which is there with its passcode | 3.6, 3.6, 5.6 |
+| `interceptor_left`, `interceptor_right` | beside it; the mods `tie_fighter` and `tie_advanced` are there | 2.6, 3.0 |
+| `bomber`, `cloud_car` | between the V-wing and the Y-wing, and between the snowspeeder and the A-wing; the mods `tie_bomber` and `cloud_car` are there | 3.6, 3.6 |
+| `slave1` | with Slave I, which is there with its passcode | 5.6 |
 | `left_corner` | free: beside the X-wing, by the wall on the left | 4.3 |
 | `left_bay` | free: by the left wall, between the Naboo Starfighter and the V-wing | 4.0 |
 | `left_wall` | free: in the back on the left, behind the TIE Bomber | 3.6 |
@@ -92,9 +95,26 @@ shown smaller there. The camera passes over free spots that no ship is at.
 The code is typed on the passcode page like the others and is saved with the pilot, by its text: `PlayerProfiles\Player_NN.codes`, one
 a line. While a mod is away its code stays in that file. A code that starts something in the game (`CHICKEN`, `CREDITS`) cannot be used.
 
+### Seeing it without the game
+
+The editor has a Hangar screen: the hangar with the ships of all mods at their spots, the ways of its camera, and the settings of the
+`ship.ini` to change while you look at the ship ([Level editor](editor.md)).
+
 ### The model
 
 The model needs these points: two `a_b` for the guns, `scnd` for missiles and torpedoes, `zb` for bombs, and two `trl` for the streaks
 of a burst. A Blender add-on writes it with all of them: [Making a ship in Blender](ship_modelling.md).
+
+## Packages
+
+A mod is given away as a `.zip` with its folder in it; who gets it unpacks that into their `mods` folder. The editor makes and reads them:
+
+- Right-click a mod's folder, its model or its `ship.ini` in the Project window and choose "Export as mod package...", or use the button on
+  the Hangar screen. The list shows what goes into it: every file of the mod, and the ship's model if that is in another mod. Files that are
+  the game's own are found by what is in them and always stay out: everyone who plays has them, so a ship with one of the game's models only
+  names it. Files that change one of the game's are left out unless you tick them. The package is written to `mods\_packages\<mod>.zip`.
+- "Make a ship of it and export..." on any other model writes the `ship.ini` first, with an icon drawn from the model.
+- File > Import mod package... unpacks one from `mods`, `mods\_packages` or a path that you type. It takes only a single mod folder, asks
+  before it writes over a mod that is there, and refuses a package that would write outside of that folder or has a program in it.
 
 Give away only what you made yourself. The game's own files, also changed ones, are copyrighted.

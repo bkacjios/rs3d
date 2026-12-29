@@ -1969,10 +1969,13 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(CsScript* script, f3
                  }
 #endif
                  sndAddEmitter(em, pos, &still, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0); slot->volume = 0x6e; break;
+#ifdef RE_ENHANCEMENTS
+        case 0x1a:              // the player's cloud car, below
+#endif
         case 7: case 8: case 9: case 10:
 #ifdef RE_ENHANCEMENTS
-                 if (s_csFlown[i & 0xff] && tie_Variant() == tie_VariantInfo(TIEV_CLOUD_CAR)) {
-                     tie_AddCloudCarEngine(em, pos, &still, CLOUD_CAR_ENGINE_VOL);
+                 if (s_csFlown[i & 0xff] && tie_Variant()->soundCraft == ENGINE_CLOUD_CAR) {
+                     tie_AddCloudCarEngine(em, pos, &still, tie_Variant()->soundFlags, CLOUD_CAR_ENGINE_VOL);
                      slot->volume = CLOUD_CAR_ENGINE_VOL;
                      break;
                  }
@@ -2661,6 +2664,10 @@ void __cdecl Cutscene_CreateCrafts(CsScript* script, s8 level, s8 pass)
         CsSlot* slot = &cut_objs[i];
         slot->craft = lod_index;
         slot->flags = (u8)info->flags;
+#ifdef RE_ENHANCEMENTS
+        if (lod_index == 0x1a && s_csFlown[i & 0xff])
+            slot->flags |= CSCRAFT_SOUND;       // the game's cloud cars are silent in its scenes
+#endif
         if (slot->flags & CSCRAFT_SINGLE) {
             void* single = Model_CloneSingleInst(&name[k]);
             cut_objs[i].SimpleInstance = single;

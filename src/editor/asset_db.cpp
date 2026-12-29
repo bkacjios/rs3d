@@ -1,4 +1,5 @@
 // RE_EDITOR: the game's assets read and decoded for the editor (see asset_db.h). Plain C++ and stdio: Linux and Windows.
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
@@ -68,6 +69,8 @@ std::vector<File> s_files;
 bool s_filesRead;
 std::string s_dat;          // DATA.DAT's path
 std::string s_mod;
+size_t s_numArchive;        // of s_files, the rest are the mods'
+std::vector<std::string> s_modFolders;
 
 FILE* OpenEither(const std::string& dir, const char* upper, const char* lower, std::string* path)
 {
@@ -141,6 +144,38 @@ void ReadArchive()
     re_Log("assets: %u files in %s\n", (unsigned)s_files.size(), s_dat.c_str());
 }
 
+// The files in the mods' folders, after the archive's.
+void ReadMods()
+{
+    namespace fs = std::filesystem;
+    s_files.resize(s_numArchive);
+    s_modFolders.clear();
+    std::error_code ec;
+    const fs::path mods = HostPath("mods");
+    for (fs::directory_iterator it(mods, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e2;
+        const std::string name = it->path().filename().string();
+        if (it->is_directory(e2) && !name.empty() && name[0] != '_' && name[0] != '.')
+            s_modFolders.push_back(name);
+    }
+    std::sort(s_modFolders.begin(), s_modFolders.end());
+    for (const std::string& name : s_modFolders) {
+        std::vector<File> found;
+        for (fs::recursive_directory_iterator it(mods / name, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code e2;
+            if (!it->is_regular_file(e2))
+                continue;
+            File f;
+            f.group = "mods";
+            f.path = "mods/" + name + "/" + it->path().lexically_relative(mods / name).generic_string();
+            f.size = (uint32_t)it->file_size(e2);
+            found.push_back(std::move(f));
+        }
+        std::sort(found.begin(), found.end(), [](const File& a, const File& b) { return a.path < b.path; });
+        s_files.insert(s_files.end(), found.begin(), found.end());
+    }
+}
+
 bool ReadLoose(const std::string& path, std::vector<uint8_t>& out)
 {
     FILE* f = Open(path, "rb");
@@ -158,9 +193,18 @@ bool ReadLoose(const std::string& path, std::vector<uint8_t>& out)
 
 const std::vector<File>& Files()
 {
-    if (!s_filesRead)
+    if (!s_filesRead) {
         ReadArchive();
+        s_numArchive = s_files.size();
+        ReadMods();
+    }
     return s_files;
+}
+
+const std::vector<std::string>& ModFolders()
+{
+    Files();
+    return s_modFolders;
 }
 
 const File* FindFile(const std::string& path)
@@ -207,10 +251,8 @@ bool HasModFile(const std::string& path)
     return f != nullptr;
 }
 
-bool Read(const File& f, std::vector<uint8_t>& out)
+static bool ReadArchived(const File& f, std::vector<uint8_t>& out)
 {
-    if (!s_mod.empty() && ReadLoose("mods/" + s_mod + "/" + f.group + "/" + f.path, out))
-        return true;
     FILE* d = Open(s_dat, "rb");
     if (!d)
         return false;
@@ -220,8 +262,55 @@ bool Read(const File& f, std::vector<uint8_t>& out)
     return ok;
 }
 
+bool Read(const File& f, std::vector<uint8_t>& out)
+{
+    if (f.group == "mods")
+        return ReadLoose(f.path, out);
+    if (!s_mod.empty() && ReadLoose("mods/" + s_mod + "/" + f.group + "/" + f.path, out))
+        return true;
+    return ReadArchived(f, out);
+}
+
+static bool SameName(const std::string& a, const std::string& b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i]))
+            return false;
+    return true;
+}
+
+bool ReadGameFile(const std::string& group, const std::string& path, std::vector<uint8_t>& out)
+{
+    Files();
+    for (size_t i = 0; i < s_numArchive; i++)
+        if (s_files[i].group == group && SameName(s_files[i].path, path))
+            return ReadArchived(s_files[i], out);
+    return false;
+}
+
+static std::map<std::string, std::vector<uint8_t>> s_builtIn;
+
+void AddBuiltIn(const std::string& path, const void* data, size_t size)
+{
+    s_builtIn[path].assign((const uint8_t*)data, (const uint8_t*)data + size);
+}
+
 bool ReadPath(const std::string& path, std::vector<uint8_t>& out)
 {
+    const auto own = s_builtIn.find(path);
+    if (own != s_builtIn.end()) {
+        out = own->second;
+        return true;
+    }
+    if (path.compare(0, 5, "mods/") == 0) {
+        for (size_t i = (Files(), s_numArchive); i < s_files.size(); i++)
+            if (SameName(s_files[i].path, path))        // a ship.ini may write it in other letters than the disk
+                return ReadLoose(s_files[i].path, out);
+        const size_t folder = path.find('/', 5), group = folder == std::string::npos ? folder : path.find('/', folder + 1);
+        return group != std::string::npos && ReadGameFile(path.substr(folder + 1, group - folder - 1), path.substr(group + 1), out);
+    }
     const File* f = FindFile(path);
     return f && Read(*f, out);
 }
@@ -668,6 +757,23 @@ const Package* GetPackage(const std::string& path)
     const Package* p = pk.get();
     s_packages[path] = std::move(pk);
     return p;
+}
+
+void RefreshMods()
+{
+    // the old ones are kept, someone may still look at them
+    static std::vector<std::unique_ptr<Package>> old;
+    for (auto it = s_packages.begin(); it != s_packages.end();)
+        if (it->first.compare(0, 5, "mods/") == 0) {
+            old.push_back(std::move(it->second));
+            it = s_packages.erase(it);
+        } else {
+            ++it;
+        }
+    Files();
+    ReadMods();
+    s_packageListRead = false;
+    s_packageList.clear();
 }
 
 const std::vector<PackageInfo>& PackageList()

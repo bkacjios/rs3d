@@ -37,9 +37,8 @@ enum {
     // the original's ships
     HANGAR_PLACE_XWING, HANGAR_PLACE_AWING, HANGAR_PLACE_YWING, HANGAR_PLACE_VWING, HANGAR_PLACE_SPEEDER, HANGAR_PLACE_FALCON,
     HANGAR_PLACE_NABOO, HANGAR_PLACE_INTERCEPTOR,
-    // those of craft/tie_variants.h and Slave I
-    HANGAR_PLACE_INTERCEPTOR_LEFT, HANGAR_PLACE_BOMBER, HANGAR_PLACE_CLOUD_CAR, HANGAR_PLACE_SLAVE1,
-    HANGAR_PLACE_INTERCEPTOR_RIGHT,
+    // those of the mods that come with this project, and Slave I
+    HANGAR_PLACE_INTERCEPTOR_LEFT, HANGAR_PLACE_INTERCEPTOR_RIGHT, HANGAR_PLACE_BOMBER, HANGAR_PLACE_CLOUD_CAR, HANGAR_PLACE_SLAVE1,
     // free
     HANGAR_PLACE_FREE,
     HANGAR_PLACE_LEFT_CORNER = HANGAR_PLACE_FREE, HANGAR_PLACE_LEFT_BAY, HANGAR_PLACE_LEFT_WALL, HANGAR_PLACE_RIGHT_BAY,
@@ -52,6 +51,8 @@ ModShip* modship_Get(u32 i);
 const ModShip* modship_ByModel(const char* model);      // NULL none
 const ModShip* modship_OfFolder(const char* folder, u32* i);   // "mods\\<name>"; NULL: it brings none, or it was left out
 bool modship_TitleIn(const char* folder, char* title, u32 size); // the name that its ship.ini says, also of one that is not loaded
+// The numbers (+ first) of those with this in missions, in the order their icons are shown in: by where they stand in the hangar.
+u32 modship_InOrder(u32 mission, u8* out, u32 first);  // how many
 bool modship_NeedsCode(const ModShip* s);              // the pilot has not entered its passcode
 bool modship_IsPackage(const char* package);           // of the model of one of them
 const char* modship_Code(u32 i);        // the i-th passcode that only the mods know, "" none
@@ -59,3 +60,21 @@ bool modship_Usable(u32 i);             // the model is there and has what the s
 // Those that can be flown where these crafts (CRAFTBIT_*) may go, 1 << TIEV_MOD_FIRST and on: the passcode is entered, the model is there
 // and has what the ship needs. The game's data has to be open.
 u32 modship_Here(u32 crafts);
+
+#ifdef RE_EDITOR
+// ---- for the editor (editor/hangar_info.c): one ship.ini at a time, apart from the ships above ----
+typedef void (*ModShipTell)(void* context, const char* text);       // a line that is wrong
+const char* modship_EdRead(ModShip* s, const char* folder, const char* text, u32 size, ModShipTell tell, void* context);  // NULL, or why it is left out
+const char* modship_EdCheck(ModShip* s, const u8* hob, u32 size);   // the same of its package's .HOB; measures the model
+enum { MODKEY_TEXT, MODKEY_NUMBER, MODKEY_WHOLE, MODKEY_WORD, MODKEY_LINES, MODKEY_ICON };
+typedef struct ModShipKey {
+    const char* name;           // section.key
+    u32 kind, size;             // MODKEY_*; text: the room for it, numbers: how many
+    f32 lo, hi;
+} ModShipKey;
+u32 modship_EdNumKeys(void);
+ModShipKey modship_EdKey(u32 i);
+const char* modship_EdWord(u32 i, u32 n);                           // the n-th word that a MODKEY_WORD can be, NULL at the end
+void modship_EdValue(const ModShip* s, u32 i, char* out, u32 outSize);  // as it is written in a ship.ini
+const char* modship_EdPlaceName(u32 place);                         // HANGAR_PLACE_*
+#endif

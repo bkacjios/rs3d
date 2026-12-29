@@ -1,13 +1,11 @@
-// Not original: ships that only the enemy (or nobody) flew, flown by the player as variants of the TIE Interceptor
-// (CRAFT_TIE, interceptor.c). Chosen in the hangar (frontend/select_craft.c).
+// Not original: ships that the player flies as variants of the TIE Interceptor (CRAFT_TIE, interceptor.c). All are of mods
+// (craft/mod_ships.h): the TIE Fighter, the TIE Bomber, the TIE Advanced and the cloud car are in the folder mods.
+// Chosen in the hangar (frontend/select_craft.c).
 #pragma once
 #include "re/prelude.h"
 
 enum TieVariantId {
     TIEV_INTERCEPTOR,
-    TIEV_FIGHTER,
-    TIEV_BOMBER,
-    TIEV_CLOUD_CAR,
     TIEV_COUNT
 };
 
@@ -25,7 +23,7 @@ typedef struct TieVariant {
     u8  ammo;
     u8  guns;                   // 4: the locators "a_b" and "c_d"; 2: only "a_b"
     u8  shot;                   // SHOT_*
-    u8  soundCraft;             // whose engine it sounds like
+    u8  soundCraft;             // whose engine it sounds like: CRAFT_* or ENGINE_CLOUD_CAR
     u16 soundFlags;             // SND_EMITTER_LOWER or 0
     u8  shadowType;             // SHADOW_*
     f32 shadowW, shadowL;
@@ -40,7 +38,8 @@ const TieVariant* tie_VariantInfo(u32 id);
 u32 tie_VariantId(void);                    // of tie_Variant()
 // The cloud car's engine, the sound of the game's own cloud cars, beside theirs. Its sample is nearly twice as loud as the fighters'.
 enum { CLOUD_CAR_ENGINE_VOL = 85, CLOUD_CAR_ENGINE_VOL_HANGAR = 75 };
+enum { ENGINE_CLOUD_CAR = 9 };              // TieVariant.soundCraft, after the CRAFT_*
 enum { ENGINE_SOUND_CLOUD_CAR = 0x400 };    // in EngineSoundParams.craftType
-void tie_AddCloudCarEngine(void* emitter, void* pos, void* vel, u8 volume);
+void tie_AddCloudCarEngine(void* emitter, void* pos, void* vel, u32 lower, u8 volume);     // lower: SND_EMITTER_LOWER or 0
 int tie_HasBombs(u32 craft);                // craft: CRAFT_*
 u32 tie_ShipsFor(u32 level);                // those that may be flown there, 1 << TIEV_* each, SHIP_ID_SLAVE1 or a mod's (main_frontend.c)

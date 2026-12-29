@@ -44,9 +44,9 @@ Codes without a mark are published ones. Effects are read from the code, not tri
 | 32 | `BARRYALLEN` ² |  | nothing reads it |
 | 33 | `GUNDARK` |  | force feedback: engine rumble; explosions felt further away (saved) |
 | 34 | `LEIAWRKOUT` |  | force feedback: kicks on throttle changes; explosions as 33 (saved) |
-| 35 | `EYEBALL` ⁵ |  | TIE Fighter selectable |
-| 36 | `BOMBSAWAY` ⁵ |  | TIE Bomber selectable |
-| 37 | `CLOUDCITY` ⁵ |  | cloud car selectable |
+| 35 | `EYEBALL` ⁵ |  | TIE Fighter selectable (needs `mods/tie_fighter`) |
+| 36 | `BOMBSAWAY` ⁵ |  | TIE Bomber selectable (needs `mods/tie_bomber`) |
+| 37 | `CLOUDCITY` ⁵ |  | cloud car selectable (needs `mods/cloud_car`) |
 | 38 | `YOURFATHER` ⁵ |  | TIE Advanced selectable, with `mods/tie_advanced` |
 | 39 | `BOBAFETT` ⁵ |  | Slave I selectable (only with `RE_SLAVE1`) |
 | 40 | `BULLSEYE` ⁵ |  | targeting: the marker that shows where to aim at a flyer, and the help with it |

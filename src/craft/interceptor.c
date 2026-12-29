@@ -10,6 +10,7 @@
 #include "main/renderfx.h"
 
 // ---- the variants (not in the original) ----
+// All but the interceptor itself are mods' (craft/mod_ships.h).
 u8 g_TieVariant;
 
 static const TieVariant kVariants[TIEV_COUNT] = {
@@ -18,18 +19,6 @@ static const TieVariant kVariants[TIEV_COUNT] = {
         .shot = SHOT_LASER_GREEN, .soundCraft = CRAFT_TIE, .shadowType = SHADOW_TIE, .shadowW = 0.125f, .shadowL = 0.125f,
         .turnScale = 1.6f, .refire = 0.08f, .refireAll = 0.32f,
         .throttle = &(const ScaledThrottle){0.375f, 0.225f, 0.375f, 2.25f, 0.45f, 3.375f, 4.5f, 2.25f, false}},
-    [TIEV_FIGHTER] = {.package = "imp_stuff/tiefighter", .model = "tie_fighter", .title = "TIE FIGHTER", .shields = 75, .damage = 1.5f, .secondary = -1,
-        .ammo = 8, .guns = 2, .shot = SHOT_LASER_GREEN, .soundCraft = CRAFT_TIE, .shadowType = SHADOW_FLYER, .shadowW = 0.125f,
-        .shadowL = 0.125f, .turnScale = 1.45f, .refire = 0.11f, .refireAll = 0.28f,
-        .throttle = &(const ScaledThrottle){0.375f, 0.2f, 0.375f, 2.25f, 0.4f, 3.0f, 4.125f, 1.875f, false}},
-    [TIEV_BOMBER] = {.package = "imp_stuff/tiebomber", .model = "tie_bomber", .title = "TIE BOMBER", .shields = 350, .damage = 1.0f,
-        .secondary = SECONDARY_BOMB, .ammo = 0x14, .guns = 2, .shot = SHOT_LASER_GREEN, .soundCraft = CRAFT_TIE,
-        .shadowType = SHADOW_TIE_BOMBER, .shadowW = 0.2f, .shadowL = 0.15f, .turnScale = 1.2f, .refire = 0.16f, .refireAll = 0.4f,
-        .throttle = &(const ScaledThrottle){0.375f, 0.15f, 0.375f, 1.6875f, 0.3f, 2.4375f, 3.5625f, 1.875f, false}},
-    [TIEV_CLOUD_CAR] = {.package = "gnrc_stuff/cloudcar", .model = "v_tcc_hi", .title = "CLOUD CAR", .shields = 100, .damage = 1.0f, .secondary = -1,
-        .ammo = 8, .guns = 2, .shot = SHOT_LASER, .soundCraft = CRAFT_SPEEDER, .shadowType = SHADOW_BLOB, .shadowW = 0.2f, .shadowL = 0.15f,
-        .turnScale = 1.45f, .refire = 0.13f, .refireAll = 0.32f,
-        .throttle = &(const ScaledThrottle){0.375f, 0.175f, 0.375f, 1.875f, 0.35f, 2.8125f, 3.9375f, 2.0625f, false}},
 };
 
 const TieVariant* tie_VariantInfo(u32 id)
@@ -49,11 +38,11 @@ const TieVariant* tie_Variant(void) { return tie_VariantInfo(tie_VariantId()); }
 
 void sndFXAtLeastVoices(u16 fxId, u8 n);     // musyx/fx.c
 
-void tie_AddCloudCarEngine(void* emitter, void* pos, void* vel, u8 volume)
+void tie_AddCloudCarEngine(void* emitter, void* pos, void* vel, u32 lower, u8 volume)
 {
     enum { FX_CLOUD_CAR = 0x51, GROUP = 0x151 };    // of the others the game plays two at a time, the loudest
     sndFXAtLeastVoices(FX_CLOUD_CAR, 3);
-    sndAddEmitterEx((SND_EMITTER*)emitter, pos, vel, 14.0f, 0.6f, 0xf, FX_CLOUD_CAR, GROUP, volume, 0);
+    sndAddEmitterEx((SND_EMITTER*)emitter, pos, vel, 14.0f, 0.6f, 0xfu | lower, FX_CLOUD_CAR, GROUP, volume, 0);
 }
 
 int tie_HasBombs(u32 craft)

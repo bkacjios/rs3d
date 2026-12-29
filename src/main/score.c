@@ -445,10 +445,10 @@ RE_FUNC(0x005698B0, u32, __fastcall, hud_MaterialCreateAuto, (HalMaterial* tmpl,
 // the craft's icon `res` (4 bits of intensity, 4 of alpha), as the original's icons are their blueprints made smaller.
 static u16 Hud_LoadTieIcon(const char* res, u32 variant)
 {
-    static const f32 size[4][2] = {{0.70f, 0.75f}, {0.84f, 0.69f}, {0.80f, 0.77f}, {0.80f, 0.87f}};     // of the icon's width and height
+    static const f32 slave1[2] = {0.80f, 0.87f};    // of the icon's width and height
     if (variant == TIEV_INTERCEPTOR || (variant >= TIEV_MOD_FIRST && variant - TIEV_MOD_FIRST >= modship_Count()))
         return hud_LoadTexture(res, NULL, 0);
-    const f32* fit = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST)->shieldSize : size[variant - TIEV_FIGHTER];
+    const f32* fit = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST)->shieldSize : slave1;
     // a mod may have another picture for the shield
     const ModShip* mod = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST) : NULL;
     const char (*own)[MOD_ICON_W + 1] = mod && mod->hasShieldIcon ? (const char (*)[MOD_ICON_W + 1])mod->shieldIcon : NULL;

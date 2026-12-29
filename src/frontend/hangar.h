@@ -26,9 +26,9 @@ RE_LAYOUT32(HangarShadow, 0x1ac);
 #ifdef RE_ENHANCEMENTS
 #include "craft/mod_ships.h"
 #ifdef RE_SLAVE1
-enum { HANGAR_OWN_SHIPS = 4 };  // those of craft/tie_variants.h and Slave I; before the planet, the mods' after them
+enum { HANGAR_OWN_SHIPS = 1 };  // Slave I; before the planet, the mods' after it
 #else
-enum { HANGAR_OWN_SHIPS = 3 };
+enum { HANGAR_OWN_SHIPS = 0 };
 #endif
 enum { HANGAR_SHIPS_MAX = HANGAR_OWN_SHIPS + MOD_SHIPS_MAX, HANGAR_ENTRIES = 0x30 + HANGAR_SHIPS_MAX };     // room for
 #define HANGAR_SHIPS    (HANGAR_OWN_SHIPS + modship_Count())

@@ -30,8 +30,19 @@ RE_FUNC(0x00587500, u8, __stdcall, modship_GetData, (u32 thread, u16* asyncStatu
 static ModShip s_ships[MOD_SHIPS_MAX];
 static u32 s_numShips;
 
+#ifdef RE_EDITOR
+static ModShipTell s_tell;      // the editor reads a ship.ini: it is told instead of the log
+static void* s_tellContext;
+#endif
+
 static void Problem(const char* path, const char* text)     // path: the ship.ini
 {
+#ifdef RE_EDITOR
+    if (s_tell) {
+        s_tell(s_tellContext, text);
+        return;
+    }
+#endif
 #ifdef RE_STANDALONE
     mods_Problem(path, text);
 #else
@@ -43,7 +54,8 @@ static void Problem(const char* path, const char* text)     // path: the ship.in
 
 typedef struct Word { const char* name; s32 value; } Word;
 static const Word kCrafts[] = {{"xwing", CRAFT_XWING}, {"ywing", CRAFT_YWING}, {"awing", CRAFT_AWING}, {"vwing", CRAFT_VWING},
-    {"speeder", CRAFT_SPEEDER}, {"falcon", CRAFT_FALCON}, {"tie", CRAFT_TIE}, {"t16", CRAFT_T16}, {"naboo", CRAFT_NABOO}, {NULL}};
+    {"speeder", CRAFT_SPEEDER}, {"falcon", CRAFT_FALCON}, {"tie", CRAFT_TIE}, {"t16", CRAFT_T16}, {"naboo", CRAFT_NABOO},
+    {"cloud_car", ENGINE_CLOUD_CAR}, {NULL}};
 static const Word kMissions[] = {{"xwing", CRAFTBIT_XWING}, {"ywing", CRAFTBIT_YWING}, {"awing", CRAFTBIT_AWING}, {"vwing", CRAFTBIT_VWING},
     {"tie", CRAFTBIT_TIE}, {"naboo", CRAFTBIT_NABOO}, {NULL}};
 static const Word kLasers[] = {{"green", SHOT_LASER_GREEN}, {"red", SHOT_LASER}, {NULL}};
@@ -319,23 +331,9 @@ static bool HasModel(const char* model)
     return false;
 }
 
-static void __attribute__((unused)) LoadShip(const char* folder)
+// The text of a ship.ini (a zero after it), which is changed. NULL, or why the ship cannot be used.
+static const char* ReadSettings(ModShip* s, const char* folder, const char* path, char* text, u32 size)
 {
-    char path[MAX_PATH];
-    if (snprintf(path, sizeof path, "%s\\ship.ini", folder) >= (int)sizeof path)
-        return;
-    u32 size = 0;
-    char* text = (char*)ReadFileOf(path, &size);
-    if (text == NULL)
-        return;                 // a mod without a ship
-    if (s_numShips == MOD_SHIPS_MAX) {
-        char full[64];
-        snprintf(full, sizeof full, "left out: there is room for %d ships", MOD_SHIPS_MAX);
-        Problem(path, full);
-        free(text);
-        return;
-    }
-    ModShip* s = &s_ships[s_numShips];
     SetDefaults(s);
     snprintf(s->file, sizeof s->file, "%s", path);
     char section[32] = "";
@@ -373,8 +371,28 @@ static void __attribute__((unused)) LoadShip(const char* folder)
         }
         line = next;
     }
+    return Finish(s);
+}
+
+static void __attribute__((unused)) LoadShip(const char* folder)
+{
+    char path[MAX_PATH];
+    if (snprintf(path, sizeof path, "%s\\ship.ini", folder) >= (int)sizeof path)
+        return;
+    u32 size = 0;
+    char* text = (char*)ReadFileOf(path, &size);
+    if (text == NULL)
+        return;                 // a mod without a ship
+    if (s_numShips == MOD_SHIPS_MAX) {
+        char full[64];
+        snprintf(full, sizeof full, "left out: there is room for %d ships", MOD_SHIPS_MAX);
+        Problem(path, full);
+        free(text);
+        return;
+    }
+    ModShip* s = &s_ships[s_numShips];
+    const char* wrong = ReadSettings(s, folder, path, text, size);
     free(text);
-    const char* wrong = Finish(s);
     if (wrong == NULL && HasModel(s->model))
         wrong = "another mod has a ship with a model of this name";
     if (wrong) {
@@ -450,6 +468,16 @@ bool modship_TitleIn(const char* folder, char* title, u32 titleSize)
 }
 
 bool modship_NeedsCode(const ModShip* s) { return s->cheat >= 0 && !CHEAT_ON(s->cheat); }
+
+u32 modship_InOrder(u32 mission, u8* out, u32 first)
+{
+    u32 n = 0;
+    for (u32 p = 1; p <= HANGAR_PLACES; p++)                // those that name no place come last
+        for (u32 i = 0; i < modship_Count(); i++)
+            if (s_ships[i].missions == mission && s_ships[i].place == p % HANGAR_PLACES)
+                out[n++] = (u8)(first + i);
+    return n;
+}
 
 bool modship_IsPackage(const char* package)
 {
@@ -584,4 +612,92 @@ u32 modship_Here(u32 crafts)
     }
     return m;
 }
+
+#ifdef RE_EDITOR
+// ---- for the editor (editor/hangar_info.c) ----
+
+const char* modship_EdRead(ModShip* s, const char* folder, const char* text, u32 size, ModShipTell tell, void* context)
+{
+    char path[MAX_PATH];
+    snprintf(path, sizeof path, "%s\\ship.ini", folder);
+    char* copy = malloc(size + 1);
+    if (copy == NULL)
+        return "there is no memory";
+    memcpy(copy, text, size);
+    copy[size] = 0;
+    s_tell = tell;
+    s_tellContext = context;
+    const char* wrong = ReadSettings(s, folder, path, copy, size);
+    s_tell = NULL;
+    free(copy);
+    return wrong;
+}
+
+const char* modship_EdCheck(ModShip* s, const u8* hob, u32 size)
+{
+    const char* wrong = CheckModel(s, hob, size);
+    if (CountPoints(hob, size, s->model, "a_b") >= 0)
+        Measure(s, hob, size);
+    return wrong;
+}
+
+u32 modship_EdNumKeys(void) { return NUM_KEYS; }
+
+ModShipKey modship_EdKey(u32 i)
+{
+    const Key* k = &kKeys[i];
+    static const u8 kinds[] = {[K_TEXT] = MODKEY_TEXT, [K_F32] = MODKEY_NUMBER, [K_WHOLE] = MODKEY_WHOLE, [K_WORD] = MODKEY_WORD,
+        [K_LINES] = MODKEY_LINES, [K_ICON] = MODKEY_ICON};
+    return (ModShipKey){k->name, kinds[k->kind], k->size, k->lo, k->hi};
+}
+
+const char* modship_EdWord(u32 i, u32 n)
+{
+    const Word* w = kKeys[i].words;
+    for (u32 j = 0; w != NULL && w[j].name; j++)
+        if (j == n)
+            return w[j].name;
+    return NULL;
+}
+
+void modship_EdValue(const ModShip* s, u32 i, char* out, u32 outSize)
+{
+    const Key* k = &kKeys[i];
+    const u8* at = (const u8*)s + k->at;
+    out[0] = 0;
+    if (k->kind == K_TEXT) {
+        snprintf(out, outSize, "%s", (const char*)at);
+    } else if (k->kind == K_F32) {
+        f32 v[4];
+        memcpy(v, at, k->size * sizeof v[0]);
+        for (u32 n = 0, used = 0; n < k->size && used < outSize; n++)
+            used += (u32)snprintf(out + used, outSize - used, "%s%g", n ? " " : "", (double)v[n]);
+    } else if (k->kind == K_WHOLE || k->kind == K_WORD) {
+        for (s32 v = k->kind == K_WHOLE ? (s32)k->lo : 0; k->kind == K_WHOLE && v <= (s32)k->hi; v++) {
+            u8 b[4];
+            PutWhole(b, k->size, v);
+            if (memcmp(b, at, k->size) == 0) {
+                snprintf(out, outSize, "%d", (int)v);
+                break;
+            }
+        }
+        for (const Word* w = k->words; k->kind == K_WORD && w->name; w++) {
+            u8 b[4];
+            PutWhole(b, k->size, w->value);
+            if (memcmp(b, at, k->size) == 0) {
+                snprintf(out, outSize, "%s", w->name);
+                break;
+            }
+        }
+    }
+}
+
+const char* modship_EdPlaceName(u32 place)
+{
+    for (const Word* w = kPlaces; w->name; w++)
+        if ((u32)w->value == place)
+            return w->name;
+    return "";
+}
+#endif
 #endif

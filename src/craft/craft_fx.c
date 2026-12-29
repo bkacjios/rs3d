@@ -272,7 +272,7 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
 #endif
 #ifdef RE_ENHANCEMENTS
         if (p->craftType & ENGINE_SOUND_CLOUD_CAR)
-            tie_AddCloudCarEngine(&v->emitter, &body->frame.pos, &body->vel, def->maxVol);
+            tie_AddCloudCarEngine(&v->emitter, &body->frame.pos, &body->vel, lower, def->maxVol);
         else
 #endif
         sndAddEmitter(&v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xfu | lower, fx,
@@ -485,9 +485,8 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
         var->kind = 8;   // its own speeds, below; the flames are drawn by Slave1_SetThrust
 #endif
 #ifdef RE_ENHANCEMENTS
-    // the player's other TIEs and the cloud car (tie_variants.h) have no such parts, like the interceptor
-    if (var->kind < 0 && (crt_strcmp(name, "tie_fighter") == 0 || crt_strcmp(name, "tie_bomber") == 0 || crt_strcmp(name, "v_tcc_hi") == 0 ||
-                          modship_ByModel(name) != NULL))
+    // the ships of mods have no such parts, like the interceptor
+    if (var->kind < 0 && modship_ByModel(name) != NULL)
         var->kind = 6;
 #endif
     if (var->kind < 0)

@@ -17,6 +17,7 @@ extern "C" void re_Log(const char* fmt, ...);   // re/hook.h (C)
 #include "editor/level_dat.h"
 #include "editor/editor_terrain.h"
 #include "editor/asset_ui.h"
+#include "editor/hangar_ui.h"
 #include "editor/edui.h"
 #include <memory>
 
@@ -1232,26 +1233,28 @@ void SettingsMenu()
     ImGui::EndMenu();
 }
 
-// The editor's two screens as tabs in the middle of the menu bar: Editor (the level's windows and scene) and Animator
-// (asset_ui's animation editor). Switching keeps each one as it was, the clip's unsaved edits included.
+// The editor's screens as tabs in the middle of the menu bar: Editor (the level's windows and scene), Animator
+// (asset_ui's animation editor) and Hangar (hangar_ui). Switching keeps each one as it was, the clip's unsaved edits included.
 void WorkspaceTabs()
 {
-    const char* names[2] = {"Editor", "Animator"};
-    const bool anim = asset_ui::AnimationShown();
+    const char* names[3] = {"Editor", "Animator", "Hangar"};
+    const int shown = hangar_ui::Shown() ? 2 : asset_ui::AnimationShown() ? 1 : 0;
     const ImGuiStyle& st = ImGui::GetStyle();
     float w = 0;
     for (const char* n : names)
         w += ImGui::CalcTextSize(n).x + st.FramePadding.x * 4 + st.ItemSpacing.x;
     const float x = std::max(ImGui::GetCursorPosX() + 16 * S(), (ImGui::GetWindowWidth() - w) * 0.5f);
     ImGui::SetCursorPosX(x);
-    for (int i = 0; i < 2; i++) {
-        const bool on = (i == 1) == anim;
+    for (int i = 0; i < 3; i++) {
+        const bool on = i == shown;
         ImGui::PushStyleColor(ImGuiCol_Button, on ? st.Colors[ImGuiCol_TabSelected] : ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, on ? st.Colors[ImGuiCol_TabSelected] : st.Colors[ImGuiCol_TabHovered]);
         ImGui::PushStyleColor(ImGuiCol_Text, on ? st.Colors[ImGuiCol_Text] : st.Colors[ImGuiCol_TextDisabled]);
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(st.FramePadding.x * 2, st.FramePadding.y));
-        if (ImGui::Button(names[i]) && !on)
+        if (ImGui::Button(names[i]) && !on) {
             asset_ui::ShowAnimation(i == 1);
+            hangar_ui::Show(i == 2);
+        }
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(3);
         if (on) {                               // the selected tab underlined, as a tab bar's
@@ -1271,6 +1274,8 @@ void MenuBar()
             ed_Save();
         if (ImGui::MenuItem("Export archive (DATA.HDR / DATA.DAT)"))
             ed_ExportArchive();
+        if (ImGui::MenuItem("Import mod package..."))
+            hangar_ui::ImportPackage();
         ImGui::Separator();
         ImGui::TextDisabled("Mod folder: mods\\%s", Ed()->mod);
         ImGui::SetNextItemWidth(160);
@@ -1283,7 +1288,7 @@ void MenuBar()
         }
         ImGui::Separator();
         if (ImGui::MenuItem("Exit")) {
-            if (Ed()->dirty)
+            if (Ed()->dirty || hangar_ui::Dirty())
                 s_ui.pendingQuit = true;
             else
                 ed_RequestQuit();
@@ -1596,7 +1601,7 @@ void StatusBar()
                                          ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoMove);
     const EdCamera& c = Ed()->cam;
     ImGui::Text("%s", Ed()->status);
-    if (asset_ui::AnimationShown()) {        // the level's camera is not on the Animator's screen
+    if (asset_ui::AnimationShown() || hangar_ui::Shown()) {     // the level's camera is not on these screens
         ImGui::End();
         ImGui::PopStyleVar();
         return;
@@ -1708,10 +1713,14 @@ void Popups()
     if ((s_ui.pendingQuit || s_ui.pendingLevel >= 0) && !ImGui::IsPopupOpen("Unsaved changes"))
         ImGui::OpenPopup("Unsaved changes");
     if (ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("%s has unsaved changes.", ed_LevelName(Ed()->level));
+        const bool ships = s_ui.pendingQuit && hangar_ui::Dirty();
+        if (Ed()->dirty)
+            ImGui::Text("%s has unsaved changes.", ed_LevelName(Ed()->level));
+        if (ships)
+            ImGui::Text("The settings of a mod's ship are not saved.");
         bool go = false;
         if (ImGui::Button("Save")) {
-            go = ed_Save();
+            go = (!Ed()->dirty || ed_Save()) && (!ships || hangar_ui::SaveAll());
         }
         ImGui::SameLine();
         if (ImGui::Button("Discard")) {
@@ -1782,6 +1791,16 @@ extern "C" void ed_UiFrame(float dt)
     if (asset_ui::AnimationShown()) {     // a screen of its own: the level's windows and scene wait under it
         asset_ui::AnimationWindow();
         StatusBar();
+        hangar_ui::Dialogs();
+        Popups();
+        if (s_ui.showDemo)
+            ImGui::ShowDemoWindow(&s_ui.showDemo);
+        return;
+    }
+    if (hangar_ui::Shown()) {
+        hangar_ui::Window();
+        StatusBar();
+        hangar_ui::Dialogs();
         Popups();
         if (s_ui.showDemo)
             ImGui::ShowDemoWindow(&s_ui.showDemo);
@@ -1793,6 +1812,7 @@ extern "C" void ed_UiFrame(float dt)
     Inspector();
     asset_ui::ProjectWindow();
     StatusBar();
+    hangar_ui::Dialogs();
     Shortcuts();
     Popups();
     if (Ed()->level >= 0 && editor_Editing())

@@ -430,9 +430,9 @@ void Actor_Toughen(void* actor)
     ObjActor* a = actor;
     s32 side = ((const TieActor*)actor)->side, least;
     switch (ActorType_Of(actor)) {
-    case ACTORTYPE_TIE_FIGHTER:     least = tie_VariantInfo(TIEV_FIGHTER)->shields; break;
+    case ACTORTYPE_TIE_FIGHTER:     least = 75; break;      // as in mods/tie_fighter
     case ACTORTYPE_TIE_INTERCEPTOR: least = tie_VariantInfo(TIEV_INTERCEPTOR)->shields; break;
-    case ACTORTYPE_TIE_BOMBER:      least = tie_VariantInfo(TIEV_BOMBER)->shields; break;
+    case ACTORTYPE_TIE_BOMBER:      least = 350; break;     // as in mods/tie_bomber
     case ACTORTYPE_TIE_D:           least = 150; break;     // the TIE Advanced's (mods/tie_advanced), the closest to it
     case ACTORTYPE_ATST:
         side = ((const AtstActor*)actor)->side;

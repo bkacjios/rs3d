@@ -98,9 +98,8 @@ static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const Cra
     u16 soundParams[2] = {obj->id, cv->craftType};
 #ifdef RE_ENHANCEMENTS
     if (cv->craftType == CRAFT_TIE) {
-        soundParams[1] = tie_Variant()->soundCraft | tie_Variant()->soundFlags;
-        if (tie_Variant() == tie_VariantInfo(TIEV_CLOUD_CAR))
-            soundParams[1] |= ENGINE_SOUND_CLOUD_CAR;
+        const TieVariant* v = tie_Variant();
+        soundParams[1] = (v->soundCraft == ENGINE_CLOUD_CAR ? CRAFT_SPEEDER | ENGINE_SOUND_CLOUD_CAR : v->soundCraft) | v->soundFlags;
     }
 #ifdef RE_SLAVE1
     if (cv->craftType == CRAFT_NABOO && g_Slave1Selected)

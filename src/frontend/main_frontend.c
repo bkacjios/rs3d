@@ -106,24 +106,17 @@ static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
 #ifdef RE_ENHANCEMENTS
 u32 __cdecl Level_GetCraftMask(u32 level);
 
-// Each has a passcode of its own; a mod's ship may have none. The bomber is there when the Y-wing can be chosen; Slave I may go where the Naboo starfighter may, the others where
-// the interceptor may, whether those are unlocked or not.
+// Slave I has a passcode and may go where the Naboo starfighter may, unlocked or not; a mod's ship says both itself, and goes where the
+// interceptor may whether that is unlocked or not.
 u32 tie_ShipsFor(u32 level)
 {
-    static const struct { u8 cheat, variant; u16 like; } ships[] = {
-        {CHEAT_TIE_FIGHTER, TIEV_FIGHTER, CRAFTBIT_TIE},
-        {CHEAT_TIE_BOMBER, TIEV_BOMBER, CRAFTBIT_YWING},
-        {CHEAT_CLOUD_CAR, TIEV_CLOUD_CAR, CRAFTBIT_TIE},
-#ifdef RE_SLAVE1
-        {CHEAT_SLAVE1, SHIP_ID_SLAVE1, CRAFTBIT_NABOO},
-#endif
-    };
     const u32 crafts = CraftMaskLevelRestrictions(CRAFTBIT_TIE | CRAFTBIT_NABOO, level) |
                        (Level_GetCraftMask(level) & ~(u32)(CRAFTBIT_TIE | CRAFTBIT_NABOO));
     u32 m = 0;
-    for (u32 i = 0; i < sizeof ships / sizeof ships[0]; i++)
-        if ((g_ProgressWords[CHEAT_WORD(ships[i].cheat)] & CHEAT_BIT(ships[i].cheat)) && (crafts & ships[i].like))
-            m |= 1u << ships[i].variant;
+#ifdef RE_SLAVE1
+    if (CHEAT_ON(CHEAT_SLAVE1) && (crafts & CRAFTBIT_NABOO))
+        m |= 1u << SHIP_ID_SLAVE1;
+#endif
     m |= modship_Here(crafts);
     return m;
 }

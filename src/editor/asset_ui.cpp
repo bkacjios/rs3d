@@ -19,6 +19,7 @@
 #include "editor/asset_ui.h"
 #include "editor/editor.h"
 #include "editor/edui.h"
+#include "editor/hangar_ui.h"
 
 // The backdrops are baseline JPEGs: stb_image (bimg's copy), static here so it does not meet bimg's own.
 #define STB_IMAGE_STATIC
@@ -58,16 +59,16 @@ void Note(const char* text)
 using assets::Package;
 
 enum Kind { K_FOLDER, K_PACKAGE, K_MODEL, K_TEXTURE, K_PICTURES, K_JPEG, K_SAMPLE, K_SONG, K_TEXT, K_LEVEL, K_ANIM, K_FILE,
-            K_SPEECH };
+            K_SPEECH, K_SHIP };
 
 const char* const kKindName[] = {"Folder", "Model package", "Model", "Texture", "Pictures", "Backdrop", "Sound",
-                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank"};
-const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX"};
+                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank", "Ship of a mod"};
+const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX", "SHIP"};
 const ImU32 kKindColour[] = {IM_COL32(200, 170, 90, 255),  IM_COL32(90, 160, 230, 255), IM_COL32(90, 200, 255, 255),
                              IM_COL32(220, 120, 200, 255), IM_COL32(200, 110, 160, 255), IM_COL32(180, 130, 90, 255),
                              IM_COL32(120, 220, 120, 255), IM_COL32(110, 200, 170, 255), IM_COL32(200, 200, 200, 255),
                              IM_COL32(230, 200, 90, 255),  IM_COL32(120, 170, 255, 255), IM_COL32(140, 140, 150, 255),
-                             IM_COL32(240, 170, 110, 255)};
+                             IM_COL32(240, 170, 110, 255), IM_COL32(255, 190, 70, 255)};
 
 struct Item {
     Kind kind = K_FILE;
@@ -99,6 +100,10 @@ struct State {
     Item ping;                      // shown from a field (Unity's ping): flashed in the Project window
     double pingUntil = 0;
     bool pingScroll = false;        // scroll its tile into view once
+    Item menu;                      // what was clicked with the right button
+    bool menuOpen = false;          // open the menu for it
+    std::string go;                 // a folder to be shown (OpenPath)
+    bool modsChanged = false;
 } s;
 
 // ---- pictures for the user interface (edui images) ----
@@ -211,8 +216,32 @@ Folder* Child(Folder* f, const std::string& name)
     return f->folders.back().get();
 }
 
-Kind Classify(const std::string& path)
+// "mods/mine/data/level/lv_0/dat": "level/lv_0/dat", the file of the game that it is in place of.
+std::string InGame(const std::string& path)
 {
+    size_t at = 5;
+    for (int i = 0; i < 2 && path.compare(0, 5, "mods/") == 0; i++) {
+        at = path.find('/', at);
+        if (at == std::string::npos)
+            return path;
+        at++;
+    }
+    return at > 5 ? path.substr(at) : path;
+}
+
+// "mods/mine/...": "mine"; "" it is the game's.
+std::string ModOf(const std::string& path)
+{
+    return path.compare(0, 5, "mods/") == 0 ? path.substr(5, path.find('/', 5) - 5) : "";
+}
+
+Kind Classify(const std::string& full)
+{
+    const std::string path = InGame(full);
+    if (path != full && assets::IsClipPath(path))
+        return K_FILE;                      // the Animator works on the clips under their names in the game
+    if (path == full && EndsWith(path, "/ship.ini"))
+        return K_SHIP;
     if (assets::IsClipPath(path))
         return K_ANIM;
     if (EndsWith(path, "_SNG"))
@@ -242,7 +271,7 @@ void Build()
         if (EndsWith(f.path, "_HMT"))
             continue;
         Folder* dir = s.root.get();
-        if (f.group != "data")
+        if (f.group != "data" && f.group != "mods")     // the mods' paths begin with "mods/"
             dir = Child(dir, f.group);
         size_t at = 0;
         for (size_t slash; (slash = f.path.find('/', at)) != std::string::npos; at = slash + 1)
@@ -398,6 +427,59 @@ bool IsSelected(const Item& it)
            s.sel.name == it.name;
 }
 
+// The tree and the pictures again, with what the mods' folders have now.
+void Refresh()
+{
+    s.modsChanged = false;
+    if (s.go.empty() && s.open)
+        s.go = s.open->path;
+    s.root.reset();
+    s.open = nullptr;
+    for (auto it = s_thumbs.begin(); it != s_thumbs.end();)
+        if (it->first.compare(1, 6, "|mods/") == 0) {
+            if (it->second.id)
+                edui_FreeImage(it->second.id);
+            it = s_thumbs.erase(it);
+        } else {
+            ++it;
+        }
+    if (s.selected && s.sel.path.compare(0, 5, "mods/") == 0)
+        s.selected = false;
+}
+
+// The right-click menu of s.menu.
+void ItemMenu()
+{
+    if (!ImGui::BeginPopup("##item"))
+        return;
+    const Item& it = s.menu;
+    const std::string mod = ModOf(it.path);
+    const bool ship = !mod.empty() && hangar_ui::HasShip(mod);
+    std::string model = it.kind == K_MODEL ? it.name : "";
+    if (it.kind == K_PACKAGE)
+        for (const assets::PackageInfo& p : assets::PackageList())
+            if (p.path == it.path && !p.models.empty())
+                model = p.models[0];
+    if (!it.name.empty()) {
+        ImGui::TextDisabled("%s", it.name.c_str());
+        ImGui::Separator();
+    }
+    if (!model.empty() && !ship) {
+        if (ImGui::MenuItem("Make a ship of it and export..."))
+            hangar_ui::ExportModel(it.path, model);
+    } else if (!mod.empty() && mod[0] != '_') {
+        if (ImGui::MenuItem("Export as mod package..."))
+            hangar_ui::ExportMod(mod);
+    }
+    if (ship && ImGui::MenuItem("Show in the hangar"))
+        hangar_ui::OpenMod(mod);
+    if (ImGui::MenuItem("Import mod package..."))
+        hangar_ui::ImportPackage();
+    if (!it.path.empty() && ImGui::MenuItem("Copy path"))
+        ImGui::SetClipboardText(it.path.c_str());
+    ImGui::EndPopup();
+}
+
 // One tile: the picture and the name under it. Returns 1 clicked, 2 double-clicked.
 int Tile(const Item& it, bool selected, bool dim, const char* tip)
 {
@@ -410,6 +492,10 @@ int Tile(const Item& it, bool selected, bool dim, const char* tip)
     int r = ImGui::IsItemClicked(ImGuiMouseButton_Left) ? 1 : 0;
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
         r = 2;
+    if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        s.menu = it;
+        s.menuOpen = true;
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (selected || hovered)
         dl->AddRectFilled(a, ImVec2(a.x + size, a.y + size + textH + 4),
@@ -1158,6 +1244,10 @@ void TreeNode(Folder* f)
     const bool open = ImGui::TreeNodeEx(f->path.empty() ? "##root" : f->path.c_str(), fl, "%s", f->name.c_str());
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
         OpenFolder(f);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        s.menu = {K_FOLDER, f->parent ? f->name : "", f->path, -1};
+        s.menuOpen = true;
+    }
     if (open) {
         for (auto& c : f->folders)
             if (!c->package)
@@ -1188,6 +1278,8 @@ void Frame()
 {
     assets::SetMod(ed_State()->mod);
     assets::Update();
+    if (s.modsChanged)              // here, before anything of this frame shows a picture that goes
+        Refresh();
     if (!editor_Editing())          // a song preview ends with edit mode: the level's sound system is set up again
         edaudio_SongStop();
     // the Inspector showed something else last frame (or nothing): the sound it started stops
@@ -1200,6 +1292,14 @@ void Frame()
 }
 
 void ClearSelection() { s.selected = false; }
+
+void ModsChanged() { s.modsChanged = true; }
+
+void OpenPath(const std::string& path)
+{
+    s.go = path;
+    s.search[0] = 0;
+}
 
 bool InspectorActive() { return s.selected; }
 
@@ -1293,6 +1393,22 @@ bool TestShow(const char* path, const char* name)
     return false;
 }
 
+bool TestMenu(const char* path, const char* name)
+{
+    if (!s.root)
+        Build();
+    Folder* f = FindFolder(s.root.get(), path);
+    if (!f)
+        return false;
+    OpenPath(path);
+    s.menu = {f->package ? K_PACKAGE : K_FOLDER, f->name, f->path, -1};
+    for (const Item& it : f->items)
+        if (it.name == name)
+            s.menu = it;
+    s.menuOpen = true;
+    return !name[0] || s.menu.name == name;
+}
+
 void ProjectWindow()
 {
     PickerWindow();
@@ -1302,6 +1418,11 @@ void ProjectWindow()
     }
     if (!s.root)
         Build();
+    if (!s.go.empty()) {
+        if (Folder* f = FindFolder(s.root.get(), s.go))
+            OpenFolder(f);
+        s.go.clear();
+    }
     // the bar: where we are, the search, the tile size
     std::vector<Folder*> crumbs;
     for (Folder* f = s.open; f; f = f->parent)
@@ -1390,12 +1511,21 @@ void ProjectWindow()
                 OpenFolder(go);
             if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
                 s.selected = false;
+            if (ImGui::IsWindowHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !ImGui::IsAnyItemHovered() && !s.menuOpen) {
+                s.menu = {s.open->package ? K_PACKAGE : K_FOLDER, s.open->parent ? s.open->name : "", s.open->path, -1};
+                s.menuOpen = true;
+            }
             if (ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Backspace) && s.open->parent)
                 OpenFolder(s.open->parent);
         }
         ImGui::EndChild();
         ImGui::EndTable();
     }
+    if (s.menuOpen) {
+        s.menuOpen = false;
+        ImGui::OpenPopup("##item");
+    }
+    ItemMenu();
     ImGui::End();
 }
 
@@ -1826,6 +1956,21 @@ void Inspector()
         if (im)
             if (const Thumb* th = ImageThumb("J|" + it.path, *im))
                 FitImage(th->id, th->w, th->h, ImGui::GetContentRegionAvail(), false);
+        break;
+    }
+    case K_SHIP: {
+        const std::string mod = ModOf(it.path);
+        BeginDetails(false);
+        ImGui::Text("The settings of the ship of mods/%s", mod.c_str());
+        if (ImGui::Button("Show in the hangar"))
+            hangar_ui::OpenMod(mod);
+        ImGui::SameLine();
+        if (ImGui::Button("Export as mod package..."))
+            hangar_ui::ExportMod(mod);
+        ImGui::Separator();
+        const std::vector<uint8_t>& b = FileBytes(it.path);
+        ImGui::TextUnformatted((const char*)b.data(), (const char*)b.data() + b.size());
+        EndDetails(false, "");
         break;
     }
     case K_SPEECH:

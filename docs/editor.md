@@ -71,6 +71,20 @@ The game goes straight into the level and holds it still (edit mode). The editor
     A clip the game could not play (keys out of order, arrays of the wrong length) is not saved.
   The game plays the saved clip from the next level start. Only the clips each walker type already plays can be changed;
   a model without clips needs game code to be animated.
+- The Hangar tab shows the hangar where the ships are chosen, with the game's ships and those of all mods (`src/editor/hangar_ui.cpp`,
+  `hangar_scene.cpp`). Which spot a ship gets, its height, scale and shadow, and whether its `ship.ini` is right come from the game's own
+  code (`src/craft/mod_ships.c` and the end of `src/frontend/select_craft.c`, through `hangar_info.c`); the picture is made on the CPU.
+  - Left: the mods' ships, the game's ships and the free spots. A mod whose ship the game would leave out is red, and says why.
+  - The view: the game's camera going from ship to ship as in the game (`<` `>` or the arrow keys: the next on its way round), or a free one
+    (drag: round, right button: look, middle: move, wheel: nearer; From above). Click a ship or spot to choose it.
+  - Take off plays the ship's way out with the game's cameras. With the free camera on you see the game's fly along.
+  - Drawn over it, each with its box: the camera's way and what it looks at, the ways out, the spots with the room they have, names, and
+    where the camera stands at the take-offs. The mission sets the planet outside and the side on which ships leave.
+  - Right: the settings of the ship. What you change is shown at once; Save (Ctrl+S) writes it into `ship.ini` with your comments kept, and
+    Revert goes back. A grey name is a setting that the file does not have; right-click a white one to take it out. "Draw one from the
+    model" makes the blueprint icon.
+  - Reload mods reads the folders again, after an export from Blender.
+- Packages: right-click a model, a package or a mod's folder in the Project window ([Mods](mods.md), Packages).
 - The editor follows Windows' display scale (and the monitor's, when the window moves). It always starts in a window.
 
 `src/editor/asset_db.cpp` reads the archive and decodes the assets with the C++ standard library and SDL3 audio only, so it
@@ -104,5 +118,6 @@ back byte for byte, including after renaming every record and renaming it back.
 ## Not yet
 
 These are not done yet: terrain, lights, fog and sky (`hmp`, `LevelParams` in the EXE), mission scripts (a trigger graph is
-planned), importing new models, and showing files that a mod adds (File > Export archive leaves them out as well). The hangar is not a level:
-`Hangar_Init` builds it from `frontend/hangar` and the crafts' models in code, so the editor cannot open it.
+planned), and importing new models (the Blender add-on writes them into a mod, [Making a ship in Blender](ship_modelling.md)). File >
+Export archive leaves out the files that a mod adds. The hangar's own level (`frontend/hangar`) can be looked at on the Hangar screen, not
+edited. The light on the ships there and their shadows are only roughly the game's.
