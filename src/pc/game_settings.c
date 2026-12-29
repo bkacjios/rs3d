@@ -254,7 +254,12 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
         if (strcmp(buttonName, g_ExplainText) == 0) {
             found = true;                       // already showing it
         } else {
-            for (idx = 0; Explain_String(idx, 0) != NULL; idx++) {
+#ifdef RE_OPTION_PAGES
+            const char* help = strncmp(buttonName, "passcode_", 9) == 0 ? option_Help(buttonName) : NULL;   // ours instead of the original's
+#else
+            const char* help = NULL;
+#endif
+            for (idx = 0; help == NULL && Explain_String(idx, 0) != NULL; idx++) {
                 if (strcmp(Explain_String(idx, 0), buttonName) == 0 && Explain_String(idx, 1) != NULL) {
                     void* obj = obj_ObjectFind("expline");
                     if (obj != NULL)
@@ -264,7 +269,8 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
                 }
             }
 #ifdef RE_OPTION_PAGES
-            const char* help = found ? NULL : option_Help(buttonName);
+            if (!found && help == NULL)
+                help = option_Help(buttonName);
             if (help != NULL) {
                 void* obj = obj_ObjectFind("expline");
                 if (obj != NULL)

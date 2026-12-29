@@ -43,6 +43,10 @@ RE_HOOK(0x00429549, Crc32_Update);
 u8 __cdecl Cheat_IsSavable(u8 cheat)
 {
 #ifdef RE_ENHANCEMENTS
+#ifndef RE_SLAVE1
+    if (cheat == CHEAT_SLAVE1)
+        return 0;
+#endif
     return cheat < NUM_CHEATS && cheat != CHEAT_NABOO_KEY && cheat != CHEAT_TEAM_PICTURE && cheat != CHEAT_CREDITS &&
            cheat != CHEAT_LEAVE_FRONTEND && cheat != CHEAT_HEAD_9_ATST;
 #endif
@@ -66,8 +70,37 @@ s32 __cdecl Cheat_CountEnabled(void)
 }
 RE_HOOK(0x00429494, Cheat_CountEnabled);
 
+#ifdef RE_ENHANCEMENTS
+// The code of a cheat that the original does not have.
+const char* Cheat_OwnText(unsigned cheat)
+{
+    static const char codes[NUM_CHEATS - CHEAT_OWN_FIRST][CHEAT_CODE_LEN + 1] = {"EYEBALL", "BOMBSAWAY", "CLOUDCITY", "YOURFATHER",
+#ifdef RE_SLAVE1
+        "BOBAFETT",
+#else
+        "",
+#endif
+        "BULLSEYE", "EVENODDS",
+    };
+    return codes[cheat - CHEAT_OWN_FIRST];
+}
+#endif
+
 static u32 CheatCrc(u32 cheat)
 {
+#ifdef RE_ENHANCEMENTS
+    if (cheat >= CHEAT_OWN_FIRST) {
+        static const u32 crcs[NUM_CHEATS - CHEAT_OWN_FIRST] = {0xa6286b18, 0x73c36926, 0x8be8bb94, 0x0cbf93d0,     // of Cheat_OwnText
+#ifdef RE_SLAVE1
+            0x7e9b2678,
+#else
+            0,
+#endif
+            0x8fbd1fd7, 0x2f9089b9,
+        };
+        return crcs[cheat - CHEAT_OWN_FIRST];
+    }
+#endif
 #ifdef RE_FIXES
     if (cheat == CHEAT_CAR)
         return 0x7428b81b;   // "KOELSCH---"; the table has "KOELSCH___", which the passcode box cannot give

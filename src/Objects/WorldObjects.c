@@ -8,6 +8,12 @@
 // die or survive they set a flag and/or add to counters (Actor_ApplyEventResult).
 #include "Objects/Flyers.h"
 #include "Objects/Ground.h"
+#include "Objects/Walkers.h"
+#include "craft/tie_variants.h"
+#include "frontend/cheats.h"
+#include "main/game.h"
+#include "main/game_flags.h"
+#include "main/object_lists.h"
 
 
 static const char kFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\Objects\\WorldObjects.c";
@@ -413,6 +419,32 @@ static bool SpawnGateOpen(s32 flag, s32 counter, s32 minCount, int flagLine, int
     }
     return true;
 }
+
+#ifdef RE_ENHANCEMENTS
+// With CHEAT_TOUGH_ENEMIES an enemy of a kind that the player can fly has at least the shields that the player has in it. The
+// original gives the TIEs 10 to 40, one to four laser hits. Those with 1 are there for a cutscene to shoot down (GerrardV.c).
+void Actor_Toughen(void* actor)
+{
+    if (!CHEAT_ON(CHEAT_TOUGH_ENEMIES) || (g_GameInfo.flags & GAMEF_DEMO))
+        return;
+    ObjActor* a = actor;
+    s32 side = ((const TieActor*)actor)->side, least;
+    switch (ActorType_Of(actor)) {
+    case ACTORTYPE_TIE_FIGHTER:     least = tie_VariantInfo(TIEV_FIGHTER)->shields; break;
+    case ACTORTYPE_TIE_INTERCEPTOR: least = tie_VariantInfo(TIEV_INTERCEPTOR)->shields; break;
+    case ACTORTYPE_TIE_BOMBER:      least = tie_VariantInfo(TIEV_BOMBER)->shields; break;
+    case ACTORTYPE_TIE_D:           least = tie_VariantInfo(TIEV_ADVANCED)->shields; break;     // the closest to it
+    case ACTORTYPE_ATST:
+        side = ((const AtstActor*)actor)->side;
+        least = 300;                // rsmath.c, the walker of CHICKEN
+        break;
+    default:
+        return;
+    }
+    if (side == SIDE_ENEMY && ByDifficulty(a->health) > 1 && ByDifficulty(a->health) < least)
+        ByDifficulty(a->health) = least;
+}
+#endif
 
 // 0x004C1435: true if the actor may be created now (its flag/counter gate is open).
 // The original has three copies of the gate with different assert line numbers: generic actors (0x37d/0x383),

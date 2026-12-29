@@ -17,3 +17,15 @@ Needs CMake, a C++20 compiler, `python3` with `numpy` and `Pillow`, `libgsm` and
 
 `build-rsarc/rsarc pack <dir> <file>` makes an archive again from an extracted folder; unchanged, it is identical to the original.
 The output is copyrighted game data: never publish it.
+
+## Hangar descriptions from Rogue Leader and Rebel Strike
+
+```sh
+python3 tools/extract/leader_speech.py "Rogue Leader.iso" ../ROGUE/ROGUE     # .iso, .gcm or .gcz; then the folder with BUNDLE.000
+python3 tools/extract/leader_speech.py "Rogue Leader.iso" ../ROGUE/ROGUE "Rebel Strike.iso"       # the TIE Bomber too; needs ffmpeg or Blender
+```
+
+Takes the descriptions of the Naboo Starfighter, the TIE Fighter, the TIE Advanced and Slave I from your own disc (GameCube, USA),
+and that of the TIE Bomber from Rebel Strike if you give that disc as well (its sound is Ogg Vorbis, which ffmpeg or Blender decodes), makes
+them sound like this game's lines and writes `mods/hangar_speech.bin`. The hangar then plays them on the space bar, as it does the others.
+This too is copyrighted: never publish it.

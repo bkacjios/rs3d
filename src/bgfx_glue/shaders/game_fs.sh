@@ -18,15 +18,25 @@ uniform vec4 u_fogZ;     // z, w: fog "distance" (ModernDraw.fogZ): where it sta
 #ifdef MODERN_MRT
 // Reflections (ModernOptions.reflections): highlights of the lights and the level's sky and ground on a lit polygon. The
 // game has no maps of what is metal, so the texture says it: grey and not too dark is, colours are paint, black is rubber.
+// modern_maps.c works that out for a whole texture, with its relief and how smooth it is; where there is no such map (yet),
+// metalOf does for the pixel alone.
 uniform vec4 u_surround[5];   // ModernRt.surround
+SAMPLER2D(s_maps, 7);
 
-vec3 surround(float up)   // the colour of the sky or the ground that way, up -1..1
+struct Skin {
+	vec3 lean;     // what the relief adds to the normal that points out of the surface
+	float metal;
+	float gloss;   // 0 dull .. 1 glass
+};
+
+vec3 surround(float up, float gloss)   // the colour of the sky or the ground that way, up -1..1; a dull surface blurs the horizon
 {
 	float h = clamp(up, 0.0, 1.0) * 3.0;
 	vec3 sky = mix(u_surround[1].xyz, u_surround[2].xyz, clamp(h, 0.0, 1.0));
 	sky = mix(sky, u_surround[3].xyz, clamp(h - 1.0, 0.0, 1.0));
 	sky = mix(sky, u_surround[4].xyz, clamp(h - 2.0, 0.0, 1.0));
-	return mix(u_surround[0].xyz, sky, smoothstep(-0.2, 0.1, up));
+	float soft = 0.5 * (1.0 - gloss);
+	return mix(u_surround[0].xyz, sky, smoothstep(-0.1 - soft, 0.05 + soft, up));
 }
 
 // How much of it is metal.
@@ -37,27 +47,67 @@ float metalOf(vec3 surface)
 	return (1.0 - smoothstep(0.2, 0.5, (most - least) / max(most, 0.01))) * smoothstep(0.08, 0.3, most);
 }
 
+// pos: the place, in the space the normal is in. Where u and v grow on the surface comes from the pixels beside this one.
+Skin skinOf(vec3 pos, vec3 eye, vec2 uv, vec3 surface)
+{
+	Skin s;
+	s.lean = vec3_splat(0.0);
+	s.metal = metalOf(surface);
+	s.gloss = 0.5;
+	vec3 px = dFdx(pos);
+	vec3 py = dFdy(pos);
+	vec2 ux = dFdx(uv);
+	vec2 uy = dFdy(uv);
+	if (u_lightMode.w < 0.5)
+		return s;
+	vec4 map = texture2D(s_maps, uv);
+	s.metal = map.z;
+	s.gloss = map.w;
+	vec3 N = cross(px, py);
+	float size = length(N);
+	N /= max(size, 1e-20);
+	N = dot(N, eye - pos) < 0.0 ? -N : N;
+	float side = dot(N, cross(px, py)) < 0.0 ? -1.0 : 1.0;
+	vec3 a = cross(py, N) * side;
+	vec3 b = cross(N, px) * side;
+	vec3 T = a * ux.x + b * uy.x;
+	vec3 B = a * ux.y + b * uy.y;
+	float most = max(dot(T, T), dot(B, B));
+	if (size <= 1e-20 || most <= 1e-30)
+		return s;
+	most = inversesqrt(most);
+	vec2 n = (map.xy * 255.0 - 127.5) / 127.0;
+	n *= step(0.012, abs(n));   // 127 and 128 are flat
+	vec3 bent = T * (n.x * most) + B * (n.y * most) + N * sqrt(max(1.0 - dot(n, n), 0.0));
+	s.lean = normalize(bent) - N;
+	return s;
+}
+
 // A light's highlight: a small bright one, and on metal a wide one that makes a flat panel flash as it turns.
-float glintOf(vec3 L, vec3 V, vec3 N, float metal)
+float glintOf(vec3 L, vec3 V, vec3 N, float metal, float gloss)
 {
 	float NL = dot(N, L);
 	if (NL <= 0.0)
 		return 0.0;
 	float NH = max(dot(N, normalize(L + V)), 0.0);
-	return smoothstep(0.0, 0.2, NL) * (mix(0.15, 0.7, metal) * pow(NH, mix(20.0, 50.0, metal)) + 0.3 * metal * pow(NH, 8.0));
+	float sharp = exp2(3.0 * gloss - 1.5);   // 1 at a half
+	float bright = mix(0.15, 0.7, metal) * mix(0.35, 1.65, gloss) + 0.5 * smoothstep(0.8, 1.0, gloss) * (1.0 - metal);
+	return smoothstep(0.0, 0.2, NL) * (bright * pow(NH, mix(20.0, 50.0, metal) * sharp) + 0.3 * metal * pow(NH, 8.0));
 }
 
 // What is mirrored: xyz its colour, w how much of it, instead of the surface's own. up: the way the reflection goes, -1..1.
-vec4 mirrorOf(vec3 surface, float metal, float up, float NV)
+vec4 mirrorOf(vec3 surface, float metal, float gloss, float up, float NV)
 {
 	float most = max(surface.x, max(surface.y, surface.z));
 	float edge = pow(1.0 - clamp(NV, 0.0, 1.0), 5.0);
 	vec3 tint = mix(vec3_splat(1.0), surface / max(most, 0.01) * (0.55 + 0.6 * most), metal);   // the panel lines stay
-	return vec4(surround(up) * tint, mix(0.04 + 0.25 * edge, 0.35 + 0.4 * edge, metal));
+	float glass = smoothstep(0.8, 1.0, gloss) * (1.0 - metal);
+	float much = mix(0.04 + 0.25 * edge, 0.35 + 0.4 * edge, metal) * mix(0.5, 1.5, gloss) + glass * (0.08 + 0.4 * edge);
+	return vec4(surround(up, gloss) * tint, min(much, 0.9));
 }
 
 // sunGlint: the highlights of the directional lights, which a shadow takes; other: those of the other lights.
-void shine(float lrow, vec3 pos, vec3 normal, vec3 surface, out vec3 sunGlint, out vec3 other, out vec4 mirror)
+void shine(float lrow, vec3 pos, vec3 normal, vec3 surface, Skin skin, out vec3 sunGlint, out vec3 other, out vec4 mirror)
 {
 	int row = int(lrow + 0.5);
 	vec4 head = lightTexel(row, 1);
@@ -77,8 +127,9 @@ void shine(float lrow, vec3 pos, vec3 normal, vec3 surface, out vec3 sunGlint, o
 	face /= max(length(face), 1e-20);
 	face = dot(face, V) < 0.0 ? -face : face;
 	N = normalize(mix(face, N, smoothstep(0.5, 0.8, dot(N, face))));
+	N = normalize(N + skin.lean);
 	N = normalize(N - min(dot(N, V), 0.0) * V);
-	float metal = metalOf(surface);
+	float metal = skin.metal;
 	float scale = min(lightTexel(row, 0).y, 1.0);
 	int count = int(head.x);
 	for (int i = 0; i < 32; i++) {
@@ -100,7 +151,7 @@ void shine(float lrow, vec3 pos, vec3 normal, vec3 surface, out vec3 sunGlint, o
 			if (t.w > 0.5)
 				att = (t.y - len) / t.y;
 		}
-		vec3 glint = min(lightTexel(row, 5 + i * 4).xyz * scale, vec3_splat(1.0)) * (att * glintOf(L, V, N, metal));
+		vec3 glint = min(lightTexel(row, 5 + i * 4).xyz * scale, vec3_splat(1.0)) * (att * glintOf(L, V, N, metal, skin.gloss));
 		if (t.x < 1.5)
 			sunGlint += glint;
 		else
@@ -108,19 +159,22 @@ void shine(float lrow, vec3 pos, vec3 normal, vec3 surface, out vec3 sunGlint, o
 	}
 	vec3 R = reflect(-V, N);
 	vec3 W = vec3(dot(r0.xyz, R), dot(r1.xyz, R), dot(r2.xyz, R));   // y is down in the world
-	mirror = mirrorOf(surface, metal, -W.y / max(length(W), 0.0001), dot(N, V));
+	mirror = mirrorOf(surface, metal, skin.gloss, -W.y / max(length(W), 0.0001), dot(N, V));
 }
 
 uniform vec4 u_up;   // ModernDraw.up
 
 // The same for a model with its light painted in: it has no normals, so each face is flat, and only the sun glints.
-void shinePainted(vec3 pos, vec3 surface, out vec3 sunGlint, out vec4 mirror)
+// relief: how much lighter or darker its leaning to the light makes the painted one; without a sun, light from above.
+void shinePainted(vec3 pos, vec3 surface, Skin skin, out vec3 sunGlint, out vec4 mirror, out float relief)
 {
 	vec3 V = -normalize(pos);
-	vec3 N = seenNormal(pos);
-	float metal = metalOf(surface);
-	sunGlint = u_shadow.x > 0.5 ? vec3_splat(0.5 * glintOf(u_sun.xyz, V, N, metal)) : vec3_splat(0.0);
-	mirror = mirrorOf(surface, metal, dot(reflect(-V, N), u_up.xyz), dot(N, V));
+	vec3 N = normalize(seenNormal(pos) + skin.lean);
+	float metal = skin.metal;
+	vec3 to = normalize((u_shadow.x > 0.5 ? u_sun.xyz : u_up.xyz) + 0.4 * V);
+	relief = clamp(1.0 + 1.2 * dot(skin.lean, to), 0.45, 1.6);
+	sunGlint = u_shadow.x > 0.5 ? vec3_splat(0.5 * glintOf(u_sun.xyz, V, N, metal, skin.gloss)) : vec3_splat(0.0);
+	mirror = mirrorOf(surface, metal, skin.gloss, dot(reflect(-V, N), u_up.xyz), dot(N, V));
 }
 #endif
 
@@ -132,12 +186,35 @@ void main()
 	vec4 vertex = v_color0;
 	float turned = 0.0;   // RE_RT_DEBUG=3: how far it turns from the sun, 0..1
 	float dark = 0.0;
+	vec4 texel = texture2D(s_texture, v_texcoord0);
+	vec3 normal = v_lnormal;
+#ifdef MODERN_MRT
+	vec3 surface = u_env.x < 0.5 ? v_color0.xyz : texel.xyz;
+	Skin skin;
+	skin.lean = vec3_splat(0.0);
+	skin.metal = 0.0;
+	skin.gloss = 0.5;
+	if (u_lightMode.z > 0.5) {
+		// The eye is in the object's space for a lit polygon (LIGHT_GPU_EYE), else at 0 in view space.
+		vec3 eye = vec3_splat(0.0);
+		vec3 at = v_vpos.xyz;
+		if (u_lightMode.z < 1.5) {
+			int row = int(max(v_lrow, 0.0) + 0.5);
+			eye = vec3(lightTexel(row, 130).w, lightTexel(row, 131).w, lightTexel(row, 132).w);
+			at = v_lpos;
+		}
+		skin = skinOf(at, eye, v_texcoord0, surface);
+		float len = length(normal);   // the game's normals point inward
+		if (v_lrow > -0.5 && len > 0.0)
+			normal = normalize(normal / len - skin.lean) * len;
+	}
+#endif
 	if (v_lrow > -0.5) {
 		vec3 base = floor(v_color0.xyz * 255.0 + 0.5);
 #ifdef MODERN_MRT
-		vec3 lit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, 1.0));
+		vec3 lit = floor(shadeLights(base, v_lpos, normal, v_lrow, 1.0));
 		if (sun > -0.5 && sun < 1.0) {
-			vec3 unlit = floor(shadeLights(base, v_lpos, v_lnormal, v_lrow, sun));
+			vec3 unlit = floor(shadeLights(base, v_lpos, normal, v_lrow, sun));
 			dark = 1.0 - (unlit.x + unlit.y + unlit.z) / max(lit.x + lit.y + lit.z, 1.0);
 		}
 		vertex.xyz = lit / 255.0;
@@ -179,21 +256,21 @@ void main()
 		dark = 0.0;
 #endif
 	}
-	vec4 texel = texture2D(s_texture, v_texcoord0);
 	vec3 color = u_env.x < 0.5 ? vertex.xyz : (u_env.x < 1.5 ? texel.xyz : texel.xyz * vertex.xyz);
 	float alpha = u_env.y < 0.5 ? vertex.w : (u_env.y < 1.5 ? texel.w : texel.w * vertex.w);
 	if (u_env.z > 0.5 && alpha <= 0.0)
 		discard;
 #ifdef MODERN_MRT
 	if (u_lightMode.z > 0.5) {
-		vec3 surface = u_env.x < 0.5 ? v_color0.xyz : texel.xyz;
 		vec3 sunGlint;
+		float relief = 1.0;
 		vec3 other = vec3_splat(0.0);
 		vec4 mirror;
 		if (v_lrow > -0.5)
-			shine(v_lrow, v_lpos, v_lnormal, surface, sunGlint, other, mirror);
+			shine(v_lrow, v_lpos, v_lnormal, surface, skin, sunGlint, other, mirror);
 		else
-			shinePainted(v_vpos.xyz, surface, sunGlint, mirror);
+			shinePainted(v_vpos.xyz, surface, skin, sunGlint, mirror, relief);
+		color = min(color * relief, vec3_splat(1.0));
 		color *= 1.0 - mirror.w;   // what it mirrors it does not scatter
 		other += mirror.xyz * mirror.w;
 		vec3 shaded = min(color * (1.0 - dark) + sunGlint * (sun > -0.5 ? sun : 1.0) + other, vec3_splat(1.0));

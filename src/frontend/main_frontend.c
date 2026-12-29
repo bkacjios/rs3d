@@ -6,6 +6,9 @@
 #include "craft/slave1.h"
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#endif
 
 
 RE_FUNC(0x00584570, u8, __cdecl, gsys_GetMemoryModel, (void));
@@ -100,6 +103,31 @@ static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
     return m;
 }
 
+#ifdef RE_ENHANCEMENTS
+u32 __cdecl Level_GetCraftMask(u32 level);
+
+// Each has a passcode of its own. The bomber is there when the Y-wing can be chosen; Slave I may go where the Naboo starfighter may, the others where
+// the interceptor may, whether those are unlocked or not.
+u32 tie_ShipsFor(u32 level)
+{
+    static const struct { u8 cheat, variant; u16 like; } ships[] = {
+        {CHEAT_TIE_FIGHTER, TIEV_FIGHTER, CRAFTBIT_TIE},
+        {CHEAT_TIE_BOMBER, TIEV_BOMBER, CRAFTBIT_YWING},
+        {CHEAT_CLOUD_CAR, TIEV_CLOUD_CAR, CRAFTBIT_TIE},
+        {CHEAT_TIE_ADVANCED, TIEV_ADVANCED, CRAFTBIT_TIE},
+#ifdef RE_SLAVE1
+        {CHEAT_SLAVE1, SHIP_ID_SLAVE1, CRAFTBIT_NABOO},
+#endif
+    };
+    const u32 crafts = CraftMaskLevelRestrictions(CRAFTBIT_TIE | CRAFTBIT_NABOO, level) | (Level_GetCraftMask(level) & CRAFTBIT_YWING);
+    u32 m = 0;
+    for (u32 i = 0; i < sizeof ships / sizeof ships[0]; i++)
+        if ((g_ProgressWords[CHEAT_WORD(ships[i].cheat)] & CHEAT_BIT(ships[i].cheat)) && (crafts & ships[i].like))
+            m |= 1u << ships[i].variant;
+    return m;
+}
+#endif
+
 // 0043cec8
 u32 __cdecl Level_GetCraftMask(u32 level)
 {
@@ -159,9 +187,17 @@ u32 __cdecl Craft_GetSecondaryWeapon(s8 level, s8 craft, u32 player)
         case CRAFT_VWING: weapon = SECONDARY_CLUSTER; break;
         case CRAFT_SPEEDER: weapon = SECONDARY_TOW_CABLE; break;
         case CRAFT_FALCON: weapon = SECONDARY_HOMING_TORPEDO; break;
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_TIE: weapon = tie_Variant()->secondary; break;
+#else
         case CRAFT_TIE: weapon = -1; break;
+#endif
         case CRAFT_T16: weapon = -1; break;
+#ifdef RE_SLAVE1
+        case CRAFT_NABOO: weapon = g_Slave1Selected ? SECONDARY_CLUSTER : SECONDARY_HOMING_TORPEDO; break;
+#else
         case CRAFT_NABOO: weapon = SECONDARY_HOMING_TORPEDO; break;
+#endif
     }
     if (level == LEVEL_KESSEL_1 && craft == CRAFT_XWING)
         weapon = SECONDARY_CHARGED;

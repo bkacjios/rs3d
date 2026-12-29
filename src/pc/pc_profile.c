@@ -506,7 +506,7 @@ void __cdecl Roster_SaveCurrentPlayer()
     s32 fileNo = g_Roster[index].fileNumber;
     g_Settings.passcodeMask[0] = 0;
     g_Settings.passcodeMask[1] = 0;
-    for (int bit = 0; bit < 0x23; bit++) {
+    for (int bit = 0; bit < NUM_CHEATS; bit++) {
         u32 word = (bit >> 5) ? mask1 : mask0;
         if ((word & (1u << (bit & 0x1f))) && Cheat_IsSavable((u8)bit))
             g_Settings.passcodeMask[bit >> 5] |= 1u << (bit & 0x1f);

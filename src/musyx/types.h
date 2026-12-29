@@ -293,6 +293,7 @@ typedef struct SND_EMITTER {     /* 0x44 bytes, list g_s3dEmitterRoot 007df124 *
     /* 0x3e */ u16 restartCnt;   /* hysteresis counter (start when >=20) */
     /* 0x40 */ f32 fadeIn;       /* 0..1, +0.3 per s3dHandle while flag 0x100000 */
 } SND_EMITTER;
+enum { SND_EMITTER_LOWER = 0x100 };  /* flag; not original: plays lower (the TIE Advanced) */
 
 typedef struct SND_LISTENER {    /* 0x88 bytes, list g_s3dListenerRoot 007df120 */
     /* 0x00 */ struct SND_LISTENER *next;
@@ -880,6 +881,13 @@ enum SPEECH_FLAGS {
     SPEECH_F_BYPASSLOCK = 0x40,
     SPEECH_F_DURINGHOLD = 0x80      /* may start while the queue is held */
 };
+
+/* Speech.c: ids of the lines of mods/hangar_speech.bin (RE_ENHANCEMENTS); those of the game end at 0x2f3 */
+enum { SPEECH_EXTRA = 0x400 };
+#ifdef __cplusplus
+extern "C"
+#endif
+bool Speech_HasExtra(int speechId);
 
 typedef struct SUBTITLE_STATE {    /* 0x20 bytes, pointer at 007041c8 */
     /* 0x00 */ u16 textIndex;       /* 0xffff = none */

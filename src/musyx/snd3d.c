@@ -144,6 +144,9 @@ void __fastcall s3dSetFXParams(SND_EMITTER* em, f32 vol, f32 pan, f32 yUnused, f
     else synthFXSetVolume(vid, s3dClamp127((u8)(s32)(vol * 127.0f)));
     synthFXSetPanning(vid, s3dClamp127((u8)(s32)((1.0f + pan) * 64.0f)));
     synthFXSetSurPanning(vid, s3dClamp127((u8)(s32)((1.0f - span) * 64.0f)));
+#ifdef RE_ENHANCEMENTS
+    if (em->flags & SND_EMITTER_LOWER) doppler *= (em->flags & 1) ? 0.75f : 0.84f;  // engines (continuous) five semitones, shots three
+#endif
     synthFXSetDoppler(vid, s3dClamp3FFF((u32)(s32)(doppler * 8192.0f)));
 }
 RE_HOOK(0x0058AC42, s3dSetFXParams);

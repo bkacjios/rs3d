@@ -1,11 +1,18 @@
 // Slave I, a craft the original does not have (RE_SLAVE1). It is a variant of the Naboo starfighter: it keeps craft
-// number 8 and with it the fighter's flight, weapons, cockpit and sounds, and has its own model, wings and cameras.
+// number 8 and with it the fighter's guns and cockpit, and has its own model, wings, cameras and flight (Slave1_Init in naboo.c), the V-wing's
+// cluster missiles, the Imperial shuttle's engine sound, and what the pilot says when hit from the TIEs, as there is no R2 on board.
 #pragma once
 #include "gsys/base.h"
 
 struct CameraDef;   // main/camera.h
 
 extern bool g_Slave1Selected;   // craft 8 is Slave I. Set by the hangar; means nothing for other crafts
+
+// Its engine: volumes 0..127, in flight and in cutscenes, and in the hangar. The shuttle's sample is nearly twice as loud as the fighters'.
+enum { SLAVE1_ENGINE_VOL = 85, SLAVE1_ENGINE_VOL_HANGAR = 75 };
+enum { ENGINE_SOUND_SLAVE1 = 0x200 };     // in EngineSoundParams.craftType, with CRAFT_NABOO
+// It plays beside those of the shuttles, not in place of one or silenced by one.
+void Slave1_AddEngine(void* emitter, void* pos, void* vel, u8 volume);
 
 #define SLAVE1_MODEL "slave1"
 // Its package is part of the EXE (assets/slave1). Null if `file` is not "slave1_HMT" or "slave1_HOB".

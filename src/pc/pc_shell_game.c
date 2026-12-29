@@ -47,11 +47,17 @@ u32 __cdecl Passcode_GetText(s32 index, char* out)
 {
     int found = 0;
     int bit = 0;
-    while (bit < 0x23 && found <= index) {
+    while (bit < NUM_CHEATS && found <= index) {
         if ((&g_GameInfo.progressFlags)[bit >> 5] & (1u << (bit & 0x1f)))
             found++;
         bit++;
     }
+#ifdef RE_ENHANCEMENTS
+    if (bit > CHEAT_OWN_FIRST) {
+        strcpy(out, Cheat_OwnText((unsigned)bit - 1));
+        return 0;
+    }
+#endif
     strcpy(out, g_PasscodeTexts + (bit - 1) * 11);
     return 0;
 }

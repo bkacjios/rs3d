@@ -212,11 +212,29 @@ static u32 Slave1_ImageWord(const void* p)
 #endif
 }
 
+// A heavy ship: flies like the TIE Advanced (interceptor.c), a little slower in everything, not like the fighter.
+static const ScaledThrottle kSlave1Throttle = {0.375f, 0.2f, 0.375f, 2.0f, 0.4f, 3.0f, 4.125f, 2.0f, false};
+
+static void __cdecl Slave1_Init(NabooVars* vars, s32 player, u16 status)
+{
+    const ScaledThrottle* k = &kSlave1Throttle;
+    Naboo_Init(vars, player, status);
+    CraftVars* cv = Player_Craft(player);
+    cv->speed = cv->targetSpeed = k->cruise;
+    cv->accelStep = 0.12f;
+    cv->decelStep = 0.075f;
+    cv->turnScale = 1.4f;
+    cv->bankTurnGain = 2.0f;
+    cv->rollGain = -35.0f;
+    Craft_InitSpeed(k->minSpeed, k->cruise, k->maxSpeed, k->camDist, k->step, k->holdGain, cv);
+}
+
 static void __cdecl Slave1_Control(NabooVars* vars, f32 dt)
 {
     CraftVars* cv = Player_Craft(vars->player);
-    Naboo_Control(vars, dt);
-    Slave1_FlyWings(cv->inst, cv->player, (cv->statusFlags & CRAFTST_PLAYER) != 0, dt);   // in place of the fighter's flaps
+    f32 scale = 1.0f;
+    Craft_ControlScaled(cv, vars->player, &scale, dt, &kSlave1Throttle);
+    Slave1_FlyWings(cv->inst, cv->player, (cv->statusFlags & CRAFTST_PLAYER) != 0, dt);
 }
 
 // The player's craft 8 when Slave I was picked in the hangar.
@@ -228,7 +246,7 @@ s32 __cdecl Slave1_Handler(GameObj* obj, s16 msg, f32* data)
     trailParams.defs = Slave1_ImageWord(trails);
     static const CraftDesc d = {
         sizeof(NabooVars), SLAVE1_MODEL, "nv != NULL", "slave1.c", 1, 2, &trailParams, 0.16f, 0.09f, 10,
-        FREE_ATTACHED_FIRST_WEAPONS_EARLY, (void (__cdecl*)(void*, s32, u16))Naboo_Init,
+        FREE_ATTACHED_FIRST_WEAPONS_EARLY, (void (__cdecl*)(void*, s32, u16))Slave1_Init,
         (void (__cdecl*)(void*, f32))Slave1_Control, (void (__cdecl*)(void*, f32))Naboo_Update, NULL,
     };
     return Craft_HandleMsg(obj, msg, data, &d);

@@ -128,6 +128,7 @@ u16 __cdecl Actor_Spawn(void* actor);                      // Objects/WorldObjec
 s32 __cdecl Actor_CheckSpawnCondition(void* actor);        // Objects/WorldObjects.c
 s32 __cdecl Actor_GetStageCount(void* actor);              // Objects/WorldObjects.c
 void __cdecl Actor_ApplyEventResult(void* actor, u8 success); // Objects/WorldObjects.c
+void Actor_Toughen(void* actor);                           // Objects/WorldObjects.c
 void __cdecl Radar_ClearMarkers(void);                     // main/radar.c
 void __cdecl Radar_AddMarker(void* actor);                 // main/radar.c
 u16* __cdecl Player_GetZoneList(s32 player);               // world_water.c
@@ -719,6 +720,10 @@ void* __cdecl L3d_Load(const char* level)
         } else if (g_CurrentLevelId == LEVEL_CORELLIA && 0 && a->rec.BaseType == ACTORTYPE_TIE_FIGHTER) {
             a->rec.BaseType = ACTORTYPE_TIE_BOMBER; // constant false in the original: TIE bombers for the TIE fighters of level 3
         }
+#ifdef RE_ENHANCEMENTS
+        if (g_InFrontend == 0)
+            Actor_Toughen(a);
+#endif
         Bounds_Add(&b, &a->rec.pos);
     }
 

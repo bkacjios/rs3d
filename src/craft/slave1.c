@@ -11,6 +11,15 @@ ModelNamedObj* __cdecl Model_FindNamed2C(ModelInst* inst, char* name);     // ma
 
 bool g_Slave1Selected;
 
+void sndFXAtLeastVoices(u16 fxId, u8 n);     // musyx/fx.c
+
+void Slave1_AddEngine(void* emitter, void* pos, void* vel, u8 volume)
+{
+    enum { FX_SHUTTLE = 0x39, GROUP = 0x139 };      // the game plays this one once at a time, and the loudest of a group
+    sndFXAtLeastVoices(FX_SHUTTLE, 3);
+    sndAddEmitterEx((SND_EMITTER*)emitter, pos, vel, 14.0f, 0.4f, 0xf, FX_SHUTTLE, GROUP, volume, 0);
+}
+
 // .incbin with the files' folder from CMake
 #define EMBED(name, file)                                                                                       \
     __asm__(".section .rdata_slave1,\"" EMBED_FLAGS "\"\n.balign 4\n" EMBED_SYM(name) ":\n.incbin \"" RE_SLAVE1_DIR "/" file "\"\n" \

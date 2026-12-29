@@ -67,7 +67,8 @@ set(RE_ORIGINAL_EXE "${CMAKE_CURRENT_SOURCE_DIR}/../work/game/original.exe" CACH
 #             the game runs on without the focus, Alt+Enter switches full screen
 #   RE_N64    the game code of the N64 release (USA 1.0) where it differs from the PC, still with the PC's data and
 #             platform code. Standalone only. See docs/n64.md
-#   RE_SLAVE1  Slave I, a craft the original does not have, as a further pick in the hangar (its model is in assets/slave1)
+#   RE_SLAVE1  Slave I, a craft the original does not have, with a stand in the hangar and a passcode of its own (its model is in
+#             assets/slave1). Needs RE_ENHANCEMENTS
 option(RE_V10 "1.0 behaviour instead of 1.2" OFF)
 option(RE_N64 "the N64 release's game code where it differs from the PC" OFF)
 if(RE_N64 AND NOT RE_STANDALONE)
@@ -111,6 +112,9 @@ if(RE_SDL AND NOT (RE_STANDALONE AND RE_MODERN_RENDERER))
 endif()
 if(NOT RE_SDL)
     list(FILTER RE_SOURCES EXCLUDE REGEX "/src/sdl/")
+endif()
+if(RE_SLAVE1 AND NOT RE_ENHANCEMENTS)
+    message(FATAL_ERROR "RE_SLAVE1 needs RE_ENHANCEMENTS")   # its place in the hangar and its passcode
 endif()
 if(RE_EDITOR AND NOT (RE_MODERN_RENDERER AND RE_ENHANCEMENTS))
     message(FATAL_ERROR "RE_EDITOR needs RE_MODERN_RENDERER and RE_ENHANCEMENTS")
@@ -229,7 +233,7 @@ if(RE_STANDALONE)
         target_link_libraries(bgfx_shaders PRIVATE re_bgfx)
         target_link_options(bgfx_shaders PRIVATE -static)
         add_executable(modern_driver EXCLUDE_FROM_ALL tests/renderer/modern_driver.c src/dx_glue/d3d_blit.c
-            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_options.c src/bgfx_glue/modern_rt.c src/bgfx_glue/modern_shade.c
+            src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_maps.c src/bgfx_glue/modern_options.c src/bgfx_glue/modern_rt.c src/bgfx_glue/modern_shade.c
             src/pc/option_pages.c)
         target_include_directories(modern_driver PRIVATE src)
         target_compile_definitions(modern_driver PRIVATE RE_STANDALONE RE_MODERN_RENDERER RE_FIXES RE_ENHANCEMENTS)

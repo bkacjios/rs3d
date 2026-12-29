@@ -11,6 +11,9 @@
 #include "main/object.h"
 #include "dx_glue/windowed.h"
 #include "main/actions.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#endif
 #if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
 void L3d_DrawFarScenery(void* draw);   // world/l3d.c
 void L3d_FreeFarScenery(void);
@@ -727,6 +730,10 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             if (craftType == CRAFT_NABOO)
                 CRT_sprintf(path, "%s", g_CraftNames[craftType]);
 #endif
+#ifdef RE_ENHANCEMENTS
+            if (craftType == CRAFT_TIE)
+                CRT_strcpy(path, tie_Variant()->package);
+#endif
             Model_LoadPackage(path, craftType == CRAFT_NABOO ? ((void*)(uintptr_t)(g_NabooKey)) : NULL,
                               craftType != CRAFT_NABOO ? 1 : 0x8001, 0x10000);
         }
@@ -817,6 +824,9 @@ void __cdecl GameLoop_Init()
         Ctrl_LatchAction_(p, ACT_REAR_VIEW);
         Ctrl_LatchAction_(p, ACT_NEXT_VIEW);
         Ctrl_LatchAction_(p, ACT_FIRE_MODE);
+#ifdef RE_ENHANCEMENTS
+        if (!tie_HasBombs(craft))               // also the bomb button
+#endif
         if (craft != CRAFT_YWING)
             Ctrl_LatchAction_(p, ACT_SPECIAL);
     }

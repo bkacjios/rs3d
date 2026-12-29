@@ -2,6 +2,7 @@
 // screen text, health colours, screen wipes and the in-game pause menu with the spinning logo.
 // Decompiled from ROGUE SQUADRON.EXE v1.0 and checked against the disassembly.
 #include <stddef.h>
+#include <stdio.h>
 #include "re/hook.h"
 #include "main/viewport.h"
 #include "frontend/menu_keys.h"
@@ -432,6 +433,60 @@ static inline void Hud_FaceText(Hud* h, s32 face, s32 slot, s32 glyph, s32 hide)
     Hud_SetText(&h->faces[face], hide ? HAL_MATERR : h->spr[slot].tiles[glyph], h->colour[slot]);
 }
 
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#include "craft/slave1.h"
+#include "frontend/tie_blueprints.h"
+RE_FUNC(0x00469116, void*, __cdecl, hud_DataLoad, (const char* name));
+RE_FUNC(0x0046C2D0, void, __cdecl, Bitmap_Relocate, (void* header, s32 base));
+RE_FUNC(0x005698B0, u32, __fastcall, hud_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+
+// The shield icon of a ship the original has none for (tie_variants.h): its blueprint of the level select, made smaller and put in
+// the craft's icon `res` (4 bits of intensity, 4 of alpha), as the original's icons are their blueprints made smaller.
+static u16 Hud_LoadTieIcon(const char* res, u32 variant)
+{
+    static const f32 size[5][2] = {{0.70f, 0.75f}, {0.84f, 0.69f}, {0.80f, 0.77f}, {0.86f, 0.74f}, {0.80f, 0.87f}};     // of the icon's width and height
+    const u32 n = variant - TIEV_FIGHTER;
+    if (n >= 5)
+        return hud_LoadTexture(res, NULL, 0);
+    BitmapRes* data = hud_DataLoad(res);
+    if (data == NULL)
+        return hud_LoadTexture(res, NULL, 0);
+    HalTexInfo info;
+    HalTexInfo* tex = BITMAP_OPEN(&data->tex, &info);
+    HalMaterial mat = {.flags = HALMATF_TEXTURED, .scaleU = 0.2f, .scaleV = 1.0f, .unk_10 = 1};     // as Texture_LoadResource
+    if ((tex->flags & (HALTEXF_KIND_MASK | HALTEXF_ALPHA)) == (HALTEX_I4 | HALTEXF_ALPHA)) {
+        const f32 w = tex->width, h = tex->height, dx = TIE_BLUEPRINT_W / (w * size[n][0]), dy = TIE_BLUEPRINT_H / (h * size[n][1]);
+        for (u32 y = 0; y < tex->height; y++) {
+            for (u32 x = 0; x < tex->width; x++) {
+                const f32 u = ((f32)x - w * 0.5f) * dx + TIE_BLUEPRINT_W * 0.5f, v = ((f32)y - h * 0.5f) * dy + TIE_BLUEPRINT_H * 0.5f;
+                f32 sum = 0.0f;
+                u32 solid = 0;
+                for (u32 k = 0; k < 64; k++) {          // the middle of 8 x 8 parts of the texel
+                    const f32 px = u + ((f32)(k & 7) + 0.5f) * 0.125f * dx, py = v + ((f32)(k >> 3) + 0.5f) * 0.125f * dy;
+                    if (px < 0.0f || py < 0.0f || px >= TIE_BLUEPRINT_W || py >= TIE_BLUEPRINT_H)
+                        continue;
+                    const char c = k_tieBlueprints[n][(u32)py][(u32)px];
+                    if (c == '.')
+                        continue;
+                    solid++;
+                    sum += (f32)(c <= '9' ? c - '0' : c - 'a' + 10);
+                }
+                const u8 grey = solid ? (u8)(sum / (f32)solid + 0.5f) : 0;
+                tex->mip[0][y * tex->width + x] = (u8)(grey << 4 | (solid * 15 + 32) / 64);
+            }
+        }
+        snprintf(mat.name, sizeof mat.name, "%s", n == 4 ? "s1_icon" : tie_VariantInfo(variant)->model);
+        tex->name = mat.name;
+    } else {
+        snprintf(mat.name, sizeof mat.name, "%.15s", tex->name);
+    }
+    const u16 id = (u16)hud_MaterialCreateAuto(&mat, tex, 0);
+    gsys_free(data);
+    return id;
+}
+#endif
+
 // HUD message 1: creates the variables, sprites, cockpit screens and the pause menu logo.
 static void Hud_Init(GameObj* obj)
 {
@@ -480,6 +535,15 @@ static void Hud_Init(GameObj* obj)
 
     score_strcpy(name, Hud_CraftName(hud_CraftType(0)));
     found = Hud_Resolve(name, NULL);
+#ifdef RE_ENHANCEMENTS
+    if (hud_CraftType(0) == CRAFT_TIE)
+        sv->craftTex = Hud_LoadTieIcon(name, (u32)(tie_Variant() - tie_VariantInfo(TIEV_INTERCEPTOR)));
+#ifdef RE_SLAVE1
+    else if (hud_CraftType(0) == CRAFT_NABOO && g_Slave1Selected)
+        sv->craftTex = Hud_LoadTieIcon(name, SHIP_ID_SLAVE1);
+#endif
+    else
+#endif
     sv->craftTex = hud_LoadTexture(name, NULL, 0);
     Hud_Layout(sv, 2, &sv->craftTex, NULL, -0x118, -0xc8, 1.0f, found != 0);
     sv->spr[2].flags |= HALBMP_QUALITY_BOTH(1) | HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;

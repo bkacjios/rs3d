@@ -126,6 +126,26 @@ int option_WideScreen(void)
     return s_wide;
 }
 
+// "LeadMarker" = 0 leaves out the marker that shows where to aim at a moving flyer (craft/xwing.c). It goes with the crosshairs.
+int option_LeadMarker(void)
+{
+    static int on = -1;
+    DWORD v;
+    if (on < 0)
+        on = option_Load("LeadMarker", REG_DWORD, &v, sizeof v) ? v != 0 : 1;
+    return on;
+}
+
+// "AimAssist" = 0 leaves the player's lasers to the original's own help (craft/xwing.c, Lead_Aim).
+int option_AimAssist(void)
+{
+    static int on = -1;
+    DWORD v;
+    if (on < 0)
+        on = option_Load("AimAssist", REG_DWORD, &v, sizeof v) ? v != 0 : 1;
+    return on;
+}
+
 static void SetWideScreen(int on)
 {
     const DWORD v = on != 0;
@@ -374,6 +394,8 @@ s32 option_Set(s32 what, s32 value)
 const char* option_Help(const char* button)
 {
 #ifdef RE_ENHANCEMENTS
+    if (strncmp(button, "passcode_", 9) == 0 && ((button[9] >= '1' && button[9] <= '4') || strcmp(button + 9, "select_box") == 0))
+        return pad_IsSelected() ? "To remove a passcode: select it, then press X or SHIFT-DELETE." : NULL;
     if (strncmp(button, "master_volume_", 14) == 0)
         return "Adjust the volume of music, effects and voices together.";
     if (strcmp(button, "audiobox_3") == 0)
@@ -426,6 +448,19 @@ char* option_EditText(char* text, const PageEdit* edits, u32 count, const char* 
     }
     return text;
 }
+
+#ifdef RE_FIXES
+// A box that closes puts the pointer back on the button that opened it. The pages took button_currentButton for that one, which
+// only the keys and the stick keep up to date: after a click the pointer went to some other button (on the pilot screen, CREATE).
+// The object whose code ran last is the one that was pressed, with the mouse too.
+#define PRESSED_BUTTON(var, indent) \
+    {indent var " = button_currentButton;\n", \
+     indent var " = button_getButtonNumber(obj_ObjectGetCurrent());\n" \
+     indent "if (" var " == -1)\n" indent "   " var " = button_currentButton;\n"}
+static const PageEdit s_boxEdits[] = {      // joystick, keyboard and mouse pages: the boxes that ask for a button or a key
+    PRESSED_BUTTON("current_button_button", "   "),
+};
+#endif
 
 // The file without its \r; the reader takes lines without it as well.
 char* option_PageText(const char* file, u32 size)
@@ -802,7 +837,56 @@ static char* EditJoystickPage(const char* file, u32 size)
 #ifdef RE_GYRO
     text = option_EditText(text, s_gyroEdits, sizeof s_gyroEdits / sizeof *s_gyroEdits, "joystick");
 #endif
+#ifdef RE_FIXES
+    text = option_EditText(text, s_boxEdits, sizeof s_boxEdits / sizeof *s_boxEdits, "joystick");
+#endif
     return text;
+}
+#endif
+
+// ---- the general page ----
+
+#ifdef RE_ENHANCEMENTS
+// The list of passcodes: X on the pad takes the selected one off, as Shift+Delete does (GetGameData 100, 7: a pad with that button),
+// but asks first, with the quit box (s_askEdits). The code is kept by its name and row meanwhile, as pressing "yes" or "no" takes
+// the selection away. Afterwards the pad is back on the row.
+// The list stays where it is scrolled to; the original put the selected row's number at its top, so that another code was under
+// the selection. If the last row goes, the pad's selection moves to the row above, or to the box over the list.
+#define QUIT_QUESTION "Are you sure you\\nwant to quit\\nRogue Squadron?"
+static const PageEdit s_generalEdits[] = {
+    {"long last_object = NULL, checkIfDone = 1, maxSliderTime = 0;\n",
+     "long last_object = NULL, checkIfDone = 1, maxSliderTime = 0;\nlong pad_x_held = TRUE, removing_row = -1;\n"
+     "char removing_name[100], removing_text[200];\n"},
+    {"   long cur_time, cur_object, cur_scan_code;\n", "   long cur_time, cur_object, cur_scan_code, pad, pad_x;\n"},
+    {"   cur_scan_code = ctl_KeyboardReadScanCode();\n",
+     "   cur_scan_code = ctl_KeyboardReadScanCode();\n   pad_x = FALSE;\n   GetGameData(100,7,0,0,&pad);\n"
+     "   if (pad && (ctl_JoystickGetB() & 4))\n   {\n      if (!pad_x_held)\n         pad_x = TRUE;\n      pad_x_held = TRUE;\n"
+     "   }else\n      pad_x_held = FALSE;\n"},
+    {"      if ((cur_scan_code == 0xd3) && shift_down())\n",
+     "      if (removing_row != -1)\n      {\n         if (!quit_box_enabled)\n         {\n"
+     "            if (quit_box_asks == 2)\n            {\n               sou_SoundStart(147,127,64,0);\n"
+     "               RemoveCheat(removing_name);\n            }\n            quit_box_asks = 0;\n"
+     "            obj_ObjectSetVal(quit_box_object[0],TEXT_SETVAL_source_text,\"" QUIT_QUESTION "\",0,0,0);\n"
+     "            select_passcode(-1);\n            display_passcodes(top_passcode);\n"
+     "            if (removing_row >= num_passcodes)\n               removing_row = num_passcodes-1;\n"
+     "            button_hiliteButton(11+removing_row);\n            if (removing_row != -1)\n"
+     "               obj_ObjectActivate(passcode_object[removing_row],0,0,0,0,0);\n            removing_row = -1;\n"
+     "         }\n      }else\n      if (pad_x)\n      {\n         if (current_passcode != -1)\n         {\n"
+     "            removing_row = current_passcode;\n"
+     "            obj_ObjectGetVal(passcode_object[removing_row],TEXT_GETVAL_source_text,removing_name,0,0,0);\n"
+     "            sprintf(removing_text,\"Are you sure you\\nwant to remove\\n%s?\",removing_name);\n"
+     "            popup_ask_box(removing_text);\n            popup_quit_old_button = 11+removing_row;\n"
+     "         }\n      }else\n      if ((cur_scan_code == 0xd3) && shift_down())\n"},
+    {"            if (current_passcode == (num_passcodes-1))\n            {\n"
+     "               display_passcodes(current_passcode);\n               select_passcode(current_passcode-1);\n"
+     "            }else\n            {\n               display_passcodes(current_passcode);\n            }\n",
+     "            display_passcodes(top_passcode);\n            if (current_passcode >= num_passcodes)\n            {\n"
+     "               select_passcode(current_passcode-1);\n            }\n"},
+};
+
+static char* EditGeneralPage(const char* file, u32 size)
+{
+    return option_EditText(option_PageText(file, size), s_generalEdits, sizeof s_generalEdits / sizeof *s_generalEdits, "general");
 }
 #endif
 
@@ -845,18 +929,41 @@ FilioCoreVtbl* option_PageFile(void* f)
 // FettView_Load: the opened view file, or the edited one instead of it.
 #ifdef RE_FIXES
 // The pilot screen (rogueLogin_P.slb) starts on START when there are pilots.
-// Closing a yes/no box put the menu's button back the way the keys and the stick do it, by moving the mouse onto it: "No"
-// with the mouse threw the pointer onto another button (on the pilot screen, CREATE). The button is now only remembered:
-// the pointer stays where it is, and the keys and the stick go on from that button.
 static const PageEdit s_quitEdits[] = {
-    {"         init_button_navigation(0);\n"
-     "         button_hiliteButton(popup_quit_old_button);\n",
-     "         init_button_navigation(0);\n"
-     "         button_currentButton=popup_quit_old_button;\n"},
+    PRESSED_BUTTON("popup_quit_old_button", "      "),
 };
+#endif
+#ifdef RE_ENHANCEMENTS
+// The quit box can ask something else: popup_ask_box(text). When it has closed (quit_box_enabled), quit_box_asks is 2 for "yes"
+// and 1 for "no"; who asked sets it back to 0, and the text to QUIT_QUESTION.
+static const PageEdit s_askEdits[] = {
+    {"long quit_box_enabled = FALSE;\n", "long quit_box_enabled = FALSE;\nlong quit_box_asks = 0;\n"},
+    {"{\n//   sou_SoundStart(104,127,64,0);\n",
+     "{\n   if (quit_box_asks)\n   {\n      quit_box_asks = 2;\n      popup_quit_box(FALSE);\n   }else\n   {\n"},
+    {"   Exit(0);\n}\n", "   Exit(0);\n   }\n}\n"},
+    {"// Main enter code for overlay.\n",
+     "int popup_ask_box(long text)\n{\n"
+     "   obj_ObjectSetVal(quit_box_object[0],TEXT_SETVAL_source_text,text,0,0,0);\n"
+     "   quit_box_asks = 1;\n   popup_quit_box(TRUE);\n}\n\n// Main enter code for overlay.\n"},
+};
+#endif
+#if defined(RE_FIXES) || defined(RE_ENHANCEMENTS)
 static char* EditOverlay(const char* file, u32 size)
 {
-    return option_EditText(option_PageText(file, size), s_quitEdits, sizeof s_quitEdits / sizeof *s_quitEdits, "quit box");
+    char* text = option_PageText(file, size);
+#ifdef RE_FIXES
+    text = option_EditText(text, s_quitEdits, sizeof s_quitEdits / sizeof *s_quitEdits, "quit box");
+#endif
+#ifdef RE_ENHANCEMENTS
+    text = option_EditText(text, s_askEdits, sizeof s_askEdits / sizeof *s_askEdits, "quit box");
+#endif
+    return text;
+}
+#endif
+#ifdef RE_FIXES
+static char* EditBoxPage(const char* file, u32 size)
+{
+    return option_EditText(option_PageText(file, size), s_boxEdits, sizeof s_boxEdits / sizeof *s_boxEdits, "boxes");
 }
 static const PageEdit s_loginEdits[] = {
     // The pilot screen put the pointer on START (CREATE with no pilots) but left its button at the list's first, CREATE:
@@ -867,12 +974,14 @@ static const PageEdit s_loginEdits[] = {
      "            button_hiliteButton(15);\n"
      "         else\n"
      "            button_hiliteButton(0);\n"},
-    {"         init_button_navigation(0);\n"
-     "         if (current_button_button!=-1)\n"
-     "            button_hiliteButton(current_button_button);\n",
-     "         init_button_navigation(0);\n"
-     "         if (current_button_button!=-1)\n"
-     "            button_currentButton=current_button_button;\n"},
+    {"         current_button_button = button_currentButton;\n",
+     "         current_button_button = button_getButtonNumber(obj_ObjectGetCurrent());\n"
+     "         if (current_button_button == -1)\n"
+     "            current_button_button = button_currentButton;\n", 2},
+    // REMOVE is off once the last pilot is gone
+    {"      SetGameData(PLAYER, PLAYER_DELETE, 0, 0, NULL);\n      LoadPlayerData();\n",
+     "      SetGameData(PLAYER, PLAYER_DELETE, 0, 0, NULL);\n      LoadPlayerData();\n"
+     "      if (number_of_players == 0)\n         button_hiliteButton(0);\n"},
 };
 static char* EditLogin(const char* file, u32 size)
 {
@@ -892,10 +1001,21 @@ void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
         edit = EditAudioPage;
     if (lstrcmpiA(name, "joystick_P.slb") == 0 || lstrcmpiA(name, "joystick.slb") == 0)
         edit = EditJoystickPage;
+    if (lstrcmpiA(name, "general_P.slb") == 0 || lstrcmpiA(name, "general.slb") == 0)
+        edit = EditGeneralPage;
 #endif
-#ifdef RE_FIXES
+#if defined(RE_FIXES) || defined(RE_ENHANCEMENTS)
     if (lstrcmpiA(name, "overlay.slb") == 0)
         edit = EditOverlay;
+#endif
+#ifdef RE_FIXES
+#ifndef RE_ENHANCEMENTS
+    if (lstrcmpiA(name, "joystick_P.slb") == 0 || lstrcmpiA(name, "joystick.slb") == 0)
+        edit = EditBoxPage;
+#endif
+    if (lstrcmpiA(name, "keyboard_P.slb") == 0 || lstrcmpiA(name, "keyboard.slb") == 0 || lstrcmpiA(name, "keyboard2_P.slb") == 0 ||
+        lstrcmpiA(name, "keyboard2.slb") == 0 || lstrcmpiA(name, "mouse_P.slb") == 0 || lstrcmpiA(name, "mouse.slb") == 0)
+        edit = EditBoxPage;
     if (lstrcmpiA(name, "rogueLogin_P.slb") == 0 || lstrcmpiA(name, "rogueLogin.slb") == 0)
         edit = EditLogin;
 #endif

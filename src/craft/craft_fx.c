@@ -49,6 +49,10 @@ void __cdecl CraftFx_DamageSpeech(CraftVars* cv)
             line = g_HitLines15[(s32)((f32)(crt_rand() & 0x3f) / 10.666667f)];
     }
     s32 type = cv->craftType;
+#ifdef RE_SLAVE1
+    if (type == CRAFT_NABOO && g_Slave1Selected)
+        type = CRAFT_TIE;       // no R2 on board
+#endif
 #ifdef RE_V10
     if (type >= 0 && type <= 1) {
 #else
@@ -84,6 +88,14 @@ RE_HOOK(0x0041416D, CraftFx_DamageSpeech);
 // the low-shields pair once and g_RegenEnabled is cleared; otherwise the hit comment.
 static inline void CraftFx_LowShieldSpeech(CraftVars* cv)
 {
+#ifdef RE_SLAVE1
+    if (cv->craftType == CRAFT_NABOO && g_Slave1Selected) {     // the shields stop recharging as the fighter's do, without a lost R2
+        if (!(cv->health / cv->maxHealth >= 0.25f))
+            g_RegenEnabled = 0;
+        CraftFx_DamageSpeech(cv);
+        return;
+    }
+#endif
     if (g_RegenEnabled && !(cv->health / cv->maxHealth >= 0.25f)) {
         Craft_SayOnce(Pilot_Line(0x272, 0x28c), 0);
         Craft_SayOnce(Pilot_Line(0x104, 0x28c), SPEECH_F_SUBTITLE);
@@ -210,8 +222,34 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_CREATE: {
         EngineSoundParams* p = (EngineSoundParams*)data;
         v->craftId = p->craftId;
+#ifdef RE_ENHANCEMENTS
+        const u16 lower = p->craftType & SND_EMITTER_LOWER;     // craft_obj.h: the TIE Advanced
+        v->craftType = p->craftType & 0xff;
+#else
+        const u16 lower = 0;
         v->craftType = p->craftType;
+#endif
         def = &g_EngineSoundDefs[v->craftType];
+#ifdef RE_ENHANCEMENTS
+        if (p->craftType & ENGINE_SOUND_CLOUD_CAR) {
+            static EngineSoundDef cloudCar;
+            cloudCar = *def;
+            cloudCar.maxVol = CLOUD_CAR_ENGINE_VOL;
+            cloudCar.minSpeed = 1.875f;
+            cloudCar.maxSpeed = 3.9375f;
+            def = &cloudCar;
+        }
+#endif
+#ifdef RE_SLAVE1
+        if (p->craftType & ENGINE_SOUND_SLAVE1) {
+            static EngineSoundDef own;
+            own = *def;
+            own.maxVol = SLAVE1_ENGINE_VOL;
+            own.minSpeed = 2.0f;
+            own.maxSpeed = 4.125f;
+            def = &own;
+        }
+#endif
         v->def = def;
         v->unk_06 = 0;
         ObjBody* body = (ObjBody*)Obj_GetFrame(v->craftId);
@@ -226,7 +264,17 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
             fx = 0x78;
         else
             fx = def->fx;
-        sndAddEmitter(&v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xf, fx,
+#ifdef RE_SLAVE1
+        if (p->craftType & ENGINE_SOUND_SLAVE1)
+            Slave1_AddEngine(&v->emitter, &body->frame.pos, &body->vel, def->maxVol);
+        else
+#endif
+#ifdef RE_ENHANCEMENTS
+        if (p->craftType & ENGINE_SOUND_CLOUD_CAR)
+            tie_AddCloudCarEngine(&v->emitter, &body->frame.pos, &body->vel, def->maxVol);
+        else
+#endif
+        sndAddEmitter(&v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xfu | lower, fx,
                       def->maxVol, def->minVol);
         List_Insert(g_ObjListIds[OBJLIST_ENGINE_SOUNDS], obj);
         break;
@@ -433,7 +481,13 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
     }
 #ifdef RE_SLAVE1
     if (crt_strcmp(name, SLAVE1_MODEL) == 0)
-        var->kind = 8;   // speeds of the Naboo fighter; the flames are drawn by Slave1_SetThrust
+        var->kind = 8;   // its own speeds, below; the flames are drawn by Slave1_SetThrust
+#endif
+#ifdef RE_ENHANCEMENTS
+    // the player's other TIEs and the cloud car (tie_variants.h) have no such parts, like the interceptor
+    if (var->kind < 0 && (crt_strcmp(name, "tie_fighter") == 0 || crt_strcmp(name, "tie_bomber") == 0 || crt_strcmp(name, "v_tcc_hi") == 0 ||
+                          crt_strcmp(name, "tie_advanced") == 0))
+        var->kind = 6;
 #endif
     if (var->kind < 0)
         return;
@@ -469,6 +523,12 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
     }
     var->minSpeed = speeds[var->kind][0];
     var->maxSpeed = speeds[var->kind][1];
+#ifdef RE_SLAVE1
+    if (crt_strcmp(name, SLAVE1_MODEL) == 0) {
+        var->minSpeed = 2.0f;
+        var->maxSpeed = 4.625f;     // full flames at 4.125, its top speed (Glow_Draw adds 0.5)
+    }
+#endif
 }
 RE_HOOK(0x00414F04, Glow_Setup);
 

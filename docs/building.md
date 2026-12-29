@@ -230,8 +230,8 @@ The switches are independent. With the hook DLL the first three default to OFF, 
   captured only during missions. The options
   list the resolutions that the system reports and apply them at once, wide ones show more to the sides in missions, and sound is
   queued 100 ms ahead instead of 680.
-- `-DRE_SLAVE1=ON` (default OFF): Slave I as a further craft, next to the Naboo Starfighter in the hangar (`src/craft/slave1.c`, model in
-  `assets/slave1`). OFF leaves out the code and the model.
+- `-DRE_SLAVE1=ON` (default OFF): Slave I as a further craft, with a stand in the hangar and the passcode `BOBAFETT` (`src/craft/slave1.c`, model
+  in `assets/slave1`). Needs `RE_ENHANCEMENTS`. OFF leaves out the code and the model.
 - `-DRE_MODERN_RENDERER=ON` (standalone only, default OFF, in progress): a third video driver beside Glide and Direct3D 6, on
   bgfx (`src/bgfx_glue/`). It adds Direct3D 11, Direct3D 12, OpenGL and Vulkan to the video devices; start the game with
   `-v d3d11`, `-v d3d12`, `-v opengl` or `-v vulkan` to choose one, or pick it on the video page of the options, which also

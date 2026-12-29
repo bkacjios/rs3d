@@ -4,7 +4,7 @@
 //   pad names (joystick)   RE_ENHANCEMENTS      option_pages.c
 //   sound device, pad      RE_ENHANCEMENTS      option_pages.c (audio and joystick pages)
 //   video page             RE_MODERN_RENDERER   bgfx_glue/modern_options.c
-// And a fix to the views' scripts (RE_FIXES): closing the quit question leaves the mouse where it is.
+// And a fix to the views' scripts (RE_FIXES): a box that closes goes back to the button that opened it.
 // Plain C types: it is used with and without windows.h.
 #pragma once
 
@@ -15,6 +15,8 @@
 // ---- settings, for all pilots ----
 void option_Save(const char* name, unsigned type, const void* data, unsigned size);   // type: REG_DWORD or REG_SZ
 int  option_Load(const char* name, unsigned type, void* data, unsigned size);         // 0: not there
+int  option_AimAssist(void);                     // turn the lasers to a flyer near the line of fire
+int  option_LeadMarker(void);                    // show where to aim at a moving flyer
 void option_Forget(const char* name);
 
 // ---- RE_ENHANCEMENTS: wide screens ----

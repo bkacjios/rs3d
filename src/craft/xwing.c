@@ -7,6 +7,10 @@
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
 #include "main/game.h"
+#ifdef RE_ENHANCEMENTS
+#include "pc/option_pages.h"
+#include "frontend/cheats.h"
+#endif
 
 // Per-craft vars of the X-wing callbacks.
 typedef struct XwingVars XwingVars;
@@ -855,7 +859,12 @@ u8 __cdecl Secondary_GetLaunchPoint(HalVec3* out, ObjBody* body, ModelInst* inst
 {
     ObjFrame loc;
     HalMatrix mtx;
+#ifdef RE_ENHANCEMENTS
+    if (!Model_GetLocator(inst, (char*)RE_ADDR(0x005EA510), 0, &loc, &mtx, 0))     // "a", the Y-wing's guns
+        Model_GetLocator(inst, "zb", 0, &loc, &mtx, 0);     // the TIE bomber has none: from where its bombs drop
+#else
     Model_GetLocator(inst, (char*)RE_ADDR(0x005EA510), 0, &loc, &mtx, 0);
+#endif
     HalVec3 p = loc.pos;
     f32 vx = body->frame.fwd.x * k_bombFwdSpeed + body->vel.x;
     f32 vy = body->frame.fwd.y * k_bombFwdSpeed + body->vel.y + k_bombDrop;
@@ -994,6 +1003,309 @@ static inline void Hud_ReticlePoints(HalVec3* pt, ObjFrame* frame, HalVec3* up)
     }
 }
 
+#ifdef RE_ENHANCEMENTS
+// ---- the lead marker (not in the original, CHEAT_TARGETING): where to aim at an enemy flyer ahead, so that a laser bolt meets it ----
+#define LEAD_REACH 1.875f       // seconds a bolt of the player lives (Laser_Create)
+#define LEAD_START 0.04f        // seconds of its way that a bolt is ahead when it appears (Laser_Create)
+#define LEAD_HELP  0.0611f      // radians: a ship aimed this close to the lead has the whole help (Lead_Aim)
+#define LEAD_NEAR  0.1222f      // from here on the bolts are turned to it in part
+#define LEAD_GAIN  0.4f         // the whole help: this much of the angle, as the original's for the X-wing outside the cockpit
+#define LEAD_SPREAD 0.03f       // radians: how far beside the lead it is turned to at most
+#define LEAD_SEEN  1.0f         // the marker shows only on a flyer that a bolt meets within this time
+
+// Its pictures, drawn here: a ring to aim at, and the top, right, bottom and left corner of a diamond around the flyer.
+RE_FUNC(0x005698B0, u32, __fastcall, hal_MaterialCreateAuto, (HalMaterial* tmpl, HalTexInfo* tex, u32 reset));
+// They are as coarse, soft and see-through as the original's reticles, one texel for each of the screen's 240 lines.
+#define LEAD_TEXELS 16
+#define LEAD_CORNER 3.0f        // from the middle of a corner's picture to the corner
+#define LEAD_ARM    2.25f       // how far its arms go aside
+enum { LEAD_RING, LEAD_CORNERS, LEAD_PICTURES = LEAD_CORNERS + 4 };
+static u16 s_leadTex[LEAD_PICTURES] = {HAL_MATERR, HAL_MATERR, HAL_MATERR, HAL_MATERR, HAL_MATERR};
+
+// Distance in texels from (x, y), counted from the picture's middle, to the line that picture `n` shows.
+static f32 Lead_LineDistance(u32 n, f32 x, f32 y)
+{
+    if (n == LEAD_RING)
+        return (f32)__builtin_fabs(__builtin_sqrt((double)(x * x + y * y)) - 3.8);
+    const f32 out = n == LEAD_CORNERS ? -y : n == LEAD_CORNERS + 1 ? x : n == LEAD_CORNERS + 2 ? y : -x;    // to the corner
+    const f32 side = (f32)__builtin_fabs((double)((n - LEAD_CORNERS) & 1 ? y : x));
+    const f32 down = LEAD_CORNER - out;
+    f32 along = (side + down) * 0.5f;
+    along = along < 0.0f ? 0.0f : along > LEAD_ARM ? LEAD_ARM : along;
+    return (f32)__builtin_sqrt((double)((side - along) * (side - along) + (down - along) * (down - along)));
+}
+
+static void Lead_LoadPictures(void)
+{
+    for (u32 n = 0; n < LEAD_PICTURES; n++) {
+        if (s_leadTex[n] != HAL_MATERR)
+            continue;
+        u8 texels[LEAD_TEXELS * LEAD_TEXELS];       // 4 bits of intensity, 4 of alpha
+        for (u32 i = 0; i < sizeof texels; i++) {
+            const f32 d = Lead_LineDistance(n, (f32)(i % LEAD_TEXELS) - 7.5f, (f32)(i / LEAD_TEXELS) - 7.5f);
+            texels[i] = (u8)(0x11 * (u32)(d < 0.3f ? 15.0f : d > 1.2f ? 0.0f : (1.2f - d) / 0.9f * 15.0f));
+        }
+        HalMaterial mat = {.flags = HALMATF_TEXTURED, .scaleU = 0.2f, .scaleV = 1.0f, .unk_10 = 1, .name = "lead0"};   // as Texture_LoadResource
+        mat.name[4] = (char)('0' + n);
+        HalTexInfo tex = {.mip = {texels}, .name = mat.name, .width = LEAD_TEXELS, .height = LEAD_TEXELS, .mipCount = 1,
+                          .flags = HALTEX_I4 | HALTEXF_ALPHA};
+        s_leadTex[n] = (u16)hal_MaterialCreateAuto(&mat, &tex, 0);
+    }
+}
+
+// Picture `n`, its middle at (x, y) from the middle of the screen, which is 320 x 240 here.
+static void Lead_Picture(HalView* v, u32 n, f32 x, f32 y, const u8 rgb[3], f32 alpha)
+{
+    static HudSprite spr[LEAD_PICTURES];
+    HudSprite* s = &spr[n];
+    if (s_leadTex[n] == HAL_MATERR)
+        return;
+    s->cols = s->rows = 1;
+    s->fog = 0.0f;
+    s->flags = HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
+    s->tiles = &s_leadTex[n];
+    const f32 ux = (f32)v->width / 320.0f, uy = (f32)v->height / 240.0f;
+    s->x = (x - LEAD_TEXELS * 0.5f) * ux;
+    s->y = (y - LEAD_TEXELS * 0.5f) * uy;
+    s->scaleX = ux;
+    s->scaleY = uy;
+    s->rgba[0] = rgb[0];
+    s->rgba[1] = rgb[1];
+    s->rgba[2] = rgb[2];
+    s->rgba[3] = (u8)(s32)(255.0f * alpha);
+    Hud_Push(v, s);
+}
+
+// A red diamond around what is `radius` big at `at` in the world. Far off its corners meet; around something nearer they stand apart.
+static void Lead_Diamond(HalView* v, const HalVec3* at, f32 radius, f32 cot, f32 alpha)
+{
+    static const u8 red[3] = {0xf0, 0x40, 0x30};
+    const f32 least = LEAD_ARM * 2.0f;          // an arm is half a side
+    HalVec3 p = *at;
+    Hud_Project(v, &p, cot);
+    if (!(p.z > 0.1f) || !(__builtin_fabs((double)p.x) < 1.1) || !(__builtin_fabs((double)p.y) < 1.1))
+        return;
+    f32 half = radius * cot / p.z * 120.0f * 1.5f;
+    half = half > least ? half < 50.0f ? half : 50.0f : least;
+    const f32 x = p.x * 160.0f, y = p.y * 120.0f, off = half - LEAD_CORNER;
+    Lead_Picture(v, LEAD_CORNERS, x, y - off, red, alpha);
+    Lead_Picture(v, LEAD_CORNERS + 1, x + off, y, red, alpha);
+    Lead_Picture(v, LEAD_CORNERS + 2, x, y + off, red, alpha);
+    Lead_Picture(v, LEAD_CORNERS + 3, x - off, y, red, alpha);
+}
+
+// Seconds until a bolt fired now meets something at `d` from the gun that flies on at `vel`; negative: never. The bolt does not
+// take over the craft's own velocity (Laser_Create).
+static f32 Lead_Time(const HalVec3* d, const HalVec3* vel, f32 bolt)
+{
+    const f32 a = bolt * bolt - (vel->x * vel->x + vel->y * vel->y + vel->z * vel->z);
+    const f32 b = d->x * vel->x + d->y * vel->y + d->z * vel->z;
+    const f32 c = d->x * d->x + d->y * d->y + d->z * d->z;
+    if (!(a > 0.01f))      // as fast as the bolt
+        return -1.0f;
+    return (f32)((b + __builtin_sqrt((double)(b * b + a * c))) / a);
+}
+
+RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (const HalSpline* spline, HalVec3* out, f32 t));
+
+// How far something moves in the next `t` seconds. Most flyers follow a path, whose keys are not evenly spaced: the speed jumps from
+// one key to the next, and with it a guess from the speed. So this looks ahead on the path; past its end, and for the others, straight on.
+static void Lead_Ahead(const GameObj* obj, const HalVec3* vel, f32 t, HalVec3* move)
+{
+    const AiRec* ai = obj->ai;
+    if (ai && ai->moveMode == AIMOVE_PATH && ai->move.path.def && ai->move.path.paramRate > 0.0f) {
+        const HalSpline* spline = (const HalSpline*)&ai->move.path;     // its first three fields
+        const f32 rate = ai->move.path.paramRate, now = ai->move.path.param;
+        const f32 then = now + rate * t, end = then < 0.99f ? then : 0.99f;
+        if (now >= 0.0f && now < 0.98f) {
+            HalVec3 a, b, c;
+            hal_SplineEval(spline, &a, now * 0.999f + 0.001f);          // as Camera_SplineLookAtEx
+            hal_SplineEval(spline, &b, end * 0.999f + 0.001f);
+            hal_SplineEval(spline, &c, end > 0.005f ? (end - 0.005f) * 0.999f + 0.001f : 0.001f);
+            const f32 rest = (then - end) / 0.005f;     // 0 but past the end
+            move->x = b.x - a.x + (b.x - c.x) * rest;
+            move->y = b.y - a.y + (b.y - c.y) * rest;
+            move->z = b.z - a.z + (b.z - c.z) * rest;
+            return;
+        }
+    }
+    move->x = vel->x * t;
+    move->y = vel->y * t;
+    move->z = vel->z * t;
+}
+
+// Where flyer `id` is (from the gun), how far it moves until a bolt meets it, and the seconds until then;
+// -1: no bolt does.
+static f32 Lead_Meet(u16 id, const ObjFrame* frame, f32 bolt, HalVec3* d, HalVec3* move)
+{
+    GameObj* obj = Obj_Get(id);
+    if ((obj->flags & OBJF_NO_TARGET) || !obj->inst || !obj->frame)
+        return -1.0f;
+    const HalVec3 vel = ((ObjBody*)obj->frame)->vel;
+    if (!(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z > 0.25f))       // hangs in the air: no need to lead
+        return -1.0f;
+    Object_GetCenter(obj->inst, d);
+    d->x -= frame->pos.x;
+    d->y -= frame->pos.y;
+    d->z -= frame->pos.z;
+    f32 t = Lead_Time(d, &vel, bolt);
+    for (int i = 0; i < 6 && t > 0.0f && t <= LEAD_REACH * 1.5f; i++) {
+        Lead_Ahead(obj, &vel, t > LEAD_START ? t - LEAD_START : 0.0f, move);
+        HalVec3 aim = {d->x + move->x, d->y + move->y, d->z + move->z};
+        t = hal_VecLength(&aim) / bolt;
+    }
+    return t > 0.0f && t <= LEAD_REACH ? t : -1.0f;
+}
+
+// The flyer to mark or help with: a bolt meets it within `most` seconds, near the line of fire, nearer ones and the one marked already before others.
+static u16 Lead_Find(const ObjFrame* frame, f32 bolt, u16 marked, f32 most)
+{
+    u16 best = NODE_NIL;
+    f32 bestScore = 0.0f;
+    ObjListIter it;
+    for (u16 id = List_First(g_ObjListIds[OBJLIST_ENEMY_AIR], &it); id != NODE_NIL; id = List_Next(&it)) {
+        HalVec3 d, move;
+        const f32 t = Lead_Meet(id, frame, bolt, &d, &move);
+        if (t < 0.0f || t > (id == marked ? most * 1.2f : most))
+            continue;
+        d.x += move.x;
+        d.y += move.y;
+        d.z += move.z;
+        const f32 dist = hal_VecLength(&d);
+        const f32 dot = (d.x * frame->fwd.x + d.y * frame->fwd.y + d.z * frame->fwd.z) / dist;
+        if (!(dist > 0.5f) || !(dot > (id == marked ? 0.88f : 0.94f)))
+            continue;
+        const f32 score = ((1.0f - dot) * 60.0f + 1.0f) * dist * (id == marked ? 0.6f : 1.0f);
+        if (best != NODE_NIL && bestScore <= score)
+            continue;
+        best = id;
+        bestScore = score;
+    }
+    return best;
+}
+
+static u16 s_leadMarked = NODE_NIL;             // the flyer the marker is at
+
+// Radians between the line of fire and `way`, for small angles.
+static f32 Lead_Off(const ObjFrame* frame, HalVec3* way)
+{
+    const f32 dot = (way->x * frame->fwd.x + way->y * frame->fwd.y + way->z * frame->fwd.z) / hal_VecLength(way);
+    return dot < 1.0f ? (f32)__builtin_sqrt((double)(2.0f - 2.0f * dot)) : 0.0f;
+}
+
+bool g_ShotHelped;
+
+// Turns a laser bolt of the player that is about to leave the gun toward where it meets the flyer near its line, if the original has
+// no help for it: that reaches half as far as the bolts, takes flyers to go straight on, and leaves out the TIE outside the cockpit.
+void Lead_Aim(ObjFrame* shot, f32 bolt)
+{
+    const bool helped = g_ShotHelped;
+    g_ShotHelped = false;
+    if (helped)
+        return;
+    HalVec3 d, move;
+    const u16 id = Lead_Find(shot, bolt, s_leadMarked, LEAD_REACH);
+    if (id == NODE_NIL || Lead_Meet(id, shot, bolt, &d, &move) < 0.0f)
+        return;
+    HalVec3 way = {d.x + move.x, d.y + move.y, d.z + move.z};
+    const f32 off = Lead_Off(shot, &way);
+    if (!(off < LEAD_NEAR))
+        return;
+    static u32 seed = 1;                        // its own, so that the game's random numbers stay as they are
+    f32 stray[3];
+    do {                                        // a point in a ball
+        for (int i = 0; i < 3; i++) {
+            seed = seed * 1664525u + 1013904223u;
+            stray[i] = (f32)(seed >> 16) / 32768.0f - 1.0f;
+        }
+    } while (stray[0] * stray[0] + stray[1] * stray[1] + stray[2] * stray[2] > 1.0f);
+    const f32 wide = hal_VecLength(&way) * LEAD_SPREAD;
+    const HalVec3 at = {shot->pos.x + way.x + stray[0] * wide, shot->pos.y + way.y + stray[1] * wide, shot->pos.z + way.z + stray[2] * wide};
+    Laser_TurnToward(shot, &at, LEAD_GAIN * (off < LEAD_HELP ? 1.0f : (LEAD_NEAR - off) / (LEAD_NEAR - LEAD_HELP)));
+    g_ShotHelped = false;
+}
+
+static f32 Lead_Toward(f32 v, f32 goal, f32 step)
+{
+    return v < goal ? (v + step < goal ? v + step : goal) : (v - step > goal ? v - step : goal);
+}
+
+// `sight`: the far reticle on the screen. The camera is not in the line of fire, so the reticle covers a point beside what the bolts
+// hit further off; the marker is moved by as much: with the reticle on it they hit. It fades in and out, out before it goes to
+// another flyer, and eases to a new lead.
+static void Lead_Draw(HalView* v, const SecondarySlot* s, const ObjFrame* frame, const HalVec3* sight, f32 cot)
+{
+    static f32 shown, red, last;                // 0..1 each, and the time of the frame before
+    static HalVec3 ahead, lead3, flyer;         // of the flyer; where the marker is; where the flyer is
+    static f32 radius;                          // of the flyer
+    u16 marked = s_leadMarked;
+    if (!CHEAT_ON(CHEAT_TARGETING) || !option_LeadMarker())
+        return;
+    f32 dt = g_MissionTime - last;
+    last = g_MissionTime;
+    if (!(dt >= 0.0f && dt < 0.5f)) {           // another mission, or not drawn for a while
+        marked = s_leadMarked = NODE_NIL;
+        shown = 0.0f;
+        dt = 0.0f;
+    }
+    const u32 craft = Player_GetCraftType(0);
+    const f32 bolt = craft == CRAFT_AWING || craft == CRAFT_NABOO ? 15.0f : 12.5f;     // their Weapon_Fire
+    const u16 best = s->power > 0.0f ? Lead_Find(frame, bolt, marked, LEAD_SEEN) : NODE_NIL;
+    HalVec3 d, move;
+    if (best != marked) {
+        shown = Lead_Toward(shown, 0.0f, dt / 0.2f);
+        if (!(shown > 0.0f)) {
+            marked = s_leadMarked = best;
+            red = 0.0f;
+            if (best != NODE_NIL && Lead_Meet(best, frame, bolt, &d, &move) > 0.0f)
+                ahead = move;
+        }
+    } else if (best != NODE_NIL) {
+        shown = Lead_Toward(shown, 1.0f, dt / 0.35f);
+    }
+    if (marked == NODE_NIL)
+        return;
+    const f32 meet = best == marked ? Lead_Meet(marked, frame, bolt, &d, &move) : -1.0f;
+    if (meet > 0.0f) {                          // else it fades out where it was
+        const f32 ease = dt / (dt + 0.1f);
+        ahead.x += (move.x - ahead.x) * ease;
+        ahead.y += (move.y - ahead.y) * ease;
+        ahead.z += (move.z - ahead.z) * ease;
+        lead3.x = frame->pos.x + d.x + ahead.x;
+        lead3.y = frame->pos.y + d.y + ahead.y;
+        lead3.z = frame->pos.z + d.z + ahead.z;
+        flyer.x = frame->pos.x + d.x;
+        flyer.y = frame->pos.y + d.y;
+        flyer.z = frame->pos.z + d.z;
+        const ModelInst* inst = Obj_Get(marked)->inst;
+        const HalVec3 *min = &inst->def->boxMin, *max = &inst->def->boxMax;     // in the model's own units
+        const f32* m = inst->nodes[0].local.m;
+        const f32 wide = max->x - min->x, high = max->y - min->y;
+        radius = (wide > high ? wide : high) * 0.5f * (f32)__builtin_sqrt((double)(m[0] * m[0] + m[3] * m[3] + m[6] * m[6]));
+    }
+    HalVec3 lead = lead3, hit;
+    HalVec3 way = {lead.x - frame->pos.x, lead.y - frame->pos.y, lead.z - frame->pos.z};
+    const f32 reach = hal_VecLength(&way);
+    hit.x = frame->pos.x + frame->fwd.x * reach;
+    hit.y = frame->pos.y + frame->fwd.y * reach;
+    hit.z = frame->pos.z + frame->fwd.z * reach;
+    red = Lead_Toward(red, meet > 0.0f && Lead_Off(frame, &way) * (1.0f - LEAD_GAIN) * reach < 0.18f ? 1.0f : 0.0f, dt / 0.1f);
+    if (shown > 0.0f)
+        Lead_Diamond(v, &flyer, radius, cot, 0.65f * shown * s->power);
+    Hud_Project(v, &lead, cot);
+    Hud_Project(v, &hit, cot);
+    if (!(shown > 0.0f) || !(lead.z > 0.1f) || !(hit.z > 0.1f))
+        return;
+    lead.x += sight->x - hit.x;
+    lead.y += sight->y - hit.y;
+    if (!(__builtin_fabs((double)lead.x) < 1.1) || !(__builtin_fabs((double)lead.y) < 1.1))
+        return;
+    const u8 rest = (u8)(s32)(255.0f - 215.0f * red);       // white; red: fire
+    const u8 rgb[3] = {0xff, rest, rest};
+    Lead_Picture(v, LEAD_RING, lead.x * 160.0f, lead.y * 120.0f, rgb, 0.65f * shown * s->power);
+}
+#endif
+
 // 0x00422ac6: secondary-weapon HUD of player's slot, pushed on the view's overlay list.
 // - With slot.cheat100 set: the two-ring reticle 2 and 6 ahead (raised 0.35 on the speeder,
 //   0.7 on the T-16), coloured by Hud_SetColor. Hidden on the speeder while the tow cable is busy.
@@ -1046,6 +1358,9 @@ void __cdecl Craft_DrawHud(u32 player, DrawMsgArgs* drawArgs, ObjFrame* frame)
         Hud_SetColor(s->hudSprites[1].rgba, s->gauge, s->cheat100, s->state != 0, s->type == SECONDARY_BOMB && s->state,
                      s->power);
         Hud_Push(v, &s->hudSprites[1]);
+#ifdef RE_ENHANCEMENTS
+        Lead_Draw(v, s, frame, &pt[1], cot);
+#endif
     }
     switch (s->type) {
     case SECONDARY_HOMING_MISSILE:
@@ -1129,6 +1444,13 @@ void __cdecl Secondary_Free(void)
 {
     for (u32 i = 0; i < 10; i++)
         hal_MaterialFree(g_Secondary[0].mid[i]);
+#ifdef RE_ENHANCEMENTS
+    for (u32 i = 0; i < LEAD_PICTURES; i++) {
+        if (s_leadTex[i] != HAL_MATERR)
+            hal_MaterialFree(s_leadTex[i]);
+        s_leadTex[i] = HAL_MATERR;
+    }
+#endif
     for (u32 slot = 0; slot < 2; slot++) {
         SecondarySlot* s = &g_Secondary[slot];
         if ((s->type == SECONDARY_HOMING_MISSILE || s->type == SECONDARY_HOMING_TORPEDO) && s->locked)
@@ -1195,6 +1517,9 @@ u8 __cdecl Secondary_Setup(u32 slot, u8 type, u8 ammo, u8 upgraded)
         if (l->mid[i] == HAL_MATERR)
             Assert_Fail("l->mid[i]!=HAL_MATERR", "D:\\Scoundrel\\Code\\RoguePC\\src\\craft\\weapons2.c", 0x1b0);
     }
+#ifdef RE_ENHANCEMENTS
+    Lead_LoadPictures();
+#endif
     Hud_InitSprite(&l->hudSprites[0], &l->mid[0]);
     l->hudSprites[1] = l->hudSprites[0];
     l->hudSprites[1].tiles = &l->mid[1];
@@ -1304,6 +1629,31 @@ u8 __cdecl Secondary_GetBombTarget(HalVec3* out)
     return 0;
 }
 RE_HOOK(0x0042437B, Secondary_GetBombTarget);
+
+#ifdef RE_ENHANCEMENTS
+// Not in the original, where only a bomb or flying upside down ends it: puts the bomb sight away. False if it is not up.
+bool Secondary_CancelBomb(void)
+{
+    SecondarySlot* s = &g_Secondary[0];
+    if (s->type != SECONDARY_BOMB || (s->state != SECLOCK_ARMING && s->state != SECLOCK_READY))
+        return false;
+    s->timer = s->state == SECLOCK_ARMING ? 0.5f - s->timer : 0.5f;     // it fades as after a bomb
+    s->state = SECLOCK_COOLDOWN;
+    Secondary_PlayEmpty();
+    return true;
+}
+
+// Is the bomb sight up, not put away or fading after a bomb? `known`: `at` is where a bomb dropped now lands.
+bool Secondary_BombSight(HalVec3* at, bool* known)
+{
+    const SecondarySlot* s = &g_Secondary[0];
+    if (s->type != SECONDARY_BOMB || (s->state != SECLOCK_ARMING && s->state != SECLOCK_READY))
+        return false;
+    *known = s->launchPoint != 0;
+    *at = s->targetPos;
+    return true;
+}
+#endif
 
 // 0x004243c7: slot 0 is a bomb bay and armed.
 u8 __cdecl Secondary_IsType4Active(void)

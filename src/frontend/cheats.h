@@ -18,6 +18,7 @@
 
 #define CHEAT_WORD(c) ((c) >> 5)
 #define CHEAT_BIT(c)  (1u << ((c) & 0x1f))
+#define CHEAT_ON(c)   (((&g_GameInfo.progressFlags)[CHEAT_WORD(c)] & CHEAT_BIT(c)) != 0)     // needs main/game.h
 
 typedef enum CheatId {
     //                              checksum  code        source     saved  effect
@@ -64,5 +65,25 @@ typedef enum CheatId {
     CHEAT_FF_ENGINE        = 33, // 38547007  GUNDARK     published  saved  force feedback: engine rumble; explosions felt further away
     CHEAT_FF_THROTTLE      = 34, // 646a2b91  LEIAWRKOUT  published  saved  force feedback: kicks on throttle changes; explosions as 33
 
+#ifdef RE_ENHANCEMENTS
+    // Not in the original. Their texts are in cheats.c. 35..38: a ship of craft/tie_variants.h each.
+    CHEAT_TIE_FIGHTER      = 35, // EYEBALL
+    CHEAT_TIE_BOMBER       = 36, // BOMBSAWAY
+    CHEAT_CLOUD_CAR        = 37, // CLOUDCITY
+    CHEAT_TIE_ADVANCED     = 38, // YOURFATHER
+
+    CHEAT_SLAVE1           = 39, // BOBAFETT    craft/slave1.h; no code without RE_SLAVE1, but the number stays taken
+
+    CHEAT_TARGETING        = 40, // BULLSEYE    where to aim at a flyer, and help with it (craft/xwing.c, Lead_Draw and Lead_Aim)
+    CHEAT_TOUGH_ENEMIES    = 41, // EVENODDS    enemies have the shields of the player's ship of their kind (Actor_Toughen)
+
+    NUM_CHEATS             = 42
+#else
     NUM_CHEATS             = 35
+#endif
 } CheatId;
+
+#ifdef RE_ENHANCEMENTS
+enum { CHEAT_OWN_FIRST = CHEAT_TIE_FIGHTER };       // from here on they are not the original's
+const char* Cheat_OwnText(unsigned cheat);
+#endif

@@ -3,6 +3,7 @@
 //   modern_dev.c   the render thread, modes, the front and back picture, the 2D shell's frame buffer
 //   modern_exec.c  display lists: transform, clipping, lighting and states as in dx_glue/d3d_exec.c and d3d_draw.c
 //   modern_tex.c   textures and palettes
+//   modern_maps.c  relief, metal and smoothness worked out from a texture
 //   modern_options.c  renderer, antialiasing and filter on the video page
 #pragma once
 #include "bgfx_glue/modern_shade.h"
@@ -65,7 +66,7 @@ enum { MODERN_LIGHT_ORIGINAL, MODERN_LIGHT_VERTEX, MODERN_LIGHT_PIXEL, MODERN_LI
 enum { MODERN_AO_OFF, MODERN_AO_SSAO, MODERN_AO_HBAO, MODERN_AO_GTAO, MODERN_AOS };
 enum { MODERN_FOG_ORIGINAL, MODERN_FOG_DISTANCE, MODERN_FOGS };     // original: by the depth; distance: from the eye
 // samples: 0 (off), 2, 4 or 8. The level editor knows the first three (editor_ui.cpp): new ones go at the end.
-// reflections: highlights and the level's sky on what the game's lights light per pixel (game_fs.sh's shine).
+// reflections: highlights, the level's sky and relief on what the game's lights light per pixel (game_fs.sh's shine).
 typedef struct ModernOptions { u8 samples, filter, lighting, ao, fog, reflections; } ModernOptions;
 extern ModernOptions g_modernOptions;
 enum { MODERN_LIMITS = 4 };
@@ -120,6 +121,7 @@ typedef struct ModernDraw {
 u8   modern_TexInfo(u16 tex, u16* flags, ModernTexScale* scale);   // 0: no such texture
 int  modern_TexColor(u16 tex, f32 u, f32 v, f32 rgb[3]);           // the texel there, 0..1; 0: no such texture
 u16  modern_TexBind(u16 tex);              // render thread: the bgfx handle; uploads a changed texture
+u16  modern_TexBindMaps(u16 tex);          // render thread: its relief, metal and smoothness (modern_maps.c); UINT16_MAX: none
 void modern_TexDestroyPending(void);                               // render thread
 // What vs_game.sc gets: the Direct3D 6 vertex, and for lighting on the GPU the position and normal in the object's space and
 // the row of the light texture (light_PackForGpu) with the lights; row -1: not lit there, the colour is final.
