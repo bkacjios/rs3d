@@ -244,7 +244,7 @@ void __cdecl Settings_Store(void)
     g_SavedLanguage = g_GameInfo.language;
     g_SavedProgress[0] = 0;
     g_SavedProgress[1] = 0;
-    for (u8 i = 0; i < NUM_CHEATS; i++) {
+    for (u8 i = 0; i < CHEAT_LIMIT; i++) {
         if ((g_ProgressWords[i >> 5] & (1u << (i & 0x1f))) && Cheat_IsSavable(i))
             g_SavedProgress[i >> 5] |= 1u << (i & 0x1f);
     }
@@ -265,7 +265,7 @@ void __cdecl Settings_Load(void)
     g_GameInfo.language = g_SavedLanguage;
     g_ProgressWords[0] = 0;
     g_ProgressWords[1] = 0;
-    for (u8 i = 0; i < NUM_CHEATS; i++) {
+    for (u8 i = 0; i < CHEAT_LIMIT; i++) {
         if ((g_SavedProgress[i >> 5] & (1u << (i & 0x1f))) && Cheat_IsSavable(i))
             g_ProgressWords[i >> 5] |= 1u << (i & 0x1f);
     }

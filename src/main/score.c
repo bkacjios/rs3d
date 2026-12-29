@@ -449,6 +449,9 @@ static u16 Hud_LoadTieIcon(const char* res, u32 variant)
     if (variant == TIEV_INTERCEPTOR || (variant >= TIEV_MOD_FIRST && variant - TIEV_MOD_FIRST >= modship_Count()))
         return hud_LoadTexture(res, NULL, 0);
     const f32* fit = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST)->shieldSize : size[variant - TIEV_FIGHTER];
+    // a mod may have another picture for the shield
+    const ModShip* mod = variant >= TIEV_MOD_FIRST ? modship_Get(variant - TIEV_MOD_FIRST) : NULL;
+    const char (*own)[MOD_ICON_W + 1] = mod && mod->hasShieldIcon ? (const char (*)[MOD_ICON_W + 1])mod->shieldIcon : NULL;
     BitmapRes* data = hud_DataLoad(res);
     if (data == NULL)
         return hud_LoadTexture(res, NULL, 0);
@@ -466,7 +469,7 @@ static u16 Hud_LoadTieIcon(const char* res, u32 variant)
                     const f32 px = u + ((f32)(k & 7) + 0.5f) * 0.125f * dx, py = v + ((f32)(k >> 3) + 0.5f) * 0.125f * dy;
                     if (px < 0.0f || py < 0.0f || px >= TIE_BLUEPRINT_W || py >= TIE_BLUEPRINT_H)
                         continue;
-                    const char c = tie_BlueprintRow(variant, (u32)py)[(u32)px];
+                    const char c = (own ? own[(u32)py] : tie_BlueprintRow(variant, (u32)py))[(u32)px];
                     if (c == '.')
                         continue;
                     solid++;

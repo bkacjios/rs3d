@@ -3,6 +3,10 @@
 // Original source path D:\Scoundrel\Code\RoguePC\src\frontend\cheats.c.
 #include "frontend/common.h"
 #include "frontend/cheats.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#include <stdio.h>
+#endif
 
 #define g_CheatCodeCrc      RE_ARRAY(0x005EB300, u32)   // [35]
 #define g_CheatSavableList  RE_ARRAY(0x005EB390, s8)    // -1 terminated
@@ -47,6 +51,8 @@ u8 __cdecl Cheat_IsSavable(u8 cheat)
     if (cheat == CHEAT_SLAVE1)
         return 0;
 #endif
+    if (cheat >= CHEAT_MOD_FIRST)
+        return Cheat_OwnText(cheat)[0] != 0;
     return cheat < NUM_CHEATS && cheat != CHEAT_NABOO_KEY && cheat != CHEAT_TEAM_PICTURE && cheat != CHEAT_CREDITS &&
            cheat != CHEAT_LEAVE_FRONTEND && cheat != CHEAT_HEAD_9_ATST;
 #endif
@@ -63,7 +69,7 @@ RE_HOOK(0x00429642, Cheat_IsSavable);
 s32 __cdecl Cheat_CountEnabled(void)
 {
     s32 n = 0;
-    for (u32 i = 0; i < NUM_CHEATS; i++)
+    for (u32 i = 0; i < CHEAT_LIMIT; i++)
         if (g_ProgressWords[i >> 5] & (1u << (i & 0x1f)))
             n++;
     return n;
@@ -82,13 +88,21 @@ const char* Cheat_OwnText(unsigned cheat)
 #endif
         "BULLSEYE", "EVENODDS",
     };
-    return codes[cheat - CHEAT_OWN_FIRST];
+    return cheat < NUM_CHEATS ? codes[cheat - CHEAT_OWN_FIRST] : cheat >= CHEAT_MOD_FIRST ? modship_Code(cheat - CHEAT_MOD_FIRST) : "";
 }
 #endif
 
-static u32 CheatCrc(u32 cheat)
+static u32 CheatCrc(u32 cheat, u32* table)
 {
 #ifdef RE_ENHANCEMENTS
+    if (cheat >= NUM_CHEATS) {
+        const char* text = Cheat_OwnText(cheat);
+        char typed[CHEAT_CODE_LEN + 1];
+        if (!text[0])
+            return 0;
+        snprintf(typed, sizeof typed, "%s----------", text);
+        return Crc32_Update(table, typed, CHEAT_CODE_LEN);
+    }
     if (cheat >= CHEAT_OWN_FIRST) {
         static const u32 crcs[NUM_CHEATS - CHEAT_OWN_FIRST] = {0xa6286b18, 0x73c36926, 0x8be8bb94, 0x0cbf93d0,     // of Cheat_OwnText
 #ifdef RE_SLAVE1
@@ -108,13 +122,13 @@ static u32 CheatCrc(u32 cheat)
     return g_CheatCodeCrc[cheat];
 }
 
-// 004294eb: index of a code in the table, NUM_CHEATS when unknown.
+// 004294eb: index of a code in the table, CHEAT_LIMIT when unknown.
 u8 __cdecl Cheat_FindCode(const char* code)
 {
     u32* table = Crc32_BuildTable();
     u32 crc = Crc32_Update(table, code, CHEAT_CODE_LEN);
     u32 i = 0;
-    while (i < NUM_CHEATS && CheatCrc(i) != crc)
+    while (i < CHEAT_LIMIT && CheatCrc(i, table) != crc)
         i++;
     gsys_free(table);
     return (u8)i;
@@ -143,8 +157,8 @@ s8 __cdecl Cheat_Apply(const char* code, s8 mode, u8* outSavable)
     bool found = false;
     bool enabled = false;
     u8 i;
-    for (i = 0; i < NUM_CHEATS; i++) {
-        if (CheatCrc(i) != crc)
+    for (i = 0; i < CHEAT_LIMIT; i++) {
+        if (CheatCrc(i, table) != crc)
             continue;
         u32* word = &g_ProgressWords[i >> 5];
         u32 bit = 1u << (i & 0x1f);

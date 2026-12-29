@@ -42,7 +42,14 @@ static const Word kWeapons[] = {{"none", -1}, {"missiles", SECONDARY_MISSILE}, {
     {"bombs", SECONDARY_BOMB}, {"torpedoes", SECONDARY_TORPEDO}, {"seeker_torpedoes", SECONDARY_HOMING_TORPEDO},
     {"cluster_missiles", SECONDARY_CLUSTER}, {"seeker_cluster_missiles", SECONDARY_HOMING_CLUSTER}, {NULL}};
 static const Word kShadows[] = {{"tie", SHADOW_TIE}, {"flyer", SHADOW_FLYER}, {"round", SHADOW_BLOB}, {"tie_bomber", SHADOW_TIE_BOMBER}, {NULL}};
-static const Word kPlaces[] = {{"interceptor_right", HANGAR_PLACE_INTERCEPTOR_RIGHT}, {NULL}};
+static const Word kPlaces[] = {{"xwing", HANGAR_PLACE_XWING}, {"awing", HANGAR_PLACE_AWING}, {"ywing", HANGAR_PLACE_YWING},
+    {"vwing", HANGAR_PLACE_VWING}, {"speeder", HANGAR_PLACE_SPEEDER}, {"falcon", HANGAR_PLACE_FALCON}, {"naboo", HANGAR_PLACE_NABOO},
+    {"interceptor", HANGAR_PLACE_INTERCEPTOR}, {"interceptor_left", HANGAR_PLACE_INTERCEPTOR_LEFT},
+    {"interceptor_right", HANGAR_PLACE_INTERCEPTOR_RIGHT}, {"bomber", HANGAR_PLACE_BOMBER}, {"cloud_car", HANGAR_PLACE_CLOUD_CAR},
+    {"slave1", HANGAR_PLACE_SLAVE1}, {"left_corner", HANGAR_PLACE_LEFT_CORNER}, {"left_bay", HANGAR_PLACE_LEFT_BAY},
+    {"left_wall", HANGAR_PLACE_LEFT_WALL}, {"right_bay", HANGAR_PLACE_RIGHT_BAY}, {"right_wall", HANGAR_PLACE_RIGHT_WALL},
+    {"centre", HANGAR_PLACE_CENTRE}, {"left_doors", HANGAR_PLACE_LEFT_DOORS}, {"right_doors", HANGAR_PLACE_RIGHT_DOORS},
+    {"doors", HANGAR_PLACE_DOORS}, {NULL}};
 static const Word kDeeper[] = {{"no", 0}, {"yes", SND_EMITTER_LOWER}, {NULL}};
 
 enum { K_TEXT, K_F32, K_WHOLE, K_WORD, K_LINES, K_ICON };
@@ -72,9 +79,9 @@ static const Key kKeys[] = {
     {"sound.engine", WORD_OF(v.soundCraft), kCrafts}, {"sound.deeper", WORD_OF(v.soundFlags), kDeeper},
     {"shadow.shape", WORD_OF(v.shadowType), kShadows}, {"shadow.width", FLOATS(v.shadowW, 1), 0.01f, 3},
     {"shadow.length", FLOATS(v.shadowL, 1), 0.01f, 3},
-    {"hangar.place", WORD_OF(place), kPlaces}, {"hangar.height", FLOATS(height, 1), 20, 29}, {"hangar.scale", FLOATS(scale, 1), 0.01f, 2},
+    {"hangar.spot", WORD_OF(place), kPlaces}, {"hangar.height", FLOATS(height, 1), 20, 29}, {"hangar.scale", FLOATS(scale, 1), 0.01f, 2},
     {"hangar.shadow", FLOATS(shadow, 2), 0.1f, 20}, {"hangar.lines", K_LINES, 4, AT(lines), 0, 255},
-    {"icon.file", K_ICON, 0, 0}, {"icon.level_size", FLOATS(levelSize, 2), 0.1f, 2}, {"icon.shield_size", FLOATS(shieldSize, 2), 0.1f, 2},
+    {"icon.file", K_ICON, 0, AT(icon)}, {"icon.shield_file", K_ICON, 1, AT(shieldIcon)}, {"icon.level_size", FLOATS(levelSize, 2), 0.1f, 2}, {"icon.shield_size", FLOATS(shieldSize, 2), 0.1f, 2},
 };
 enum { NUM_KEYS = sizeof kKeys / sizeof kKeys[0] };
 
@@ -100,7 +107,7 @@ static u8* ReadFileOf(const char* path, u32* size)     // with a zero after it
 
 // A Targa picture of 64 x 80 pixels, with or without run lengths, of 8 (grey), 16 (grey and alpha), 24 or 32 bits. Without alpha
 // black is clear.
-static bool ReadIcon(ModShip* s, const char* path)
+static bool ReadIcon(char (*icon)[MOD_ICON_W + 1], const char* path)
 {
     u32 size = 0;
     u8* f = ReadFileOf(path, &size);
@@ -132,13 +139,12 @@ static bool ReadIcon(ModShip* s, const char* path)
             const u32 g = grey ? p[0] : (p[0] + p[1] + p[2]) / 3u;
             const u32 a = bytes == 2 ? p[1] : bytes == 4 ? p[3] : g ? 255 : 0;
             const u32 x = i % MOD_ICON_W, y = i / MOD_ICON_W;
-            s->icon[f[17] & 0x20 ? y : MOD_ICON_H - 1 - y][x] = a < 128 ? '.' : "0123456789abcdef"[(g * 15 + 127) / 255];
+            icon[f[17] & 0x20 ? y : MOD_ICON_H - 1 - y][x] = a < 128 ? '.' : "0123456789abcdef"[(g * 15 + 127) / 255];
             if (!packed || --run == 0 || !same)
                 at += bytes;
         }
     }
     free(f);
-    s->hasIcon = ok;
     return ok;
 }
 
@@ -177,7 +183,9 @@ static const char* SetKey(ModShip* s, const char* folder, const char* name, cons
         char path[MAX_PATH];
         if (strstr(value, "..") || strchr(value, ':') || snprintf(path, sizeof path, "%s\\%s", folder, value) >= (int)sizeof path)
             return "the file has to be in the mod's folder";
-        return ReadIcon(s, path) ? NULL : "the picture has to be a .tga of 64 x 80 pixels";
+        const bool ok = ReadIcon((char (*)[MOD_ICON_W + 1])at, path);
+        *(k->size ? &s->hasShieldIcon : &s->hasIcon) = ok;
+        return ok ? NULL : "the picture has to be a .tga of 64 x 80 pixels";
     }
     f32 v[4];
     const char* p = value;
@@ -216,7 +224,6 @@ static void SetDefaults(ModShip* s)
     s->cheat = -1;
     s->missions = CRAFTBIT_TIE;
     strcpy(s->cutscene, "tie_fighter");
-    s->height = 27.04f;
     s->scale = 0.175f;
     s->shadow[0] = s->shadow[1] = 3.5f;
     s->lines[0] = -1;
@@ -234,6 +241,31 @@ static char* Trim(char* s)
     return s;
 }
 
+// The number of the ship's passcode: one of the game's, the same as another mod's, or a new one. NULL, or what is wrong.
+static const char* FindCode(ModShip* s)
+{
+    char typed[12] = "----------";          // as the passcode box gives it
+    const u32 n = strlen(s->code);
+    if (n > 10)
+        return "it is longer than 10 letters";
+    for (u32 i = 0; i < n; i++) {
+        if (s->code[i] >= 'a' && s->code[i] <= 'z')
+            s->code[i] -= 'a' - 'A';
+        if ((s->code[i] < 'A' || s->code[i] > 'Z') && s->code[i] != ' ')
+            return "it may only have letters and spaces";
+        typed[i] = s->code[i];
+    }
+    const u32 known = Cheat_FindCode(typed);
+    if (known >= CHEAT_LIMIT) {
+        s->cheat = (s8)(CHEAT_MOD_FIRST + s_numShips);
+        return NULL;
+    }
+    if (!Cheat_IsSavable((u8)known))
+        return "it does something else in the game";
+    s->cheat = (s8)known;
+    return NULL;
+}
+
 // The pointers and what follows from the settings. NULL, or why the ship cannot be used.
 static const char* Finish(ModShip* s)
 {
@@ -249,6 +281,9 @@ static const char* Finish(ModShip* s)
     if (!(k->minSpeed <= k->cruise && k->cruise <= k->maxSpeed))
         return "speed_min, speed_cruise and speed_max have to go up";
     s->throttle.camStep = s->throttle.camDist;
+    for (char* c = s->title; *c; c++)
+        if (*c >= 'a' && *c <= 'z')
+            *c -= 'a' - 'A';            // the font has no small letters
     s->v.title = s->title;
     s->v.package = s->package;
     s->v.model = s->model;
@@ -256,11 +291,11 @@ static const char* Finish(ModShip* s)
     s->label[0] = '+';
     strcpy(s->label + 1, s->model);
     if (s->code[0]) {
-        for (u32 c = CHEAT_OWN_FIRST; c < NUM_CHEATS; c++)
-            if (strcmp(Cheat_OwnText(c), s->code) == 0)
-                s->cheat = (s8)c;
-        if (s->cheat < 0)
-            re_Log("mods: %s: the game does not know the passcode %s, the ship is always there\n", s->file, s->code);
+        const char* wrong = FindCode(s);
+        if (wrong) {
+            re_Log("mods: %s: the passcode %s cannot be used, the ship is always there: %s\n", s->file, s->code, wrong);
+            s->code[0] = 0;
+        }
     }
     return NULL;
 }
@@ -354,6 +389,11 @@ u32 modship_Count(void)
 
 ModShip* modship_Get(u32 i) { return &s_ships[i]; }
 
+const char* modship_Code(u32 i)
+{
+    return i < modship_Count() && s_ships[i].cheat == (s32)(CHEAT_MOD_FIRST + i) ? s_ships[i].code : "";
+}
+
 const ModShip* modship_ByModel(const char* model)
 {
     LoadShips();
@@ -365,10 +405,12 @@ const ModShip* modship_ByModel(const char* model)
 
 // ---- the model ----
 
+enum { DEF = 8, DEF_SIZE = 0x74, DEF_POINTS = 0x30, DEF_BOX = 0x5c };     // of a .HOB (main/object.c), a ModelDef each
+
 // Points of a model in a package's .HOB (main/object.c): how many of this name, -1 without the model.
 static s32 CountPoints(const u8* hob, u32 size, const char* model, const char* point)
 {
-    enum { DEF = 8, DEF_SIZE = 0x74, POINTS = 0x30, NAME = 7, POINT_SIZE = 36 };
+    enum { NAME = 7, POINT_SIZE = 36 };
     if (size < DEF)
         return -1;
     const u32 count = hob[0] | hob[1] << 8;
@@ -377,7 +419,7 @@ static s32 CountPoints(const u8* hob, u32 size, const char* model, const char* p
         if (strncmp((const char*)def, model, 16) != 0)
             continue;
         u32 at;
-        memcpy(&at, def + POINTS, 4);
+        memcpy(&at, def + DEF_POINTS, 4);
         while (at != 0 && at < size && size - at >= NAME + 1 && hob[at] != 0) {
             const u32 n = hob[at + NAME];
             if (strncmp((const char*)hob + at, point, NAME) == 0)
@@ -387,6 +429,26 @@ static s32 CountPoints(const u8* hob, u32 size, const char* model, const char* p
         return 0;
     }
     return -1;
+}
+
+static void Measure(ModShip* s, const u8* hob, u32 size)
+{
+    const u32 count = hob[0] | hob[1] << 8;
+    for (u32 i = 0; i < count && DEF + (i + 1) * DEF_SIZE <= size; i++) {
+        const u8* def = hob + DEF + i * DEF_SIZE;
+        if (strncmp((const char*)def, s->model, 16) != 0)
+            continue;
+        f32 box[6];             // the least x, y and z, the greatest; y points down
+        memcpy(box, def + DEF_BOX, sizeof box);
+        const f32 side[4] = {-box[0], -box[2], box[3], box[5]};
+        s->reach = 0.0f;
+        for (u32 k = 0; k < 4; k++)
+            if (side[k] > s->reach && side[k] < 1000.0f)
+                s->reach = side[k];
+        s->above = -box[1];
+        s->below = box[4];
+        return;
+    }
 }
 
 static const char* CheckModel(const ModShip* s, const u8* hob, u32 size)
@@ -407,7 +469,7 @@ static const char* CheckModel(const ModShip* s, const u8* hob, u32 size)
     return NULL;
 }
 
-static bool IsUsable(u32 i)
+bool modship_Usable(u32 i)
 {
     ModShip* s = &s_ships[i];
     if (s->checked)
@@ -426,6 +488,8 @@ static bool IsUsable(u32 i)
             if (slot != GSYS_HANDLE_ERROR) {
                 if (modship_GetData(g_GameThreadId, NULL, slot, 0, size, data) == 0)
                     wrong = CheckModel(s, data, size);
+                if (wrong == NULL)
+                    Measure(s, data, size);
                 modship_UnloadResource(g_GameThreadId, slot);
             }
             free(data);
@@ -442,7 +506,7 @@ u32 modship_Here(u32 crafts)
     u32 m = 0;
     for (u32 i = 0; i < modship_Count(); i++) {
         const ModShip* s = &s_ships[i];
-        if ((crafts & s->missions) && (s->cheat < 0 || CHEAT_ON(s->cheat)) && IsUsable(i))
+        if ((crafts & s->missions) && (s->cheat < 0 || CHEAT_ON(s->cheat)) && modship_Usable(i))
             m |= 1u << (TIEV_MOD_FIRST + i);
     }
     return m;

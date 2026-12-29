@@ -30,10 +30,10 @@ not say is as with the TIE Fighter; only `name`, `package` and `model` have to b
 
 | Section | Setting | What it is |
 |---|---|---|
-| `[ship]` | `name` | shown in the hangar, up to 23 letters |
+| `[ship]` | `name` | shown in the hangar, up to 23 letters; shown in capitals |
 | | `package` | the model's two files without `_HMT` and `_HOB`, `imp_stuff/tieadvanced` for `data\imp_stuff\tieadvanced_HMT` |
 | | `model` | the model's name in the package: up to 15 small letters, digits and `_`, no digit at the end, and none that a model of the game has |
-| | `code` | the passcode that unlocks it. For now only `YOURFATHER` is known; with another or none the ship is always there |
+| | `code` | the passcode that unlocks it, a word of your own: up to 10 letters A to Z and spaces. Without one the ship is always there. Ships with the same code are unlocked together; one of the game's codes ([Passcodes](passcodes.md)) does both |
 | | `missions` | it goes where this one may: `xwing`, `ywing`, `awing`, `vwing`, `tie`, `naboo` |
 | | `cutscene_like` | the model of the game whose sound and shadow it has in the cutscenes, `tie_bomber` |
 | `[flight]` | `shields` | 1 to 5000; the TIE Fighter has 75, the Y-wing 350 |
@@ -50,12 +50,45 @@ not say is as with the TIE Fighter; only `name`, `package` and `model` have to b
 | `[sound]` | `engine` | whose: `xwing`, `ywing`, `awing`, `vwing`, `speeder`, `falcon`, `tie`, `t16`, `naboo` |
 | | `deeper` | `yes`: the engine and the lasers sound lower |
 | `[shadow]` | `shape`, `width`, `length` | on the ground: `tie`, `flyer`, `round` or `tie_bomber`, and its size |
-| `[hangar]` | `place` | where it stands. For now there is `interceptor_right` only; ships that share it are looked through with left and right |
-| | `height`, `scale` | of the model there, 27.04 and 0.175; a larger height is lower, the floor is at about 29 |
+| `[hangar]` | `spot` | where it stands, see below. Without one it gets a free spot that it fits |
+| | `height`, `scale` | of the model there. A larger height is lower, the floor is at about 29.3; without one it is as high above the floor as the TIEs. 0.175 is the scale of the game's ships |
 | | `shadow` | width and length of its shadow on the floor |
 | | `lines` | what is said about it, up to 4 numbers of lines in `mods\hangar_speech.bin` ([Extracting](extracting.md)) |
 | `[icon]` | `file` | the blueprint icon, a `.tga` of 64 x 80 pixels in 16 greys, white lines on a clear ground |
+| | `shield_file` | another picture of the same kind for the shield; without it `file` is used there too |
 | | `level_size`, `shield_size` | its width and height on the level select and at the shield, 1 is the size of the original's |
+
+### Spots in the hangar
+
+Ships that name the same spot share it: down and up go through them, and the name shows which one it is (`X-WING 1/2`). The game's own
+ship comes first. At the TIEs behind the Falcon, left and right go between the three spots, up through the ships of one, and down leads
+back. At the Falcon only down goes through its ships, as up leads to the TIEs.
+
+| Spot | Where | Reach |
+|---|---|---|
+| `xwing`, `awing`, `ywing`, `vwing`, `speeder`, `naboo` | with the game's ship of that name | 4.5, 4.0, 4.6, 4.0, 4.0, 4.2 |
+| `falcon` | with the Falcon | 9.5 |
+| `interceptor` | behind the Falcon, with the TIE Interceptor | 2.3 |
+| `interceptor_left`, `interceptor_right` | beside it; the TIE Fighter and the TIE Advanced are there | 2.6, 3.0 |
+| `bomber`, `cloud_car`, `slave1` | with the ship of that name, which is there with its passcode | 3.6, 3.6, 5.6 |
+| `left_corner` | free: beside the X-wing, by the wall on the left | 4.3 |
+| `left_bay` | free: by the left wall, between the Naboo Starfighter and the V-wing | 4.0 |
+| `left_wall` | free: in the back on the left, behind the TIE Bomber | 3.6 |
+| `right_bay` | free: by the right wall, behind the snowspeeder | 3.2 |
+| `right_wall` | free: farther back on the right | 3.0 |
+| `centre` | free: in the middle, in front of the Falcon | 5.5 |
+| `left_doors`, `right_doors` | free: in the corners by the doors | 3.0 |
+| `doors` | free: in front of the doors, between the X-wing and the A-wing | 3.2 |
+
+The reach is what fits: from the middle of the ship to its farthest side, times `scale` (the X-wing's is about 2.7). A larger ship is
+shown smaller there. The camera passes over free spots that no ship is at.
+
+### Passcodes
+
+The code is typed on the passcode page like the others and is saved with the pilot, by its text: `PlayerProfiles\Player_NN.codes`, one
+a line. While a mod is away its code stays in that file. A code that starts something in the game (`CHICKEN`, `CREDITS`) cannot be used.
+
+### The model
 
 The model needs these points: two `a_b` for the guns, `scnd` for missiles and torpedoes, `zb` for bombs, and two `trl` for the streaks
 of a burst. There is no exporter yet; `tools/tie_advanced.py` shows how the TIE Advanced's files are written from Blender.

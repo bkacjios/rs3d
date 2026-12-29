@@ -47,7 +47,7 @@ u32 __cdecl Passcode_GetText(s32 index, char* out)
 {
     int found = 0;
     int bit = 0;
-    while (bit < NUM_CHEATS && found <= index) {
+    while (bit < CHEAT_LIMIT && found <= index) {
         if ((&g_GameInfo.progressFlags)[bit >> 5] & (1u << (bit & 0x1f)))
             found++;
         bit++;

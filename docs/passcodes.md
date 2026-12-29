@@ -64,6 +64,9 @@ Codes without a mark are published ones. Effects are read from the code, not tri
 - The original PC 1.0 code for the car is `KOELSCH___`, which cannot be typed: the box fills up with `-`, not `_`. With
   `RE_FIXES`, `KOELSCH` works.
 
+Mods can bring codes of their own for their ships ([Mods](mods.md)). They have the bits from 48 on while the game runs, which depend on
+the mods that are there, and are saved by their text in `PlayerProfiles\Player_NN.codes`.
+
 How the PC checks a code is in [Front end](frontend.md); the code and its table are in `src/frontend/cheats.c`.
 
 ## Nintendo 64

@@ -77,13 +77,21 @@ typedef enum CheatId {
     CHEAT_TARGETING        = 40, // BULLSEYE    where to aim at a flyer, and help with it (craft/xwing.c, Lead_Draw and Lead_Aim)
     CHEAT_TOUGH_ENEMIES    = 41, // EVENODDS    enemies have the shields of the player's ship of their kind (Actor_Toughen)
 
-    NUM_CHEATS             = 42
+    NUM_CHEATS             = 42,
+
+    // The codes that mods bring (craft/mod_ships.h). Which number one has depends on the mods that are there, so the pilot's file has
+    // them by their text (pc_profile.c, Player_NN.codes).
+    CHEAT_MOD_FIRST        = 48,
+    CHEAT_LIMIT            = 64  // no number is as high
 #else
-    NUM_CHEATS             = 35
+    NUM_CHEATS             = 35,
+    CHEAT_LIMIT            = NUM_CHEATS
 #endif
 } CheatId;
 
 #ifdef RE_ENHANCEMENTS
 enum { CHEAT_OWN_FIRST = CHEAT_TIE_FIGHTER };       // from here on they are not the original's
-const char* Cheat_OwnText(unsigned cheat);
+const char* Cheat_OwnText(unsigned cheat);      // "" for a number that nothing has
+unsigned char __cdecl Cheat_FindCode(const char* code);         // 10 characters, filled up with '-'; CHEAT_LIMIT: unknown
+unsigned char __cdecl Cheat_IsSavable(unsigned char cheat);
 #endif
