@@ -389,6 +389,14 @@ u32 modship_Count(void)
 
 ModShip* modship_Get(u32 i) { return &s_ships[i]; }
 
+bool modship_IsPackage(const char* package)
+{
+    for (u32 i = 0; i < modship_Count(); i++)
+        if (_stricmp(s_ships[i].package, package) == 0)
+            return true;
+    return false;
+}
+
 const char* modship_Code(u32 i)
 {
     return i < modship_Count() && s_ships[i].cheat == (s32)(CHEAT_MOD_FIRST + i) ? s_ships[i].code : "";

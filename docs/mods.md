@@ -23,6 +23,7 @@ An added file does nothing by itself: something has to ask for it by its name, a
 ## A ship
 
 A file `ship.ini` in the mod's folder makes a new ship to fly. [`mods/tie_advanced`](../mods/tie_advanced/ship.ini) is one to start from.
+The Blender add-on writes the first one for a new ship ([Making a ship in Blender](ship_modelling.md)).
 One mod has one ship, and there can be 16 of them. A ship flies as the TIE Interceptor does, with its own numbers. What the file does
 not say is as with the TIE Fighter; only `name`, `package` and `model` have to be there. A `;` begins a comment.
 
@@ -91,6 +92,6 @@ a line. While a mod is away its code stays in that file. A code that starts some
 ### The model
 
 The model needs these points: two `a_b` for the guns, `scnd` for missiles and torpedoes, `zb` for bombs, and two `trl` for the streaks
-of a burst. There is no exporter yet; `tools/tie_advanced.py` shows how the TIE Advanced's files are written from Blender.
+of a burst. A Blender add-on writes it with all of them: [Making a ship in Blender](ship_modelling.md).
 
 Give away only what you made yourself. The game's own files, also changed ones, are copyrighted.

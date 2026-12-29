@@ -13,6 +13,9 @@
 #include "bgfx_glue/modern.h"
 #endif
 #include "craft/slave1.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include "world/world_map.h"
@@ -1627,6 +1630,9 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
                        strncmp(name, "imp_stuff/", 10) == 0 || strncmp(name, "pl_crafts/", 10) == 0
 #ifdef RE_SLAVE1
                        || strcmp(name, SLAVE1_MODEL) == 0
+#endif
+#ifdef RE_ENHANCEMENTS
+                       || modship_IsPackage(name)
 #endif
                        );
 #endif

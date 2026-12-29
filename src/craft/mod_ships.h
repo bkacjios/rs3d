@@ -50,6 +50,7 @@ enum {
 u32 modship_Count(void);
 ModShip* modship_Get(u32 i);
 const ModShip* modship_ByModel(const char* model);      // NULL none
+bool modship_IsPackage(const char* package);           // of the model of one of them
 const char* modship_Code(u32 i);        // the i-th passcode that only the mods know, "" none
 bool modship_Usable(u32 i);             // the model is there and has what the ship needs. The game's data has to be open
 // Those that can be flown where these crafts (CRAFTBIT_*) may go, 1 << TIEV_MOD_FIRST and on: the passcode is entered, the model is there
