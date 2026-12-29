@@ -9,6 +9,7 @@
 #include "dx_glue/menu_scale.h"
 #include "main/viewport.h"
 #include "frontend/cutscene.h"
+#include "craft/slave1.h"
 #include <string.h>
 #include <stdio.h>
 #define g_CsEventIdx    RE_GLOBAL(0x0064775C, u16)       // next event record of the running script
@@ -1202,6 +1203,12 @@ void __cdecl Cutscene_LoadCraftModel(CsScript* script, s8 craft)
                 if (slot == 0x63)
                     return;
             }
+#ifdef RE_SLAVE1
+            if ((u8)craft == 8 && g_Slave1Selected) {
+                crt_strcpy(script->objects[slot].model, SLAVE1_MODEL);
+                continue;
+            }
+#endif
             if ((u8)craft <= 8)
                 crt_strcpy(script->objects[slot].model, models[(u8)craft]);
         }
@@ -1522,6 +1529,10 @@ __attribute__((noipa)) CsScript* __cdecl Cutscene_LoadScript(s8 level, u32 type)
         char* model = script->objects[i].model;
         s32 k = (s32)crt_strlen(model) - 1;
         slot->nameEnd = (u8)k;
+#ifdef RE_SLAVE1
+        if (crt_strcmp(model, SLAVE1_MODEL) == 0)
+            continue;   // like the T-16: the digit is part of the name
+#endif
         if (crt_strcmp(model, "pl_crafts/t16") != 0 && model[k] >= '0' && model[k] <= '9') {
             while ((model[k] >= '0' && model[k] <= '9') || model[k] == '_')
                 k--;
@@ -2562,9 +2573,14 @@ void __cdecl Cutscene_CreateCrafts(CsScript* script, s8 level, s8 pass)
                 name[j] |= 0x20;
             j++;
         }
+        const char* record = &name[k];
+#ifdef RE_SLAVE1
+        if (crt_strcmp(record, SLAVE1_MODEL) == 0)
+            record = "koelsch";   // no record of its own
+#endif
         u8 lod_index = 0;
         while (crt_strcmp(g_CsCraftTable[lod_index].name, "***") != 0) {
-            if (crt_strcmp(&name[k], g_CsCraftTable[lod_index].name) == 0)
+            if (crt_strcmp(record, g_CsCraftTable[lod_index].name) == 0)
                 break;
             lod_index++;
         }

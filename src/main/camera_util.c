@@ -11,6 +11,7 @@
 #include "main/actions.h"
 #include "musyx/types.h"
 #include "vr/vr.h"
+#include "craft/slave1.h"
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -335,8 +336,12 @@ void __cdecl Camera_Setup(s32 v, s32 type, ObjBody* body)
         Assert_Fail("(0 <= v) && (v < MAX_VIEWPORTS)", k_cameraFile, 0xd88);
     if (type >= MAX_PLAYER_CRAFTS)
         Assert_Fail("type < MAX_PLAYER_CRAFTS", k_cameraFile, 0xd89);
-    Camera_SetupForCraft(g_CraftCameraTables[type], v, body, 0.046875f,
-                         Player_Craft(v)->cameraMode);
+    CameraDef* table = g_CraftCameraTables[type];
+#ifdef RE_SLAVE1
+    if (type == CRAFT_NABOO && g_Slave1Selected)
+        table = Slave1_Cameras(table);
+#endif
+    Camera_SetupForCraft(table, v, body, 0.046875f, Player_Craft(v)->cameraMode);
 }
 RE_HOOK(0x00462E52, Camera_Setup);
 

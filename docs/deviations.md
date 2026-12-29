@@ -86,6 +86,14 @@ The functions in that last row: `FettGui_SetLocationDialog`, `FettMapNode_Refres
 | Sound device | the first one that works | picked on the audio page ("AudioDevice", by name), from the next start; the native Linux build lists SDL's devices |
 | Joystick or pad | the launcher's "JoystickGUID", else the first | picked on the joystick page at once ("Pad" and "PadNumber", by name, since SDL's numbers change between starts) |
 
+## RE_SLAVE1: a craft the original does not have
+
+OFF by default in every build. Does not need RE_ENHANCEMENTS.
+
+| what | original | RE_SLAVE1 |
+|---|---|---|
+| Slave I (src/craft/slave1.c, naboo.c, select_craft.c, `assets/slave1`) | does not exist | a further pick in the hangar, right after the Naboo Starfighter and on the same pad, wherever that can be used. It shares the fighter's craft number (8), flight, weapons, cockpit and sounds; the model, the wings (elevons that follow the stick), the gun positions, the engine flames and the outside cameras are its own. It lies on its back in the hangar and turns upright as it lifts off. `assets/slave1/export.py` makes the package files from the Blender file. The pilot's pictures are stand-ins there; the game takes the X-wing's |
+
 ## New video driver (`RE_MODERN_RENDERER`)
 
 | feature | original | now |

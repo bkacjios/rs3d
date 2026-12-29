@@ -4,6 +4,7 @@
 #include "craft/craft_tuning.h"
 #include "main/sim.h"
 #include "main/game.h"
+#include "craft/slave1.h"   // RE_SLAVE1: a variant of this craft
 
 typedef struct NabooVars NabooVars;
 struct NabooVars {
@@ -103,7 +104,11 @@ void __cdecl Naboo_FireLasers(NabooVars* vars, u32 gun, f32* outPos)
     CraftVars* cv = Player_Craft(vars->player);
     ObjFrame shot;
     Craft_GunLocator(cv, "a_b", gun & 1, &shot);
+#ifdef RE_SLAVE1
+    if (Craft_InCockpit(vars->player) && !g_Slave1Selected)   // Slave I fires from its guns in every view
+#else
     if (Craft_InCockpit(vars->player))
+#endif
         Craft_LocalToWorld(&shot.pos, ((const u8*)(RE_ADDR(0x005E9A70))) + (gun & 1) * 0xc, cv);
     if (vars->aimId != -1)
         Laser_TurnToward(&shot, &vars->aimPos, Craft_InCockpit(vars->player) ? 0.8f : 0.4f);
@@ -195,6 +200,40 @@ void __cdecl Naboo_Init(NabooVars* nv, s32 player, u16 status)
     Craft_InitSpeed(1.6875f, 3.0f, 6.0f, 0.375f, 0.3f, 0.3f, cv);
 }
 RE_HOOK(0x00418D00, Naboo_Init);
+
+#ifdef RE_SLAVE1
+// The word that RE_IMAGE_PTR makes this pointer of (static data).
+static u32 Slave1_ImageWord(const void* p)
+{
+#if UINTPTR_MAX > 0xffffffffu
+    return (u32)((const u8*)p - (const u8*)re_image);
+#else
+    return (u32)(uintptr_t)p;
+#endif
+}
+
+static void __cdecl Slave1_Control(NabooVars* vars, f32 dt)
+{
+    CraftVars* cv = Player_Craft(vars->player);
+    Naboo_Control(vars, dt);
+    Slave1_FlyWings(cv->inst, cv->player, (cv->statusFlags & CRAFTST_PLAYER) != 0, dt);   // in place of the fighter's flaps
+}
+
+// The player's craft 8 when Slave I was picked in the hangar.
+s32 __cdecl Slave1_Handler(GameObj* obj, s16 msg, f32* data)
+{
+    static TrailDef trails[2] = {{0, 0, TRAILF_BOOST, {}, 0.5f, 0.75f}, {0, 1, TRAILF_BOOST, {}, 0.5f, 0.75f}};
+    static TrailParams trailParams = {2, {}, 0};
+    trails[0].node = trails[1].node = Slave1_ImageWord("glwa");
+    trailParams.defs = Slave1_ImageWord(trails);
+    static const CraftDesc d = {
+        sizeof(NabooVars), SLAVE1_MODEL, "nv != NULL", "slave1.c", 1, 2, &trailParams, 0.16f, 0.09f, 10,
+        FREE_ATTACHED_FIRST_WEAPONS_EARLY, (void (__cdecl*)(void*, s32, u16))Naboo_Init,
+        (void (__cdecl*)(void*, f32))Slave1_Control, (void (__cdecl*)(void*, f32))Naboo_Update, NULL,
+    };
+    return Craft_HandleMsg(obj, msg, data, &d);
+}
+#endif
 
 // ---- analog throttle setup (funcmap naboo.c, provisional: shared by all craft) -------------
 #define g_ThrottleCruise    RE_GLOBAL(0x00646150, f32)
