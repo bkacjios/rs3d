@@ -236,7 +236,7 @@ if(RE_STANDALONE)
             src/bgfx_glue/modern_dev.c src/bgfx_glue/modern_exec.c src/bgfx_glue/modern_tex.c src/bgfx_glue/modern_maps.c src/bgfx_glue/modern_options.c src/bgfx_glue/modern_rt.c src/bgfx_glue/modern_shade.c
             src/pc/option_pages.c)
         target_include_directories(modern_driver PRIVATE src)
-        target_compile_definitions(modern_driver PRIVATE RE_STANDALONE RE_MODERN_RENDERER RE_FIXES RE_ENHANCEMENTS)
+        target_compile_definitions(modern_driver PRIVATE RE_STANDALONE RE_MODERN_RENDERER RE_FIXES RE_ENHANCEMENTS RE_NO_MODS_PAGE)
         target_link_libraries(modern_driver PRIVATE re_bgfx)
         target_link_options(modern_driver PRIVATE -static)
     endif()

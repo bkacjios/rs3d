@@ -30,6 +30,15 @@ RE_FUNC(0x00587500, u8, __stdcall, modship_GetData, (u32 thread, u16* asyncStatu
 static ModShip s_ships[MOD_SHIPS_MAX];
 static u32 s_numShips;
 
+static void Problem(const char* path, const char* text)     // path: the ship.ini
+{
+#ifdef RE_STANDALONE
+    mods_Problem(path, text);
+#else
+    re_Log("mods: %s: %s\n", path, text);
+#endif
+}
+
 // ---- ship.ini ----
 
 typedef struct Word { const char* name; s32 value; } Word;
@@ -276,7 +285,7 @@ static const char* Finish(ModShip* s)
             return "the model's name may only have small letters, digits and _";
     const char last = s->model[strlen(s->model) - 1];
     if (last >= '0' && last <= '9')
-        return "the model's name may not end in a digit: the hangar takes that for the number of a copy";
+        return "the model's name may not end in a digit";       // the hangar takes that for the number of a copy
     const ScaledThrottle* k = &s->throttle;
     if (!(k->minSpeed <= k->cruise && k->cruise <= k->maxSpeed))
         return "speed_min, speed_cruise and speed_max have to go up";
@@ -293,7 +302,9 @@ static const char* Finish(ModShip* s)
     if (s->code[0]) {
         const char* wrong = FindCode(s);
         if (wrong) {
-            re_Log("mods: %s: the passcode %s cannot be used, the ship is always there: %s\n", s->file, s->code, wrong);
+            char text[160];
+            snprintf(text, sizeof text, "the passcode %s cannot be used: %s. The ship is always there", s->code, wrong);
+            Problem(s->file, text);
             s->code[0] = 0;
         }
     }
@@ -318,7 +329,9 @@ static void __attribute__((unused)) LoadShip(const char* folder)
     if (text == NULL)
         return;                 // a mod without a ship
     if (s_numShips == MOD_SHIPS_MAX) {
-        re_Log("mods: %s left out, there is room for %d ships\n", path, MOD_SHIPS_MAX);
+        char full[64];
+        snprintf(full, sizeof full, "left out: there is room for %d ships", MOD_SHIPS_MAX);
+        Problem(path, full);
         free(text);
         return;
     }
@@ -353,8 +366,11 @@ static void __attribute__((unused)) LoadShip(const char* folder)
         } else if (line[0]) {
             wrong = "this is neither a [section] nor a setting";
         }
-        if (wrong)
-            re_Log("mods: %s, line %u: %s\n", path, (unsigned)number, wrong);
+        if (wrong) {
+            char where[160];
+            snprintf(where, sizeof where, "ship.ini, line %u: %s", (unsigned)number, wrong);
+            Problem(path, where);
+        }
         line = next;
     }
     free(text);
@@ -362,7 +378,9 @@ static void __attribute__((unused)) LoadShip(const char* folder)
     if (wrong == NULL && HasModel(s->model))
         wrong = "another mod has a ship with a model of this name";
     if (wrong) {
-        re_Log("mods: %s left out: %s\n", path, wrong);
+        char left[160];
+        snprintf(left, sizeof left, "left out: %s", wrong);
+        Problem(path, left);
         return;
     }
     s_numShips++;
@@ -388,6 +406,50 @@ u32 modship_Count(void)
 }
 
 ModShip* modship_Get(u32 i) { return &s_ships[i]; }
+
+const ModShip* modship_OfFolder(const char* folder, u32* index)
+{
+    const size_t n = strlen(folder);
+    for (u32 i = 0; i < modship_Count(); i++)
+        if (_strnicmp(s_ships[i].file, folder, n) == 0 && s_ships[i].file[n] == '\\') {
+            *index = i;
+            return &s_ships[i];
+        }
+    return NULL;
+}
+
+bool modship_TitleIn(const char* folder, char* title, u32 titleSize)
+{
+    char path[MAX_PATH];
+    u32 size = 0;
+    char* text = snprintf(path, sizeof path, "%s\\ship.ini", folder) < (int)sizeof path ? (char*)ReadFileOf(path, &size) : NULL;
+    bool inShip = false, found = false;
+    for (char* line = text; line != NULL && !found;) {
+        char* next = strchr(line, '\n');
+        if (next)
+            *next++ = 0;
+        line[strcspn(line, ";")] = 0;
+        line = Trim(line);
+        char* equals = strchr(line, '=');
+        if (strstr(line, "[") && strchr(line, ']')) {
+            inShip = strstr(line, "[ship]") != NULL;
+        } else if (inShip && equals) {
+            *equals = 0;
+            const char* value = Trim(equals + 1);
+            found = _stricmp(Trim(line), "name") == 0 && value[0] != 0;
+            if (found)
+                snprintf(title, titleSize, "%s", value);
+        }
+        line = next;
+    }
+    free(text);
+    for (char* c = title; found && *c; c++)
+        if (*c >= 'a' && *c <= 'z')
+            *c -= 'a' - 'A';
+    return found;
+}
+
+bool modship_NeedsCode(const ModShip* s) { return s->cheat >= 0 && !CHEAT_ON(s->cheat); }
 
 bool modship_IsPackage(const char* package)
 {
@@ -485,9 +547,9 @@ bool modship_Usable(u32 i)
     char hmt[48], hob[48];
     snprintf(hmt, sizeof hmt, "%s_HMT", s->package);
     snprintf(hob, sizeof hob, "%s_HOB", s->package);
-    s->checked = 1;
     const char* wrong = "its package is not there";
     if (modship_ResourceExists(g_LevelResGroup, hmt) == 1 && modship_ResourceExists(g_LevelResGroup, hob) == 1) {
+        s->checked = 1;
         const u32 size = modship_ResourceSize(g_LevelResGroup, hob);
         u8* data = malloc(size);
         wrong = "its package cannot be read";
@@ -503,8 +565,11 @@ bool modship_Usable(u32 i)
             free(data);
         }
     }
-    if (wrong)
-        re_Log("mods: %s left out: %s\n", s->file, wrong);
+    if (wrong) {
+        char left[160];
+        snprintf(left, sizeof left, "left out: %s", wrong);
+        Problem(s->file, left);
+    }
     s->usable = wrong == NULL;
     return s->usable;
 }

@@ -10,10 +10,13 @@ mods\my_mod\data\my_mod\ship_HMT            the game has no such file: it is add
 
 `data` is the group of the files, `data` or `data2`. Upper and lower case do not matter.
 
-- To switch a mod off, put `_` in front of its folder's name, or take it out of `mods`.
+- The box "Mods" on the general page of the options leads to a list of them, with a check box for each: without the check mark a mod
+  stays off, from the next start of the game on (`ModsOff` in `rogue_re.ini`). The list also says what is wrong with a mod, or the
+  passcode of its ship; `rogue_re.log` has all of it.
+- A folder with `_` in front of its name is left alone, and is not in the list.
 - Where two mods have the same file, the one whose folder comes first in the alphabet wins. `rogue_re.log` says which files were taken
   and which were not.
-- `-mod <name>` loads only that mod, also one with `_` in front; `-nomods` loads none.
+- `-mod <name>` loads only that mod, also one that is off or has `_` in front; `-nomods` loads none.
 - The editor saves into `mods\editor`, so the game shows what was saved there. The editor itself uses only the mod it edits.
 - A whole archive (`DATA.HDR` and `DATA.DAT` in the mod's folder, File > Export archive in the editor) stands for all of the game's data.
   It is used with `-mod <name>` only.
@@ -27,7 +30,7 @@ The Blender add-on writes the first one for a new ship ([Making a ship in Blende
 One mod has one ship, and there can be 16 of them. A ship flies as the TIE Interceptor does, with its own numbers. What the file does
 not say is as with the TIE Fighter; only `name`, `package` and `model` have to be there. A `;` begins a comment.
 
-`rogue_re.log` tells which lines were wrong, and why a ship was left out.
+The mods page of the options says why a ship was left out, `rogue_re.log` also which lines were wrong.
 
 | Section | Setting | What it is |
 |---|---|---|

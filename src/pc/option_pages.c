@@ -393,6 +393,10 @@ s32 option_Set(s32 what, s32 value)
 
 const char* option_Help(const char* button)
 {
+#ifdef RE_MODS_PAGE
+    if (option_ModHelp(button))
+        return option_ModHelp(button);
+#endif
 #ifdef RE_ENHANCEMENTS
     if (strncmp(button, "passcode_", 9) == 0 && ((button[9] >= '1' && button[9] <= '4') || strcmp(button + 9, "select_box") == 0))
         return pad_IsSelected() ? "To remove a passcode: select it, then press X or SHIFT-DELETE." : NULL;
@@ -550,12 +554,13 @@ static const PageEdit s_audioEdits[] = {
 };
 
 // A box that shows a choice and goes on to the next on a click, as the video page's: name, x, y, width; fn: what a click runs.
-#define CHOICE_BOX(name, x, y, w, fn)                                                                                   \
+#define CHOICE_BOX(name, x, y, w, fn) CHOICE_BOX_TEXT(name, x, y, w, fn, "")
+#define CHOICE_BOX_TEXT(name, x, y, w, fn, text)                                                                             \
     "\t\tOBJECT " name "\n\t\t\tTEXT  1\n\t\t\t" x " " y " " w " 22\n\t\t\t254 159 354 159 354 259 254 259\n"           \
     "\t\t\t1 8209 0 0 0\n\t\t\t1 0 ff738200\n\t\t\tffb8ff00 0\n\t\t\t0 0 0 0\n\t\t\t\n\t\t\t\n\t\t\t\n"                \
     "   FCODE Object Code\n      FCSTART -----------------\n{\n   " fn "();\n}\n      FCEND -------------------\n"        \
     "\t\t\tTEXT\n\t\t\t\t514 ffff8080 ff00afff 5 5 5 5\n\t\t\t\t0 0 255 255 0\n\t\t\t\t\n\t\t\t\t\n\t\t\t\t0 0\n"           \
-    "\t\t\t   TSTART\n\n\t\t\t   TEND\n"
+    "\t\t\t   TSTART\n" text "\n\t\t\t   TEND\n"
 
 // The sound device, after s_audioEdits: a box (audiobox_3, button 20 of the keyboard navigation) right of the page's title,
 // above the check boxes. DisplayButtons shows and hides it with the other audioboxes.
@@ -884,9 +889,34 @@ static const PageEdit s_generalEdits[] = {
      "               select_passcode(current_passcode-1);\n            }\n"},
 };
 
+#ifdef RE_MODS_PAGE
+// The box that leads to the mods page (generalbox_10, button 20 of the keyboard navigation), under the check boxes.
+static const PageEdit s_modsButtonEdits[] = {
+    {"\tOBJLIST 63\n", "\tOBJLIST 64\n"},
+    {"\t\tOBJECT popup_cover_box\n", CHOICE_BOX_TEXT("generalbox_10", "297", "315", "165", "open_mods", "Mods") "\t\tOBJECT popup_cover_box\n"},
+    {"   make_rollers();\n",
+     "   make_rollers();\n   roller_registerRoller(\"generalbox_10\",\"generalbox_10\",\"generalbox_10\",\n"
+     "      global_rollover_plain_color,global_rollover_hilite_color);\n"},
+    {"// Main Enter Code\n",
+     "long open_mods()\n{\n   sou_SoundStart(138,127,64,0);\n   ViewGoto(\"rogue\\\\config\\\\\",\"mods.slb\",0);\n}\n\n// Main Enter Code\n"},
+    {"long NUM_NAV_BUTTONS = 20;", "long NUM_NAV_BUTTONS = 21;"},
+    {"      \"generalbox_5\"\n   };", "      \"generalbox_5\",\n      \"generalbox_10\"\n   };"},
+    {"16,17,18,19,0};", "16,17,18,19,20,0};"},
+    {"nav_move_1[4] = {19,2,10,0};", "nav_move_1[4] = {20,2,10,0};"},
+    {"nav_move_2[4] = {19,3,15,1};", "nav_move_2[4] = {20,3,15,1};"},
+    {"nav_move_3[4] = {19,4,15,2};", "nav_move_3[4] = {20,4,15,2};"},
+    {"nav_move_19[4] = {18,9,2,14};", "nav_move_19[4] = {18,9,20,14};\nlong nav_move_20[4] = {19,9,2,14};"},
+    {"nav_move_18,nav_move_19\n", "nav_move_18,nav_move_19,nav_move_20\n"},
+};
+#endif
+
 static char* EditGeneralPage(const char* file, u32 size)
 {
-    return option_EditText(option_PageText(file, size), s_generalEdits, sizeof s_generalEdits / sizeof *s_generalEdits, "general");
+    char* text = option_EditText(option_PageText(file, size), s_generalEdits, sizeof s_generalEdits / sizeof *s_generalEdits, "general");
+#ifdef RE_MODS_PAGE
+    text = option_EditText(text, s_modsButtonEdits, sizeof s_modsButtonEdits / sizeof *s_modsButtonEdits, "general");
+#endif
+    return text;
 }
 #endif
 
@@ -989,6 +1019,16 @@ static char* EditLogin(const char* file, u32 size)
 }
 #endif
 
+// The mods page is made of the audio page.
+const char* option_ViewFile(const char* name)
+{
+#ifdef RE_MODS_PAGE
+    if (lstrcmpiA(name, "mods.slb") == 0)
+        return "audio_P.slb";
+#endif
+    return name;
+}
+
 void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
 {
     char* (*edit)(const char* file, u32 size) = NULL;
@@ -1003,6 +1043,10 @@ void* option_PatchView(const char* name, void* f, StdFileVtbl* io)
         edit = EditJoystickPage;
     if (lstrcmpiA(name, "general_P.slb") == 0 || lstrcmpiA(name, "general.slb") == 0)
         edit = EditGeneralPage;
+#ifdef RE_MODS_PAGE
+    if (lstrcmpiA(name, "mods.slb") == 0)
+        edit = mods_EditPage;
+#endif
 #endif
 #if defined(RE_FIXES) || defined(RE_ENHANCEMENTS)
     if (lstrcmpiA(name, "overlay.slb") == 0)

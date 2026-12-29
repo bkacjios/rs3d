@@ -50,6 +50,9 @@ enum {
 u32 modship_Count(void);
 ModShip* modship_Get(u32 i);
 const ModShip* modship_ByModel(const char* model);      // NULL none
+const ModShip* modship_OfFolder(const char* folder, u32* i);   // "mods\\<name>"; NULL: it brings none, or it was left out
+bool modship_TitleIn(const char* folder, char* title, u32 size); // the name that its ship.ini says, also of one that is not loaded
+bool modship_NeedsCode(const ModShip* s);              // the pilot has not entered its passcode
 bool modship_IsPackage(const char* package);           // of the model of one of them
 const char* modship_Code(u32 i);        // the i-th passcode that only the mods know, "" none
 bool modship_Usable(u32 i);             // the model is there and has what the ship needs. The game's data has to be open
