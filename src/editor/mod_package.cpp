@@ -610,10 +610,11 @@ Import OpenPackage(const std::string& path)
             in.wrong = "it has a program in it, which a mod never needs: " + f.name;
             return in;
         }
-        useful |= low == "ship.ini" || low.compare(0, 5, "data/") == 0 || low.compare(0, 6, "data2/") == 0;
+        useful |= low == "ship.ini" || low.compare(0, 5, "data/") == 0 || low.compare(0, 6, "data2/") == 0 ||
+                  (low.compare(0, 7, "speech/") == 0 && low.size() > 4 && low.compare(low.size() - 4, 4, ".wav") == 0);
     }
     if (!useful)
-        in.wrong = "it has neither a ship.ini nor a folder \"data\": this is not a mod";
+        in.wrong = "it has neither a ship.ini nor a folder \"data\" or \"speech\": this is not a mod";
     for (const std::string& m : assets::ModFolders())
         in.there |= Lower(m) == Lower(in.folder);
     return in;

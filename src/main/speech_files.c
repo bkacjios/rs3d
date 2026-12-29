@@ -101,6 +101,32 @@ static uint32_t List(const char* folder, char (**names)[MAX_PATH])
     return n;
 }
 
+// What a file of the folder "speech" is for by its name, -1 nothing.
+static int32_t IdOf(const char* name)
+{
+    char* end;
+    const long entry = strtol(name, &end, 10);
+    if (name[0] >= '0' && name[0] <= '9' && *end == '.' && entry < SPEECH_NABOO)
+        return (int32_t)entry;
+    if (_strnicmp(name, "naboo_", 6) == 0 && name[6] >= '1' && name[6] <= '0' + SPEECH_LINES_MAX && name[7] == '.')
+        return SPEECH_NABOO + name[6] - '1';
+    return -1;
+}
+
+uint32_t speechfiles_CountIn(const char* root)
+{
+    char folder[MAX_PATH];
+    if (snprintf(folder, sizeof folder, "%s\\speech", root) >= (int)sizeof folder)
+        return 0;
+    char (*names)[MAX_PATH];
+    const uint32_t n = List(folder, &names);
+    uint32_t count = 0;
+    for (uint32_t i = 0; i < n; i++)
+        count += IdOf(names[i]) >= 0;
+    free(names);
+    return count;
+}
+
 static void FindSpeech(const char* root)
 {
     char folder[MAX_PATH], path[MAX_PATH + 8];
@@ -109,12 +135,9 @@ static void FindSpeech(const char* root)
     char (*names)[MAX_PATH];
     const uint32_t n = List(folder, &names);
     for (uint32_t i = 0; i < n; i++) {
-        char* end;
-        const long entry = strtol(names[i], &end, 10);
-        if (names[i][0] >= '0' && names[i][0] <= '9' && *end == '.' && entry < SPEECH_NABOO) {
-            Add((int32_t)entry, folder, names[i]);
-        } else if (_strnicmp(names[i], "naboo_", 6) == 0 && names[i][6] >= '1' && names[i][6] <= '0' + SPEECH_LINES_MAX && names[i][7] == '.') {
-            Add(SPEECH_NABOO + names[i][6] - '1', folder, names[i]);
+        const int32_t id = IdOf(names[i]);
+        if (id >= 0) {
+            Add(id, folder, names[i]);
         } else {
             snprintf(path, sizeof path, "%s\\%s", folder, names[i]);
             Problem(path, "it has to have the number of a line as its name");

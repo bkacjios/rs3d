@@ -10,7 +10,11 @@
 #include <string.h>
 #include "re/hook.h"
 #include "re/mods.h"
+#include "craft/craft_ctrl.h"
+#include "craft/craft_fire.h"
 #include "craft/mod_ships.h"
+#include "main/game.h"
+#include "main/speech_files.h"
 #include "pc/option_pages.h"
 #include "Libs/insane/source/clami/value.h"
 
@@ -51,6 +55,27 @@ static int IsWrong(int i)
     return mods_IsLoaded(mods_Name(i)) && !mods_IsOff(mods_Name(i)) && mods_ProblemOf(mods_Name(i), &count) != NULL;
 }
 
+// "Ship with bombs, on Y-wing missions. Unlocked by BOMBSAWAY": two lines of the page have room for it.
+static void DescribeShip(const ModShip* s, char* out, size_t size)
+{
+    static const struct { int weapon; const char* name; } weapons[] = {{SECONDARY_MISSILE, "missiles"}, {SECONDARY_HOMING_MISSILE, "seeker missiles"},
+        {SECONDARY_BOMB, "bombs"}, {SECONDARY_TORPEDO, "torpedoes"}, {SECONDARY_HOMING_TORPEDO, "seeker torpedoes"},
+        {SECONDARY_CLUSTER, "cluster missiles"}, {SECONDARY_HOMING_CLUSTER, "seeker cluster missiles"}};
+    static const struct { u32 craft; const char* name; } missions[] = {{CRAFTBIT_XWING, "X-wing"}, {CRAFTBIT_YWING, "Y-wing"},
+        {CRAFTBIT_AWING, "A-wing"}, {CRAFTBIT_VWING, "V-wing"}, {CRAFTBIT_TIE, "TIE Interceptor"}, {CRAFTBIT_NABOO, "Naboo Starfighter"}};
+    const char *special = s->throttle.burst > 0.0f ? "a speed burst" : NULL, *where = NULL;
+    for (size_t i = 0; i < sizeof weapons / sizeof weapons[0]; i++)
+        if (s->v.secondary == weapons[i].weapon)
+            special = weapons[i].name;
+    for (size_t i = 0; i < sizeof missions / sizeof missions[0]; i++)
+        if (s->missions == missions[i].craft)
+            where = missions[i].name;
+    snprintf(out, size, "Ship%s%s%s%s%s%s%s", special ? " with " : "", special ? special : "", special && where ? "," : "", where ? " on " : "",
+             where ? where : "", where ? " missions." : ".", !s->code[0] ? "" : modship_NeedsCode(s) ? " Passcode: " : " Unlocked by ");
+    const size_t n = strlen(out);
+    snprintf(out + n, size - n, "%s", s->code);
+}
+
 static const char* StateOf(int i)
 {
     static char state[ROWS][240];
@@ -72,15 +97,17 @@ static const char* StateOf(int i)
         modship_Usable(ship);           // looks at its model; the shell has the game's data open
     int count;
     const char* problem = mods_ProblemOf(name, &count);
-    const int files = mods_FileCount(name);
+    const int files = mods_FileCount(name), lines = (int)speechfiles_CountIn(RootOf(i));
     if (problem && count > 1)
         snprintf(out, size, "%s (and %d more in rogue_re.log)", problem, count - 1);
     else if (problem)
         snprintf(out, size, "%s", problem);
-    else if (s && modship_NeedsCode(s))
-        snprintf(out, size, "A ship. Its passcode: %s", s->code);
     else if (s)
-        snprintf(out, size, "A ship");
+        DescribeShip(s, out, size);
+    else if (files && lines)
+        snprintf(out, size, "%d file%s and %d voice line%s", files, files == 1 ? "" : "s", lines, lines == 1 ? "" : "s");
+    else if (lines)
+        snprintf(out, size, lines == 1 ? "%d voice line" : "%d voice lines", lines);
     else if (files)
         snprintf(out, size, files == 1 ? "%d file" : "%d files", files);
     else

@@ -12,6 +12,7 @@
 enum { SPEECH_LINES_MAX = 4, SPEECH_NABOO = 0x400, SPEECH_SHIPS = 0x410 };      // + number of the ship (craft/mod_ships.h) * SPEECH_LINES_MAX
 
 void speechfiles_Find(void);            // looks which there are
+uint32_t speechfiles_CountIn(const char* root);      // voice lines in the folder "speech" of a mod ("mods\\<name>") that the game can use
 void speechfiles_Free(void);            // nothing may play any more
 // The sound for an entry of the game's bank, or for one of the ids above. False: no mod has one, or it cannot be read.
 bool speechfiles_Get(int32_t entryOrId, const int16_t** pcm, uint32_t* samples, uint32_t* rate);
