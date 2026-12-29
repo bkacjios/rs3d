@@ -208,7 +208,7 @@ RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 
 #ifdef RE_ENHANCEMENTS
 // ---- ships that are not in the original (craft/tie_variants.h) ----
-// Each is there with its passcode (tie_ShipsFor) and has a place (HANGAR_PLACE_*, s_places). The places beside the interceptor are
+// Each stands there with its passcode, and can be chosen where its missions are (tie_ShipsFor). It has a place (HANGAR_PLACE_*, s_places). The places beside the interceptor are
 // reached from the Falcon with up, and left and right go between them (s_tieRow). The others are stops on the camera's way round the
 // hangar (Hangar_NextSel); for those that are not beside that way, the camera leaves it (Hangar_LeaveRound). Ships that have the same place
 // take turns there: down and up at a stop, up beside the interceptor. The original's ship comes first.
@@ -280,7 +280,8 @@ static f32 s_shipOut[HANGAR_SHIPS_MAX];                 // how far each is on it
 static StaticActor s_shipActor[HANGAR_SHIPS_MAX];
 static u16 s_shipEntry[HANGAR_SHIPS_MAX];
 static f32 s_shipLightY[HANGAR_SHIPS_MAX];
-static u32 s_shipsHere;                 // tie_ShipsFor the level
+static u32 s_shipsHere;                 // those that stand there, 1 << variant: unlocked, on every level, as the original's
+static u32 s_shipsFly;                  // tie_ShipsFor the level: of these, those that can be chosen
 enum { NUM_ROWS = 3 };
 static u8  s_tieRow;                    // in s_rows, the place beside the interceptor that is looked at
 static const u8 s_rows[NUM_ROWS] = {HANGAR_PLACE_INTERCEPTOR, HANGAR_PLACE_INTERCEPTOR_LEFT, HANGAR_PLACE_INTERCEPTOR_RIGHT};
@@ -334,6 +335,7 @@ static u32 Hangar_PlaceOf(u32 sel)
 }
 
 static bool Hangar_ShipHere(const HangarShip* ship) { return (s_shipsHere >> ship->variant & 1) != 0; }
+static bool Hangar_ShipFlies(const HangarShip* ship) { return (s_shipsFly >> ship->variant & 1) != 0; }
 static const HangarShip* Hangar_ShipAt(u32 sel) { return s_onPlace[Hangar_PlaceOf(sel)]; }      // NULL the original's
 static u8 Hangar_EntryOf(u32 sel) { const HangarShip* s = Hangar_ShipAt(sel); return s ? (u8)s_shipEntry[s - s_ships] : g_HangarCraftMap[sel]; }
 static u8 Hangar_CraftOf(u32 sel) { return Hangar_ShipAt(sel) ? Hangar_ShipAt(sel)->craft : g_HangarCraftLabel[sel]; }
@@ -457,7 +459,11 @@ static void Hangar_PlaceShips(void)
     memset(s_view, 0, sizeof s_view);
     for (u32 p = 0; p < HANGAR_PLACES; p++) {
         const HangarShip* list[1 + HANGAR_SHIPS_MAX];
-        s_onPlace[p] = Hangar_ShipsOn(p, list) ? list[0] : NULL;
+        const u32 n = Hangar_ShipsOn(p, list);
+        s_onPlace[p] = n ? list[0] : NULL;
+        for (u32 i = 0; i < n && s_onPlace[p] && !Hangar_ShipFlies(s_onPlace[p]); i++)      // one that can be chosen comes first
+            if (list[i] && Hangar_ShipFlies(list[i]))
+                s_onPlace[p] = list[i];
     }
 }
 
@@ -472,7 +478,11 @@ static u8 Hangar_NextRow(u32 row, u32 step)     // the same one if it is alone
     return (u8)row;
 }
 static bool Hangar_IsFalconStop(u32 sel) { return sel < SEL_TIE && g_HangarCraftLabel[sel] == CRAFT_FALCON; }
-static bool Hangar_MayFly(u32 sel) { return Hangar_ShipAt(sel) != NULL || (g_HangarCraftMask >> g_HangarCraftLabel[sel] & 1) != 0; }
+static bool Hangar_MayFly(u32 sel)
+{
+    const HangarShip* ship = Hangar_ShipAt(sel);
+    return ship ? Hangar_ShipFlies(ship) : (g_HangarCraftMask >> g_HangarCraftLabel[sel] & 1) != 0;
+}
 // Stops that are passed over. The Falcon's is not when a TIE is behind it, as the way there is from it, or another ship is there too.
 static bool Hangar_Skips(u32 sel)
 {
@@ -1909,7 +1919,11 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     g_HangarFalconOpen = (Level_GetCraftMask(index) & CRAFTBIT_FALCON) != 0;
     g_HangarOptionA = (Level_GetCraftMask(index) & CRAFTBIT_TIE) != 0;
 #ifdef RE_ENHANCEMENTS
-    s_shipsHere = tie_ShipsFor(index);
+    // Unlocked, it stands there on every level, as the other ships do; the original leaves it out where it cannot be chosen.
+    if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_TIE)) || (g_GameInfo.cheatFlags & (CTRLF_TIE | CTRLF_ALL_CRAFT)))
+        g_HangarOptionA = 1;
+    s_shipsHere = modship_Here(~0u);
+    s_shipsFly = tie_ShipsFor(index);
     s_tieRow = 0;
 #endif
 #ifdef RE_V10

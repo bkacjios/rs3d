@@ -42,7 +42,7 @@ The mods page of the options says why a ship was left out, `rogue_re.log` also w
 | | `package` | the model's two files without `_HMT` and `_HOB`, `imp_stuff/tieadvanced` for `data\imp_stuff\tieadvanced_HMT` |
 | | `model` | the model's name in the package: up to 15 small letters, digits and `_`, no digit at the end. A new model needs a name that no model of the game has |
 | | `code` | the passcode that unlocks it, a word of your own: up to 10 letters A to Z and spaces. Without one the ship is always there. Ships with the same code are unlocked together; one of the game's codes ([Passcodes](passcodes.md)) does both |
-| | `missions` | it goes where this one may: `xwing`, `ywing`, `awing`, `vwing`, `tie`, `naboo` |
+| | `missions` | it can be chosen where this one may go, and only stands in the hangar on the other missions: `xwing`, `ywing`, `awing`, `vwing`, `tie`, `naboo` |
 | | `cutscene_like` | the model of the game whose sound and shadow it has in the cutscenes, `tie_bomber`; for a model of the game its own name |
 | | `base` | the ship of the game that it is made of: `tie`, or `naboo` with that one's guns and cockpit. `naboo` cannot have `bombs` or a `burst` |
 | | `pilot_pictures` | the names of two pictures in the model, a pilot from the front and from the side, that are only stand-ins: the game puts the X-wing's pilot there from its own data. They have to be of the same size and kind as those |

@@ -9,7 +9,7 @@ to fly. It is for Blender 4.2 and later, tried with 5.3. What a mod can set besi
 3. Add > Rogue Squadron 3D ship points, and move the points to their places.
 4. File > Export > Rogue Squadron 3D ship. Open the game's `mods` folder and type the mod's name, as `my_ship`: up to 15 small letters, digits
    and `_`, no digit at the end.
-5. Start the game. The ship stands in the hangar on the missions where the TIE Interceptor may go. `mods\my_ship\ship.ini` has its name,
+5. Start the game. The ship stands in the hangar, and can be chosen on the missions where the TIE Interceptor may go. `mods\my_ship\ship.ini` has its name,
    guns, speed and the rest: change it there. Exporting again leaves that file as it is.
 
 If something cannot be exported, Blender says what, and nothing is written. If the ship is not in the hangar, `rogue_re.log` says why.
