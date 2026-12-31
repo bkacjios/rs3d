@@ -182,6 +182,22 @@ key of Android's tools; a release has its own (`tools/android/make_apk.py`), so 
 `.bin`/`.cue` pair) with version 1.2, and copies the files into its own storage. `tests/android/disc.sh IMAGE.iso` compares the app's
 reader of such images with `bsdtar`.
 
+## Nintendo 3DS
+
+For a New 3DS with custom firmware. Needs devkitPro with devkitARM and libctru, `rsvg-convert`, and `makerom`
+([Project_CTR](https://github.com/3DSGuy/Project_CTR)) for the `.cia`.
+
+```sh
+cmake -S . -B build-3ds -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/armv6-3ds.cmake -DRE_ORIGINAL_EXE=none -DMAKEROM=<makerom>
+cmake --build build-3ds                 # -> build-3ds/rogue_squadron.cia
+```
+
+Copy `BUNDLE.000` to `BUNDLE.003`, `DATA` and `ROGUE SQUADRON.EXE` to `3ds/rogue_squadron` on the SD card; built with the EXE's path
+in place of `none`, it is not needed there. It draws with [CitroGX](https://github.com/EstebanPdN/CitroGX), which the build changes with
+`tools/3ds/citrogx-stereo.patch` for a picture for each eye. `-DRE_3DS=ON` with `cmake/i686-linux.cmake` runs the same renderer on a
+computer, with `RE_3DS_SHOTS=FOLDER` for pictures and `RE_3DS_SLIDER=1` for 3D. `-DRE_3DS_DEBUG=ON` opens port 5555 in the game for
+`tools/3ds/debug.py` (logs, screenshots, updates), without a password: only for one's own console.
+
 ## Build options
 
 | Option | Default | What it does |

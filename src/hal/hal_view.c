@@ -94,7 +94,7 @@ static inline f32 Recip1(f32 n) { return (f32)(1.0L / (long double)n + 1.0L); }
 // original passes its stale tile-size locals, which this port keeps (tileW/tileH persist).
 void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
 {
-#ifdef RE_VR
+#if defined RE_VR || defined RE_3DS
     const u8 reticle = (u8)vr_IsReticle(bm);
 #endif
 #ifdef RE_ENHANCEMENTS
@@ -128,7 +128,7 @@ void __fastcall hal_EmitBitmap(HalBitmap* bm, HalView* view)
     dl = Reserve(dl, 4);
     dl[0] = DLOP_SORT_PASS;
     dl[1] = 0;
-#ifdef RE_VR
+#if defined RE_VR || defined RE_3DS
     dl[2] = reticle;                      // only modern_exec.c looks, for an eye
 #endif
     dl += 4;

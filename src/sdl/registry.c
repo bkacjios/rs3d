@@ -8,6 +8,9 @@
 #define RE_REAL_REGISTRY
 #include <windows.h>
 #include <ctype.h>
+#ifdef __3DS__
+#include <unistd.h>
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -91,6 +94,10 @@ static void Load(void)   // s_lock held
         Put(s_gameKey, installed[i][0], REG_SZ, installed[i][1], (DWORD)strlen(installed[i][1]) + 1);
 
     FILE* f = fopen(INI, "r");
+#ifdef __3DS__
+    if (!f)
+        f = fopen(INI ".new", "r");       // switched off in the middle of Replace
+#endif
 #ifdef _WIN32
     if (!f) {
         ImportKey(HKEY_LOCAL_MACHINE, strchr(s_gameKey, '\\') + 1, s_gameKey);
@@ -140,6 +147,9 @@ static int Replace(const char* from, const char* to)
 #ifdef _WIN32
     return SDL_RenamePath(from, to);
 #else
+#ifdef __3DS__
+    unlink(to);          // its rename replaces nothing. Without `to` Load takes the new one.
+#endif
     return rename(from, to) == 0;
 #endif
 }

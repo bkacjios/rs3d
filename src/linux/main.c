@@ -14,6 +14,9 @@
 
 #include "linux/sdl_window.h"
 #include "sdl/find_game.h"
+#ifdef __3DS__
+#include "n3ds/n3ds_sys.h"
+#endif
 
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdLine, int show);
 
@@ -48,6 +51,10 @@ static int Run(int argc, char** argv)
 {
 #ifdef __ANDROID__
     SetUpAndroid();
+#endif
+#ifdef __3DS__
+    if (!n3ds_SetUp())
+        return 1;
 #endif
 #ifdef RE_NO_ORIGINAL
     if (!re_FindGame())
@@ -103,6 +110,9 @@ static int Run(int argc, char** argv)
 
     if (!linux_InitWindows())
         return 1;
+#ifdef __3DS__
+    n3ds_DebugStart();
+#endif
     const int code = WinMain((HINSTANCE)0x400000, NULL, args, 1);
     ExitProcess((UINT)code);
 }

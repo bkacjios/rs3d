@@ -107,6 +107,7 @@ typedef struct ModernDraw {
     u8  clipSpace;            // the vertices are in clip space (vs_game.sc), not in pixels
     u8  shadowed;             // ray-traced sun shadows of group (shadowed & 0x7f) - 1 fall on it (modern_rt.c); 0 none;
                               // 0x80: it is terrain, which other terrain does not shadow
+    u8  far;                  // RE_3DS: a flat picture that is aimed at something far away
     u8  shiny;                // highlights and reflections (ModernOptions.reflections): 1 lit per pixel, 2 metal with its
                               // light painted in
     f32 up[3];                // shiny: the world's up in view space
@@ -136,7 +137,7 @@ enum { MODERN_LIGHT_ROWS = 1024 };        // sets of lights in a frame; beyond t
 enum { MODERN_RT_MAX_TRIS = 0x20000, MODERN_RT_WIDTH = 2048, MODERN_RT_TEXELS = MODERN_RT_WIDTH * 512, MODERN_RT_GROUPS = 8 };
 // Lighting "dynamic": the shadow map of one group, the level's. MODERN_SUN_TILES squares, each around the eye and wider than
 // the one before, 2 x 2 in one picture.
-#ifdef RE_S30
+#ifdef RE_SMALL
 enum { MODERN_SUN_TILES = 2, MODERN_SUN_TILE = 512 };   // s30/s30_dev.c: a picture each
 #else
 enum { MODERN_SUN_TILES = 4, MODERN_SUN_TILE = 1536 };
@@ -169,7 +170,7 @@ typedef struct ModernRt {
     f32 sunAxes[12];                   // view space -> x, y across the map, z toward the sun
     f32 sunTiles[MODERN_SUN_TILES][4]; // middle x, y, half the side, the side of a texel
     f32 sunDepth[2];                   // the least and the greatest z
-#ifdef RE_S30
+#ifdef RE_SMALL
     f32 sunLens[3];                    // the terrain's clip space x, y, w -> view space x, y, z
 #endif
     // Not only for the ray tracing: what the frame's post passes need (modern_dev.c's Shade).

@@ -6,7 +6,7 @@ Linux, and on the Steam Deck.
 
 You need your own copy of the game. The repository holds no game data, and the builds take it from your copy.
 
-**[Downloads](https://github.com/bkacjios/rs3d/releases)** for Windows, Linux with the Steam Deck, Android, and Macs with an Apple chip (not yet played on one): they have no game data in
+**[Downloads](https://github.com/bkacjios/rs3d/releases)** for Windows, Linux with the Steam Deck, Android, the New Nintendo 3DS, and Macs with an Apple chip (not yet played on one): they have no game data in
 them either and look for your copy when they start. "Nightly" is the newest state of the source.
 
 **[Documentation in the wiki](https://github.com/bkacjios/rs3d/wiki)**: building, running, passcodes, the level editor, the
@@ -23,6 +23,7 @@ Nintendo 64 version and how the engine works.
   better lighting and fog (`RE_MODERN_RENDERER`).
 - **Native Linux** and a one-file **AppImage** for the Steam Deck.
 - An **Android** app, with controls on the screen or a gamepad.
+- **New Nintendo 3DS**, in 3D.
 - **A level editor** with a model animator, and playback of the game's sounds, songs, voice lines and pictures.
 - **Other versions in the same source**: the first release, 1.0 (`RE_V10`), and the Nintendo 64 release's game code where it
   differs (`RE_N64`).

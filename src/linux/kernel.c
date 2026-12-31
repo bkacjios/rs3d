@@ -4,11 +4,17 @@
 #if defined(__GLIBC__) || defined(__APPLE__)
 #include <execinfo.h>
 #endif
+#include <stdlib.h>
+#ifdef __3DS__
+#include "n3ds/n3ds_sys.h"
+#include "n3ds/threads.h"
+#else
 #include <pthread.h>
 #include <sched.h>
 #include <signal.h>
-#include <stdlib.h>
-#ifdef __APPLE__
+#endif
+#ifdef __3DS__
+#elif defined __APPLE__
 #include <mach/mach.h>
 #include <mach/mach_vm.h>
 #include <sys/sysctl.h>
@@ -57,11 +63,15 @@ typedef struct Waiter {
 enum { MAX_HANDLES = 4096, MAX_WAIT = 256 };
 static Object* s_handles[MAX_HANDLES];
 static Waiter* s_waiters;
+#ifdef __3DS__
+#undef PTHREAD_MUTEX_INITIALIZER
+#define PTHREAD_MUTEX_INITIALIZER {1}   // as LightLock_Init leaves it
+#endif
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
 static __thread Object* t_self;
 static __thread DWORD t_lastError;
 
-#ifdef __ANDROID__   // it has no pthread_cancel: TerminateThread leaves a mark that the thread finds when it waits
+#if defined __ANDROID__ || defined __3DS__   // no pthread_cancel: TerminateThread leaves a mark that the thread finds when it waits
 #define END_IF_TERMINATED() ((void)(t_self && t_self->terminated ? (pthread_exit(NULL), 0) : 0))
 #else
 #define END_IF_TERMINATED() ((void)0)
@@ -70,7 +80,16 @@ static __thread DWORD t_lastError;
 DWORD WINAPI GetLastError(void) { return t_lastError; }
 void WINAPI SetLastError(DWORD error) { t_lastError = error; }
 
-#ifdef __APPLE__
+#ifdef __3DS__
+static void InitCond(pthread_cond_t* c) { CondVar_Init(&c->var); }
+static int WaitUntil(pthread_cond_t* c, pthread_mutex_t* m, const struct timespec* until)
+{
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const int64_t ns = ((int64_t)until->tv_sec - now.tv_sec) * 1000000000 + until->tv_nsec - now.tv_nsec;
+    return n3ds_WaitFor(c, m, ns) ? ETIMEDOUT : 0;
+}
+#elif defined __APPLE__
 // Its condition variables wait by the time of day or for a length of time, not by the monotonic clock.
 static void InitCond(pthread_cond_t* c) { pthread_cond_init(c, NULL); }
 static int WaitUntil(pthread_cond_t* c, pthread_mutex_t* m, const struct timespec* until)
@@ -367,7 +386,7 @@ DWORD WINAPI WaitForMultipleObjects(DWORD count, const HANDLE* handles, BOOL all
     if (count == 0 || count > 64)   // the limit of Windows
         return WAIT_FAILED;
     Object* objects[64];
-    Waiter w = {NULL, objects, 0, {{0}}};
+    Waiter w = {.objects = objects};
     volatile DWORD result = WAIT_FAILED;
     pthread_mutex_lock(&s_lock);
     for (DWORD i = 0; i < count; i++)
@@ -419,7 +438,37 @@ DWORD WINAPI WaitForSingleObject(HANDLE h, DWORD ms) { return WaitForMultipleObj
 
 // ---- critical sections ----
 
-#ifdef RE_64
+#ifdef __3DS__
+// Threads of the same priority do not share the processor: one that does not wait keeps the others from running. The game's own
+// loop is such a one in the menus. It gets NORMAL (gsys_CreateThread), those that only wait for work come before it, and the
+// window thread, 0x30 from the start, before them: it answers the HOME button. A greater number is a lower priority.
+enum { N3DS_NORMAL = 0x34 };
+
+typedef struct Section { RecursiveLock lock; u32 ready; } Section;   // some are used without InitializeCriticalSection
+_Static_assert(sizeof(Section) <= sizeof(CRITICAL_SECTION), "it must fit in place of the critical section");
+
+void WINAPI InitializeCriticalSection(CRITICAL_SECTION* cs)
+{
+    Section* s = (Section*)cs;
+    RecursiveLock_Init(&s->lock);
+    __atomic_store_n(&s->ready, 1, __ATOMIC_RELEASE);
+}
+
+void WINAPI EnterCriticalSection(CRITICAL_SECTION* cs)
+{
+    Section* s = (Section*)cs;
+    if (!__atomic_load_n(&s->ready, __ATOMIC_ACQUIRE)) {
+        pthread_mutex_lock(&s_lock);
+        if (!s->ready)
+            InitializeCriticalSection(cs);
+        pthread_mutex_unlock(&s_lock);
+    }
+    RecursiveLock_Lock(&s->lock);
+}
+
+void WINAPI LeaveCriticalSection(CRITICAL_SECTION* cs) { RecursiveLock_Unlock(&((Section*)cs)->lock); }
+void WINAPI DeleteCriticalSection(CRITICAL_SECTION* cs) { memset(cs, 0, sizeof *cs); }
+#elif defined RE_64
 // A mutex is larger than the game's critical section, which holds its address instead: from the first use, since some are
 // used without InitializeCriticalSection.
 typedef struct Section { pthread_mutex_t* mutex; } Section;
@@ -504,10 +553,17 @@ static void Unlock(void* unused)
     pthread_mutex_unlock(&s_lock);
 }
 
+#ifdef __3DS__
+static void ThreadMain(void* arg)
+#else
 static void* ThreadMain(void* arg)
+#endif
 {
     Object* o = arg;
     t_self = o;
+#ifdef __3DS__
+    n3ds_CatchCrashes();
+#endif
     linux_SetFpu();
     pthread_cleanup_push(ThreadEnded, o);
     pthread_mutex_lock(&s_lock);
@@ -518,11 +574,14 @@ static void* ThreadMain(void* arg)
     pthread_cleanup_pop(1);
     o->fn(o->param);
     pthread_cleanup_pop(1);
+#ifndef __3DS__
     return NULL;
+#endif
 }
 
 // SuspendThread: the thread stops inside a signal handler. The signal is sent with s_lock held, so it never stops while it
 // holds that itself.
+#ifndef __3DS__          // there only a thread that has not started is suspended
 #ifdef __APPLE__         // no unnamed semaphores; a signal handler may write to a pipe
 static int s_stopped[2];
 static void InitStopped(void) { if (pipe(s_stopped) != 0) abort(); }
@@ -557,6 +616,7 @@ __attribute__((constructor)) static void InitSuspend(void)
     sigfillset(&a.sa_mask);
     sigaction(SIGNAL_SUSPEND, &a, NULL);
 }
+#endif
 
 HANDLE WINAPI CreateThread(void* security, size_t stack, LPTHREAD_START_ROUTINE fn, void* param, DWORD flags, DWORD* id)
 {
@@ -572,12 +632,17 @@ HANDLE WINAPI CreateThread(void* security, size_t stack, LPTHREAD_START_ROUTINE 
     if (id)
         *id = o->id;
     HANDLE h = NewHandle(o);
+#ifdef __3DS__
+    o->thread = threadCreate(ThreadMain, o, stack > 0x40000 ? stack : 0x40000, N3DS_NORMAL - 1, -2, true);
+    const int failed = !o->thread;
+#else
     pthread_attr_t a;
     pthread_attr_init(&a);
     pthread_attr_setdetachstate(&a, PTHREAD_CREATE_DETACHED);
     pthread_attr_setstacksize(&a, stack > 0x400000 ? stack : 0x400000);   // 1 MB on Windows; the libraries here need more
     const int failed = pthread_create(&o->thread, &a, ThreadMain, o);
     pthread_attr_destroy(&a);
+#endif
     if (failed) {
         CloseHandle(h);
         free(o);
@@ -594,9 +659,11 @@ DWORD WINAPI SuspendThread(HANDLE h)
     if (o && o->type == THREAD && o->count == 0 && o != t_self) {
         before = (DWORD)o->suspended++;
         if (before == 0 && o->started) {
+#ifndef __3DS__
             ForgetStopped();
             pthread_kill(o->thread, SIGNAL_SUSPEND);
             WaitStopped();
+#endif
         }
     }
     pthread_mutex_unlock(&s_lock);
@@ -611,11 +678,12 @@ DWORD WINAPI ResumeThread(HANDLE h)
     if (o && o->type == THREAD) {
         before = (DWORD)o->suspended;
         if (before && --o->suspended == 0 && o->count == 0) {
-            if (o->started) {
+#ifndef __3DS__
+            if (o->started)
                 pthread_kill(o->thread, SIGNAL_SUSPEND);
-            } else {
+            else
+#endif
                 pthread_cond_signal(&o->resume);
-            }
         }
     }
     pthread_mutex_unlock(&s_lock);
@@ -630,7 +698,7 @@ BOOL WINAPI TerminateThread(HANDLE h, DWORD code)
     Object* o = Find(h);
     const BOOL ok = o && o->type == THREAD;
     if (ok && o->count == 0)
-#ifdef __ANDROID__
+#if defined __ANDROID__ || defined __3DS__
     {
         o->terminated = 1;
         for (Waiter* w = s_waiters; w; w = w->next)     // each looks whether it is meant
@@ -643,14 +711,31 @@ BOOL WINAPI TerminateThread(HANDLE h, DWORD code)
     return ok;
 }
 
+#ifdef __3DS__
+BOOL WINAPI SetThreadPriority(HANDLE h, int priority)
+{
+    const s32 to = priority >= 15 ? 0x1a : priority <= -15 ? 0x3e : N3DS_NORMAL - priority;
+    if (h == (HANDLE)-2)
+        return R_SUCCEEDED(svcSetThreadPriority(CUR_THREAD_HANDLE, to));
+    pthread_mutex_lock(&s_lock);
+    Object* o = Find(h);
+    const BOOL ok = o && o->type == THREAD && o->count == 0 && R_SUCCEEDED(svcSetThreadPriority(threadGetHandle(o->thread), to));
+    pthread_mutex_unlock(&s_lock);
+    return ok;
+}
+#else
 // Real-time priorities need privileges on Linux, and the scheduler does well without them.
 BOOL WINAPI SetThreadPriority(HANDLE h, int priority) { (void)h, (void)priority; return TRUE; }
+#endif
 HANDLE WINAPI GetCurrentThread(void) { return (HANDLE)-2; }
 DWORD WINAPI GetCurrentThreadId(void) { return t_self ? t_self->id : 1; }
 
 void WINAPI Sleep(DWORD ms)
 {
     END_IF_TERMINATED();
+#ifdef __3DS__   // also for 0: the threads of the same priority do not run beside each other
+    svcSleepThread(ms == 0 ? 50000 : ms == INFINITE ? INT64_MAX : (s64)ms * 1000000);
+#else
     if (ms == INFINITE)
         for (;;)
             pause();
@@ -665,6 +750,7 @@ void WINAPI Sleep(DWORD ms)
     while (nanosleep(&left, &left) != 0 && errno == EINTR) {}
 #else
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR) {}
+#endif
 #endif
 }
 
@@ -835,6 +921,8 @@ void WINAPI GlobalMemoryStatus(MEMORYSTATUS* ms)
     mach_msg_type_number_t n = HOST_VM_INFO64_COUNT;
     if (host_statistics64(mach_host_self(), HOST_VM_INFO64, (host_info64_t)&vm, &n) == KERN_SUCCESS)
         avail = ((uint64_t)vm.free_count + vm.inactive_count) * vm_kernel_page_size;
+#elif defined __3DS__
+    const uint64_t total = osGetMemRegionSize(MEMREGION_APPLICATION), avail = osGetMemRegionFree(MEMREGION_APPLICATION);
 #else
     struct sysinfo si;
     sysinfo(&si);
@@ -891,9 +979,17 @@ BOOL WINAPI IsBadReadPtr(const void* p, uintptr_t size)
         if (mach_vm_read_overwrite(mach_task_self(), a, 1, (mach_vm_address_t)&c, &n) != KERN_SUCCESS || n != 1)
             return TRUE;
 #else
+#ifdef __3DS__
+        MemInfo about;
+        PageInfo page;
+        (void)c;
+        if (R_FAILED(svcQueryMemory(&about, &page, a)) || !(about.perm & MEMPERM_READ))
+            return TRUE;
+#else
         struct iovec to = {&c, 1}, from = {(void*)a, 1};
         if (process_vm_readv(getpid(), &to, 1, &from, 1, 0) != 1)
             return TRUE;
+#endif
 #endif
     }
     return FALSE;
@@ -904,6 +1000,11 @@ void WINAPI OutputDebugStringA(const char* text) { (void)text; }
 void WINAPI ExitProcess(UINT code)
 {
     fflush(NULL);
+#ifdef __3DS__
+    extern void n3ds_Exit(void);
+    (void)code;
+    n3ds_Exit();
+#endif
     _exit((int)code);   // without the libraries' clean-up: other threads are still using them
 }
 

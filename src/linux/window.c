@@ -36,6 +36,16 @@ static u32 s_head, s_count;
 static int s_quit, s_quitCode;
 static pthread_mutex_t s_lock = PTHREAD_MUTEX_INITIALIZER;
 
+#ifdef __3DS__
+#include "n3ds/n3ds.h"
+#include "n3ds/n3ds_sys.h"
+#endif
+#ifdef RE_3DS                             // the screen of the device, landscape
+enum { SMALL_WIDTH = 400, SMALL_HEIGHT = 240 };
+#elif defined RE_S30
+enum { SMALL_WIDTH = 480, SMALL_HEIGHT = 320 };
+#endif
+
 static int Push(UINT msg, WPARAM wParam, LPARAM lParam, Sent* sent)
 {
     pthread_mutex_lock(&s_lock);
@@ -178,7 +188,7 @@ int windowed_CanSwitchMode(void) { return 1; }
 
 void windowed_SetDisplay(int display)
 {
-#ifdef RE_S30
+#ifdef RE_SMALL
     (void)display;
     return;
 #endif
@@ -567,7 +577,7 @@ static void Event(const SDL_Event* e)
     case SDL_EVENT_WINDOW_MOUSE_LEAVE: s_cursorInside = 0; break;
     case SDL_EVENT_DISPLAY_ADDED:
     case SDL_EVENT_DISPLAY_REMOVED: CountDisplays(); break;
-#ifndef RE_S30   // the screen is ours alone: always in front
+#ifndef RE_SMALL   // the screen is ours alone: always in front
     case SDL_EVENT_WINDOW_FOCUS_GAINED: Focus(1); break;
     case SDL_EVENT_WINDOW_FOCUS_LOST: Focus(0); break;
     case SDL_EVENT_WINDOW_MINIMIZED: s_minimized = 1; break;
@@ -621,7 +631,13 @@ int WINAPI GetMessageA(MSG* msg, HWND w, UINT first, UINT last)
             return 0;
         }
         SDL_Event e;
+#ifdef __3DS__
+        if (!n3ds_Pump())                     // the player closed it from the HOME menu
+            ExitProcess(0);
+        if (SDL_WaitEventTimeout(&e, 8))
+#else
         if (SDL_WaitEventTimeout(&e, 100))
+#endif
             do
                 Event(&e);
             while (SDL_PollEvent(&e));
@@ -647,10 +663,18 @@ int linux_InitWindows(void)
 {
     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
     SDL_SetHint(SDL_HINT_VIDEO_WAYLAND_ALLOW_LIBDECOR, "1");
-#ifdef RE_S30
-    // The screen is s30/s30_kms.c's: SDL only for the gamepad, sound and events, with a window that is not shown.
+#ifdef RE_SMALL
+    // The screen is s30/s30_kms.c's or n3ds/n3ds_gx.cpp's: SDL only for the gamepad, sound and events, with a window that is not shown.
     SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy");
     SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");   // killall ends the game
+#ifdef __3DS__
+    // SDL's own mapping with L and R as the triggers, for ZL and ZR are hard to reach: brake and thrust.
+    // Without its crc SDL would take its own.
+    SDL_SetHint(SDL_HINT_GAMECONTROLLERCONFIG,
+                "000000004e696e74656e646f20334400,Nintendo 3DS,crc:3210,a:b1,b:b0,back:b2,dpdown:b7,dpleft:b5,dpright:b4,dpup:b6,"
+                "lefttrigger:b9,leftshoulder:b14,leftx:a0,lefty:a1,righttrigger:b8,rightshoulder:b15,rightx:a2,righty:a3,"
+                "start:b3,x:b11,y:b10,");
+#endif
 #endif
 #ifdef __ANDROID__
     SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");     // Escape
@@ -686,9 +710,9 @@ int linux_InitWindows(void)
         s_modes[s_modeCount++].hz = (int)(modes[i]->refresh_rate + 0.5f);
     }
     SDL_free(modes);
-#ifdef RE_S30
-    s_desktop.w = 480;   // s30_kms.c's screen, landscape
-    s_desktop.h = 320;
+#ifdef RE_SMALL
+    s_desktop.w = SMALL_WIDTH;
+    s_desktop.h = SMALL_HEIGHT;
     s_desktop.hz = 60;
     s_modeCount = 0;
     s_modes[s_modeCount++] = (typeof(s_desktop)){640, 480, 60};   // what the menus are drawn in
@@ -790,22 +814,22 @@ HWND WINAPI CreateWindowExA(DWORD exStyle, const char* cls, const char* title, D
         CountDisplays();
         u32 w = (u32)s_wantW, h = (u32)s_wantH;
         int maximized = 0;
-#ifdef RE_S30
-        w = 480;
-        h = 320;
+#ifdef RE_SMALL
+        w = SMALL_WIDTH;
+        h = SMALL_HEIGHT;
 #else
         modern_SavedWindow(&w, &h, &maximized);
 #endif
         s_wantW = (int)w;
         s_wantH = (int)h;
-#ifndef RE_S30
+#ifndef RE_SMALL
         SDL_SetWindowMinimumSize(s_window, 640, 480);
 #endif
         SizeWindow(NULL);
         if (maximized && !s_fullscreen)
             SDL_MaximizeWindow(s_window);
         UpdateSize();
-#ifdef RE_S30
+#ifdef RE_SMALL
         s_focus = 1;
 #endif
     }
@@ -869,7 +893,10 @@ int WINAPI MessageBoxA(HWND owner, const char* text, const char* title, UINT typ
     (void)owner, (void)type;
     fprintf(stderr, "%s: %s\n", title, text);
     re_Log("%s: %s", title, text);
-#ifndef RE_S30
+#ifdef __3DS__
+    n3ds_Message(text);
+#endif
+#ifndef RE_SMALL
     if (SDL_IsMainThread())
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, title, text, NULL);
 #endif
@@ -881,7 +908,7 @@ int WINAPI MessageBoxA(HWND owner, const char* text, const char* title, UINT typ
 
 int windowed_Enabled(void)
 {
-#ifdef RE_S30
+#ifdef RE_SMALL
     s_display = DISPLAY_WINDOW;   // the window is the screen: its size goes for the pictures (windowed_ClientSize)
     s_fullscreen = 0;
     return 1;

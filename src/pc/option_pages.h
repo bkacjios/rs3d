@@ -46,7 +46,7 @@ enum { OPTION_REFLECTIONS = 17 };                       // modern_options.c: 0 o
 enum { OPTION_PAD_DEVICE = 16 };                        // RE_ENHANCEMENTS, here: its text; set: the next pad
 enum { OPTION_KEYBOARD = 18 };                          // RE_ASK_FIELD: 0: no keyboard, 1: typed, 2: cancelled
 // No keyboard: the system asks for the text of a field; vr_keys.c in a headset (vr/vr.h: RE_VR)
-#if defined(RE_S30) || defined(__ANDROID__) || \
+#if defined(RE_S30) || defined(__3DS__) || defined(__ANDROID__) || \
     (defined(RE_64) && defined(RE_SDL) && defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER) && !defined(__APPLE__))
 #define RE_ASK_FIELD
 void keyboard_AskField(char* text, int max, int passcode);   // s30/s30_input.c, linux/android.c, vr/vr_keys.c

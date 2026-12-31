@@ -70,7 +70,12 @@ void vr_Submit(int world, f32 aspect);            // what was drawn into them (b
 #define vr_ShipCamera(on) ((void)0)
 #define vr_SetView(kind) ((void)0)
 #define vr_NoteView() ((void)0)
+#ifdef RE_3DS                                     // its 3D screen puts them far away as well (n3ds_dev.c)
+void vr_NoteReticle(void);
+int  vr_IsReticle(const HalBitmap* bitmap);
+#else
 #define vr_NoteReticle() ((void)0)
+#endif
 #define vr_Scene(view, kind) ((void)0)
 #define vr_SceneEnd(view) ((void)0)
 #define vr_ViewHeight(view) ((view)->height)

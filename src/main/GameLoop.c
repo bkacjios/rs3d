@@ -1110,6 +1110,7 @@ static void GameLoop_Editor(void)
 #endif
 
 #ifdef RE_ENHANCEMENTS
+#include "dx_glue/menu_scale.h"
 // RE_LEVEL=<n>: straight into mission n (1 to 19, as the front end counts them), with a new pilot's default controls in
 // memory (no pilot logs in, nothing is saved), past the front end and the opening. RE_LEVEL_INTRO=1 plays the mission's
 // cutscene first. When the mission ends it starts again; quitting it from the pause menu ends the program.
@@ -1130,6 +1131,7 @@ static int DirectLevel(void)
     else
         g_GameInfo.flags |= GAMEF_NO_INTRO;  // no cut scene before the mission
     g_Lives[0] = 3;
+    menuScale_EnterMission(&g_AppDescriptor.video.width, &g_AppDescriptor.video.height);   // as Frontend_Run ends
     re_Log("RE_LEVEL: mission %d, craft %d\n", n, g_GameInfo.craft);
     return 1;
 }

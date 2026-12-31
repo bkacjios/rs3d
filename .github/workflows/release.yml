@@ -97,6 +97,38 @@ jobs:
         with:
           name: android
           path: out/
+  n3ds:
+    runs-on: ubuntu-24.04
+    container: devkitpro/devkitarm
+    timeout-minutes: 60
+    steps:
+      - run: |
+          apt-get update -q
+          apt-get install -y -q git build-essential ninja-build python3 librsvg2-bin
+      - uses: actions/checkout@v5
+        with:
+          submodules: true
+      - name: makerom, which packs the .cia
+        run: |
+          git init -q /opt/ctr
+          cd /opt/ctr
+          git fetch -q --depth 1 https://github.com/3DSGuy/Project_CTR e8f5f529c54ff9b22a2491a480ffa69206bf7b19     # makerom-v0.19.0
+          git checkout -q FETCH_HEAD
+          make -C makerom deps > /dev/null
+          make -C makerom > /dev/null
+          makerom/bin/makerom -help 2>&1 | head -3 || true
+      - name: Build
+        run: |
+          git config --global --add safe.directory '*'
+          cmake -S . -B build-3ds -G Ninja -DCMAKE_TOOLCHAIN_FILE=cmake/armv6-3ds.cmake -DRE_ORIGINAL_EXE=none -DMAKEROM=/opt/ctr/makerom/bin/makerom
+          cmake --build build-3ds
+          mkdir out
+          cp build-3ds/rogue_squadron.cia out/Rogue_Squadron_3D-new3ds.cia
+          python3 tools/check_release.py out/* build-3ds/cia.elf     # the .cia is compressed
+      - uses: actions/upload-artifact@v7
+        with:
+          name: n3ds
+          path: out/
   mac:       # GitHub has few Macs and it can wait long for one: its file joins the others after they are published
     runs-on: macos-latest
     timeout-minutes: 40
@@ -129,7 +161,7 @@ jobs:
           name: mac
           path: out/
   publish:
-    needs: [pc, android]
+    needs: [pc, android, n3ds]
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
     runs-on: ubuntu-24.04
     permissions:
@@ -141,7 +173,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: out
-          pattern: '{pc-*,android}'
+          pattern: '{pc-*,android,n3ds}'
           merge-multiple: true
       - run: |
           rm -f out/*-debug.apk

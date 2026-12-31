@@ -20,6 +20,10 @@
 #define st_atim st_atimespec
 #endif
 
+#ifdef __3DS__
+#include "n3ds/n3ds_sys.h"
+#endif
+
 const char* linux_cdDir;
 static int s_drive = 3;   // current drive: A is 1
 
@@ -30,6 +34,10 @@ static int Append(char* out, const char* name, size_t n)
     if (len + n + 2 > LINUX_PATH)
         return 0;
     sprintf(out + len, "%s%.*s", len && out[len - 1] != '/' ? "/" : "", (int)n, name);
+#ifdef __3DS__           // the SD card does not mind upper and lower case, and each look at it takes time
+    if (n != 5 || strncasecmp(name, "Rogue", 5) != 0)
+        return 1;
+#endif
     if (access(out, F_OK) == 0)
         return 1;
     char* base = strrchr(out, '/');
@@ -67,12 +75,19 @@ void linux_FilePath(char* out, const char* path)
         snprintf(out, LINUX_PATH, "%s", linux_cdDir);
     else if (drive != 3 && drive != 4)
         strcpy(out, "./no such drive");
+    int exists = 1;           // below a folder that is not there, nothing is
     while (*path) {
         const size_t n = strcspn(path, "\\/");
         if (n && !(n == 1 && *path == '.')) {
             const size_t len = strlen(out);
-            if (!Append(out, path, n) && root && n == 5 && strncasecmp(path, "Rogue", 5) == 0)
-                out[len] = 0;
+            if (!exists)
+                snprintf(out + len, LINUX_PATH - len, "/%.*s", (int)n, path);
+            else if (!Append(out, path, n)) {
+                if (root && n == 5 && strncasecmp(path, "Rogue", 5) == 0)
+                    out[len] = 0;
+                else
+                    exists = 0;
+            }
             root = 0;
         }
         path += n;
@@ -93,6 +108,9 @@ HANDLE WINAPI CreateFileA(const char* path, DWORD access, DWORD share, void* sec
     (void)share, (void)security, (void)flags, (void)t;
     char p[LINUX_PATH];
     linux_FilePath(p, path);
+#ifdef __3DS__
+    n3ds_Note("CreateFile %s", p);
+#endif
     static const int how[] = {0, O_CREAT | O_EXCL, O_CREAT | O_TRUNC, 0, O_CREAT, O_TRUNC};
     const int mode = !(access & GENERIC_WRITE) ? O_RDONLY : access & GENERIC_READ ? O_RDWR : O_WRONLY;
     const int fd = open(p, mode | how[disposition] | O_CLOEXEC, 0666);
@@ -294,7 +312,12 @@ static FILE* OpenText(const char* path)
     FILE* in = fopen(path, "rb");
     if (!in)
         return NULL;
+#ifdef __3DS__           // no temporary files: in memory
+    struct stat st;
+    FILE* out = fmemopen(NULL, fstat(fileno(in), &st) == 0 ? (size_t)st.st_size + 1 : 0x10000, "w+");
+#else
     FILE* out = tmpfile();
+#endif
     for (int c; out && (c = getc(in)) != EOF && c != 0x1a;)
         if (c != '\r')
             putc(c, out);
@@ -304,16 +327,50 @@ static FILE* OpenText(const char* path)
     return out;
 }
 
+#ifdef __3DS__
+// The menus look for each picture as a file before they take it from a BUNDLE, in folders that a player does not have. To hear
+// that from the SD card takes 17 ms each time.
+static int InMissingFolder(const char* p)
+{
+    static struct { char name[32]; int missing; } seen[8];
+    const char* const name = p[0] == '.' && p[1] == '/' ? p + 2 : p;
+    const size_t n = strcspn(name, "/");
+    if (!name[n] || n >= sizeof seen->name)
+        return 0;
+    for (int i = 0; i < 8; i++) {
+        if (!seen[i].name[0]) {
+            char folder[LINUX_PATH];
+            snprintf(folder, sizeof folder, "%.*s", (int)(name - p + (ptrdiff_t)n), p);
+            seen[i].missing = access(folder, F_OK) != 0 && errno == ENOENT;
+            memcpy(seen[i].name, name, n);
+        }
+        if (strncasecmp(seen[i].name, name, n) == 0 && !seen[i].name[n])
+            return seen[i].missing;
+    }
+    return 0;
+}
+#endif
+
 FILE* re_fopen(const char* path, const char* mode)
 {
     char p[LINUX_PATH], m[4] = {mode[0], strchr(mode, '+') ? '+' : 0};
     linux_FilePath(p, path);
+#ifdef __3DS__
+    if (m[0] == 'r' && InMissingFolder(p))
+        return NULL;
+#endif
     if (m[0] == 'r' && !m[1] && !strchr(mode, 'b'))
         return OpenText(p);
     struct stat st;
     if (stat(p, &st) == 0 && S_ISDIR(st.st_mode))
         return NULL;
-    return fopen(p, m);
+    FILE* f = fopen(p, m);
+#ifdef __3DS__           // the C library reads 1 KB at a time
+    if (f)
+        setvbuf(f, NULL, _IOFBF, 0x8000);
+    n3ds_Note("%s %s %s", f ? "open" : "none", m, p);
+#endif
+    return f;
 }
 
 int re_remove(const char* path)

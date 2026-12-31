@@ -1,3 +1,5 @@
+**New: New Nintendo 3DS.** The whole game, wide screen, and in 3D with the slider.
+
 **New in 1.1.2: controllers.**
 
 - Controllers work through Steam Input again. In 1.1 and 1.1.1 the game could miss them.
@@ -25,6 +27,7 @@ You need your own copy of the game: GOG, Steam, or the CD with update 1.2.
 - Windows: `windows-x64.exe`
 - Linux and Steam Deck: `linux-x86_64.AppImage`
 - Android and Steam Frame: `android-arm64.apk`
+- New Nintendo 3DS with custom firmware: install `new3ds.cia`, and copy `BUNDLE.000` to `BUNDLE.003`, the folder `DATA` and `ROGUE SQUADRON.EXE` to `3ds/rogue_squadron` on the SD card.
 - Mac with an Apple chip: `macos-arm64.zip`. If macOS blocks it: System Settings, Privacy & Security, Open Anyway.
 
 `windows-x86` and `linux-i686` are for 32-bit systems.

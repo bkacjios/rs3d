@@ -14,7 +14,7 @@
 // shadows: the crafts on the floor (they hover up to 3.35 over it, 3.6 along the light), not the roofs of the bays. Its
 // shadows take 55% of the light: the floor is darker than the terrain the shadows' brightness follows elsewhere.
 static const f32 s_hangarSun[3] = {0.35f, 1.0f, 0.25f};
-#ifdef RE_S30   // shadows fall on terrain only (s30/s30_dev.c): the hangar keeps the game's own
+#ifdef RE_SMALL   // shadows fall on terrain only (s30/s30_dev.c): the hangar keeps the game's own
 #define HANGAR_SUN() ((void)s_hangarSun)
 #define modern_RtShadows() 0
 #else

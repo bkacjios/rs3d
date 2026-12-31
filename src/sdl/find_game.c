@@ -43,7 +43,9 @@ extern const uint32_t re_image_words[] __asm__("re_image_words");   // size, CRC
 static const char* const kFiles[] = {"BUNDLE.000", "BUNDLE.001", "BUNDLE.002", "BUNDLE.003", "DATA/BUNDLE.000", "DATA/BUNDLE.001",
                                      "DATA/OUT/DATA.HDR", "DATA/OUT/DATA.DAT"};
 
+#ifndef RE_3DS
 static char s_dir[PATH_SIZE - 64];      // the folder that was found
+#endif
 static char s_why[PATH_SIZE + 200];     // why the last one was not it
 
 // The Linux message boxes are as wide as the longest line. Folders, on lines of their own, stay whole.
@@ -75,6 +77,7 @@ static void Say(const char* format, ...)
     Wrap(s_why);
 }
 
+#ifndef RE_3DS
 // ---- paths: '/' everywhere, which Windows takes too ----
 
 static SDL_EnumerationResult SDLCALL SameName(void* data, const char* dir, const char* name)
@@ -121,6 +124,8 @@ static int Join(char* out, const char* dir, const char* name)
 #endif
 }
 
+#endif
+
 // ---- the original's data ----
 
 static uint32_t U32(const uint8_t* p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t)p[3] << 24; }
@@ -139,10 +144,12 @@ static uint32_t Crc32(const uint8_t* p, size_t size)
 // Fills re_image from an EXE. 0 if it is another program or another version.
 static int LoadOriginal(const char* path)
 {
-    SDL_PathInfo info;
     size_t size = 0;
     uint8_t* exe = NULL;
+#ifndef RE_3DS                             // SDL has no path functions for it
+    SDL_PathInfo info;
     if (SDL_GetPathInfo(path, &info) && info.type == SDL_PATHTYPE_FILE && info.size > 0x400 && info.size < MAX_EXE)
+#endif
         exe = SDL_LoadFile(path, &size);
     if (!exe)
         return 0;
@@ -174,6 +181,35 @@ static int LoadOriginal(const char* path)
     SDL_free(exe);
     return ok;
 }
+
+#ifdef RE_3DS
+// The console: everything is in the current folder, 3ds/rogue_squadron on the SD card (n3ds/n3ds_sys.c).
+#include <dirent.h>
+#include "n3ds/n3ds_sys.h"
+
+int re_FindGame(void)
+{
+    for (size_t i = 0; i < SDL_arraysize(kFiles); i++)
+        if (access(kFiles[i], R_OK) != 0) {
+            Say("The game's files are missing: %s. Copy BUNDLE.000 to BUNDLE.003, the folder DATA and ROGUE SQUADRON.EXE of your "
+                "Rogue Squadron 3D to the folder 3ds/rogue_squadron on the SD card.", kFiles[i]);
+            n3ds_Message(s_why);
+            return 0;
+        }
+    int found = 0;
+    DIR* dir = opendir(".");
+    for (const struct dirent* e; dir && !found && (e = readdir(dir)) != NULL;) {
+        const size_t n = strlen(e->d_name);
+        found = n > 4 && SDL_strcasecmp(e->d_name + n - 4, ".exe") == 0 && LoadOriginal(e->d_name);
+    }
+    if (dir)
+        closedir(dir);
+    if (!found)
+        n3ds_Message("The ROGUE SQUADRON.EXE of version 1.2 (CD with the update, GOG or Steam) is missing. Copy it to the folder "
+                     "3ds/rogue_squadron on the SD card.");
+    return found;
+}
+#else
 
 typedef struct ExeSearch { int others, found; } ExeSearch;
 
@@ -623,4 +659,5 @@ int re_FindGame(void)
     return ok;
 }
 
+#endif // RE_3DS
 #endif

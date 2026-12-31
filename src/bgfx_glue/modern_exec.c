@@ -52,7 +52,7 @@ f32 __cdecl World_GetHeight(f32 x, f32 z, void* cache, void* out);   // world/wo
 #define g_MapHeight      world_hmap.height
 
 // The hills shadow the ground, and the sun lights it by its slope. RE_S30: neither, the models' shadows only.
-#ifdef RE_S30
+#ifdef RE_SMALL
 enum { GROUND_SHADOWS = 0 };
 #else
 enum { GROUND_SHADOWS = 1 };
@@ -76,6 +76,9 @@ static Vert* s_verts;
 static HalMatrix* s_modelView;            // object -> view of the vertices
 static HalMatrix44* s_projection;
 static HalMatrix44 s_clipMatrix;
+#ifdef RE_3DS
+static u8 s_far;                          // the 2D picture being drawn is aimed at something far away
+#endif
 u8 modern_drawingEyes;
 #ifdef RE_VR
 static const ModernEye* s_eye;            // VR: the eye that the frame is drawn for
@@ -335,7 +338,7 @@ static u8  s_rtView;
 static u8  s_needView, s_frameAo, s_frameFog;
 static f32 s_lens[4];                     // ModernRt.lens
 static u32 s_lensArea;                    // of the view it is of
-#ifdef RE_S30
+#ifdef RE_SMALL
 static f32 s_sunLens[3];                  // ModernRt.sunLens
 #endif
 static s32 s_viewGroup, s_lastGroup;
@@ -542,7 +545,7 @@ static void ReadVec(f32* out, const void* array, u8 isFloat, u32 i)
 // corner's everywhere. 0: light it here.
 static int GpuLight(const u16* v, const u16* n, const u8* rgba, u32 polyFlags, int flat)
 {
-#ifdef RE_S30
+#ifdef RE_SMALL
     return 0;
 #endif
     if (!s_lightMode || !g.lighting || !(polyFlags & 0x40) || g.fixedDepth)
@@ -606,6 +609,9 @@ static void DrawFan(D3DTLVERTEX* v, u32 count)
         return;
     ModernDraw key;
     MakeKey(&key);
+#ifdef RE_3DS
+    key.far = s_far && v[0].rhw == 1.0f;
+#endif
     menuScale_Verts(v, count);
     for (u32 i = 0; i < count; i++) {   // Direct3D 6 has the pixel centres at whole numbers, the new ones at a half
         v[i].sx += 0.5f;
@@ -1267,7 +1273,7 @@ static void SortInsert(u32 a, u32 b, u32 c, u8 skirt)
 
 static void DrawHeightmap(const HeightPatch* c, u8 textured)
 {
-#ifdef RE_S30
+#ifdef RE_SMALL
     if (s_rtView && s_projection && s_projection->m[0] != 0.0f && s_projection->m[5] != 0.0f && s_projection->m[14] != 0.0f) {
         s_sunLens[0] = 1.0f / s_projection->m[0];
         s_sunLens[1] = 1.0f / s_projection->m[5];
@@ -1669,7 +1675,7 @@ void modern_RtNoteSun(const f32 along[3], f32 reach, f32 dark)
 
 int modern_RtShadows(void)
 {
-#ifdef RE_S30
+#ifdef RE_SMALL
     return g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC;
 #endif
     return s_verts && modern_Used().lighting >= MODERN_LIGHT_RAYTRACED;   // s_verts: the modern renderer is in use
@@ -1803,7 +1809,7 @@ u8 modern_RenderFrame(u8* dl)
     s_frameAo = used.ao < MODERN_AOS ? used.ao : 0;
     // Distance fog leaves the opening logos alone: they fade into the fog on purpose, by the depth.
     s_frameFog = g_InFrontend && g_CurrentLevelId == 0x13 ? MODERN_FOG_ORIGINAL : g_modernOptions.fog;
-#ifdef RE_S30
+#ifdef RE_SMALL
     if (s_lightMode != MODERN_LIGHT_DYNAMIC)   // s30/s30_dev.c draws none of the others, and of this one the shadows
         s_lightMode = MODERN_LIGHT_ORIGINAL;
     s_frameAo = 0;
@@ -1898,6 +1904,9 @@ u8 modern_RenderFrame(u8* dl)
             p += 0x14;
             break;
         case DLOP_SORT_PASS:   // only sets a flag nothing reads
+#ifdef RE_3DS
+            s_far = p[2];
+#endif
 #ifdef RE_VR
             s_reticle = p[2];
             s_rectDistance = 0.0f;
@@ -2121,7 +2130,7 @@ done:;
     }
     if (GROUND_SHADOWS)
         RtShade(&rt);
-#ifdef RE_S30
+#ifdef RE_SMALL
     memcpy(rt.sunLens, s_sunLens, sizeof rt.sunLens);
 #endif
     rt.sunGroup = -1;

@@ -85,7 +85,7 @@ void modern_LoadOptions(void)
     if (!option_Load("Reflections", REG_DWORD, &v, sizeof v))
         g_modernOptions.reflections = 0;
 #endif
-#ifdef RE_S30
+#ifdef RE_SMALL
     // The Mali-400 (s30/s30_dev.c): no antialiasing, lighting on the CPU as the original ("dynamic": with the
     // models' shadows on the ground), fog by the depth.
     g_modernOptions.samples = 0;
@@ -296,7 +296,7 @@ s32 modern_SetOption(s32 what)
         break;
     case OPT_FILTER:
         v = (g_modernOptions.filter + 1u) % MODERN_FILTERS;
-#ifdef RE_S30
+#ifdef RE_SMALL
         if (v == MODERN_FILTER_ANISOTROPIC)
             v = 0;
 #endif
@@ -307,7 +307,7 @@ s32 modern_SetOption(s32 what)
         v = g_modernOptions.lighting == MODERN_LIGHT_PIXEL ? MODERN_LIGHT_DYNAMIC   // from the plainest to the finest
           : g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC ? MODERN_LIGHT_RAYTRACED
           : g_modernOptions.lighting == MODERN_LIGHT_RAYTRACED ? MODERN_LIGHT_ORIGINAL : g_modernOptions.lighting + 1u;
-#ifdef RE_S30
+#ifdef RE_SMALL
         v = g_modernOptions.lighting == MODERN_LIGHT_DYNAMIC ? MODERN_LIGHT_ORIGINAL : MODERN_LIGHT_DYNAMIC;
 #endif
         g_modernOptions.lighting = (u8)v;
@@ -345,7 +345,7 @@ const char* modern_OptionHelp(const char* button)
     if (strcmp(button, "videobox_8") == 0)
         return "Click for a window, a borderless window or full screen.";
     if (strcmp(button, "videobox_9") == 0)
-#ifdef RE_S30
+#ifdef RE_SMALL
         return "Click for shadows of the craft and buildings on the ground: dynamic. It is slower.";
 #else
         return "Click for smoother light, and sun shadows: dynamic (faster) or ray traced.";
@@ -396,7 +396,7 @@ const char* modern_OptionHelp(const char* button)
 // Reflections (28); V-Sync stays 15.
 // RE_S30: antialiasing, Reflections, AO and Distance fog, which it cannot do, are hidden (HIDE) and the others close up; the
 // navigation leaves them out. NAV_ROW: the box with choices in that row; NAV_LAST: the lowest.
-#ifdef RE_S30
+#ifdef RE_SMALL
 #define Y_FILTER   "170"
 #define Y_LIGHTING "200"
 #define HIDE "   obj_ObjectSetVal(obj_ObjectFind(\"videobox_6\"),OBJECT_SETVAL_enable,0,1,0,0);\n"   \

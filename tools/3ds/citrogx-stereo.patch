@@ -1,0 +1,272 @@
+diff --git a/host/device.cpp b/host/device.cpp
+index 62737a1..4e06915 100644
+--- a/host/device.cpp
++++ b/host/device.cpp
+@@ -201,7 +201,14 @@ void present(unsigned picture, bool intermediate) {
+ 
+ } // namespace
+ 
+-bool start(void (*report)(const char*), bool post) {
++bool gStereo;
++bool stereo() {
++    return gStereo;
++}
++void deepScreen(bool) {
++}
++bool start(void (*report)(const char*), bool post, bool stereo) {
++    gStereo = stereo;
+     if (gActive || gStalled) {
+         return false;
+     }
+diff --git a/include/citrogx/render.hpp b/include/citrogx/render.hpp
+index a7d08ba..36f386d 100644
+--- a/include/citrogx/render.hpp
++++ b/include/citrogx/render.hpp
+@@ -137,7 +137,10 @@ enum class Primitive : std::uint8_t { Triangles, Strip, Fan, Quads };
+ // Open GSP first. Return false if initialization fails.
+ // Callbacks can run on the worker thread. Copy data before return. Do not reenter the renderer.
+ // Set post to reserve the VRAM for bloom and corner shade. See post.hpp.
+-bool start(void (*report)(const char* line) = nullptr, bool post = false);
++// Set stereo for a second set of LCD buffers. A step of two pictures is then one picture for each eye, the left one first.
++bool start(void (*report)(const char* line) = nullptr, bool post = false, bool stereo = false);
++bool stereo();           // The second set is there.
++void deepScreen(bool on); // Switch the 3D mode of the LCD, from the next picture.
+ // Report command lists for the next pictures and on a GPU stall. Count is in words.
+ void keepLists(void (*sink)(unsigned picture, unsigned part, const std::uint32_t* words,
+                             std::size_t count),
+@@ -211,6 +214,7 @@ enum class Slot : std::uint8_t {
+     Count
+ };
+ void camera(Slot slot, const Matrix& view, const float projection[4][4]);
++void flat(const float projection[4][4], const float left[4][4]); // Another projection for the first picture of two.
+ void flat(const float projection[4][4]); // Use an identity view. Vertex displacement still applies.
+ unsigned eyes(); // State counter for step, camera, viewport, scissor and target changes.
+ 
+diff --git a/src/device.cpp b/src/device.cpp
+index dab9596..7ba35e7 100644
+--- a/src/device.cpp
++++ b/src/device.cpp
+@@ -61,6 +61,9 @@ float gJobTime;
+ Target gScreen, gSilhouettes, gMist, gCopies[kCopies], gGlows[kGlows];
+ void *gMistPixels, *gGlowPixels[kGlows];
+ void* gLcd[kLcdBuffers];
++void* gLeft[kLcdBuffers]; // The left eye's, or null.
++bool gStereo, gPair[kLcdBuffers];
++std::atomic<bool> gDeep;
+ u32 gFree; // One bit per free LCD buffer.
+ int gPrevious = -1, gShown = -1, gPending = -1, gFilling = -1;
+ int gReady[kLcdBuffers];
+@@ -131,8 +134,9 @@ void present() {
+     }
+     --gReadyCount;
+     gSwap ^= 1;
+-    gspPresentBuffer(GSP_SCREEN_TOP, gSwap, gLcd[gPending], gLcd[gPending], kScreenHeight * 3,
+-                     GSP_BGR8_OES | BIT(6) | 3 << 8);
++    const bool deep = gStereo && gDeep;
++    gspPresentBuffer(GSP_SCREEN_TOP, gSwap, gPair[gPending] && deep ? gLeft[gPending] : gLcd[gPending],
++                     gLcd[gPending], kScreenHeight * 3, GSP_BGR8_OES | (deep ? BIT(5) : BIT(6)) | 3 << 8);
+ }
+ 
+ void reportSubmissionError(void (*report)(const char*), Result error) {
+@@ -158,7 +162,8 @@ void kick() {
+     }
+     Job& j = gJobs[gTail % std::size(gJobs)];
+     if (j.kind == JobKind::Transfer) {
+-        if (!gFree) {
++        const bool second = gStereo && !j.intermediate && gFilling >= 0;
++        if (!second && !gFree) {
+             if (!gStarved) {
+                 gStarted = svcGetSystemTick();
+             }
+@@ -166,9 +171,12 @@ void kick() {
+             return;
+         }
+         gStarved = false;
+-        gFilling = __builtin_ctz(gFree);
+-        gFree &= ~(1u << gFilling);
+-        j.words[2] = u32(gLcd[gFilling]);
++        if (!second) {
++            gFilling = __builtin_ctz(gFree);
++            gFree &= ~(1u << gFilling);
++        }
++        gPair[gFilling] = second;
++        j.words[2] = u32(gStereo && j.intermediate ? gLeft[gFilling] : gLcd[gFilling]);
+     }
+     gWaiting = j.events;
+     gStarted = svcGetSystemTick();
+@@ -216,6 +224,10 @@ void onInterrupt(void* event) {
+                 }
+                 break;
+             case JobKind::Transfer:
++                if (gStereo && j.intermediate) {
++                    gCopyTime += ms; // The right eye's picture goes with it.
++                    break;
++                }
+                 gCost[gFilling] = {j.buildMs, gListTime, gCopyTime, ms, j.intermediate, j.picture};
+                 gListTime = gCopyTime = 0;
+                 gReady[gReadyCount++] = gFilling;
+@@ -344,6 +356,7 @@ void releaseBuffers() {
+     for (int i = 0; i < int(kLcdBuffers); ++i) {
+         if (i != gShown) {
+             release(gLcd[i]);
++            release(gLeft[i]);
+         }
+     }
+     for (void*& p : gCopy) {
+@@ -396,6 +409,13 @@ bool allocateBuffers() {
+             return false;
+         }
+     }
++    if (gStereo) {
++        for (void*& p : gLeft) {
++            if (!p && !(p = vramAlloc(kLcdBytes))) {
++                return false;
++            }
++        }
++    }
+     gFree = (1u << kLcdBuffers) - 1;
+     if (gShown >= 0) {
+         gFree &= ~(1u << gShown);
+@@ -413,10 +433,18 @@ bool allocateBuffers() {
+ 
+ } // namespace
+ 
+-bool start(void (*report)(const char*), bool post) {
++bool stereo() {
++    return gStereo;
++}
++void deepScreen(bool on) {
++    gDeep = on;
++}
++
++bool start(void (*report)(const char*), bool post, bool stereo) {
+     if (gActive || gStalled) {
+         return false;
+     }
++    gStereo = stereo;
+     if (!allocateBuffers()) {
+         releaseBuffers();
+         if (report) {
+@@ -875,7 +903,11 @@ Times times(bool startInterval) {
+ bool capture(std::uint8_t* rows, bool intermediate) {
+     LightLock_Lock(&gLock);
+     int n = gActive && gTimes.shown ? gShown : -1;
+-    if (n >= 0 && intermediate) {
++    const bool left = gStereo && intermediate;
++    if (left && n >= 0 && !gPair[n]) {
++        n = -1;
++    }
++    if (n >= 0 && intermediate && !left) {
+         // Reject a previous buffer that the GPU has reused.
+         n = gPrevious;
+         if (n < 0 || !gCost[n].intermediate || gShown < 0 || gCost[gShown].intermediate ||
+@@ -884,11 +916,11 @@ bool capture(std::uint8_t* rows, bool intermediate) {
+         }
+     }
+     // Keep the buffer out of the transfer queue until the copy is complete.
+-    if (n < 0 || !rows || R_FAILED(GSPGPU_InvalidateDataCache(gLcd[n], kLcdBytes))) {
++    if (n < 0 || !rows || R_FAILED(GSPGPU_InvalidateDataCache(left ? gLeft[n] : gLcd[n], kLcdBytes))) {
+         LightLock_Unlock(&gLock);
+         return false;
+     }
+-    const auto* from = static_cast<const std::uint8_t*>(gLcd[n]);
++    const auto* from = static_cast<const std::uint8_t*>(left ? gLeft[n] : gLcd[n]);
+     for (unsigned x = 0; x < kScreenWidth; ++x) {
+         for (unsigned y = 0; y < kScreenHeight; ++y) {
+             const std::uint8_t* p = from + (x * kScreenHeight + y) * 3;
+diff --git a/src/device.hpp b/src/device.hpp
+index fc54051..1e15f32 100644
+--- a/src/device.hpp
++++ b/src/device.hpp
+@@ -16,7 +16,9 @@ constexpr unsigned kScreenWidth = 400, kScreenHeight = 240;
+ // Open GSP before start(). Stop the builder before stop().
+ // A GPU stall prevents restart. The LCD retains its last buffer between runs.
+ // Set post to reserve the glow targets. Startup succeeds without them.
+-bool start(void (*report)(const char* line), bool post);
++bool start(void (*report)(const char* line), bool post, bool stereo);
++bool stereo();
++void deepScreen(bool on);
+ void stop();
+ 
+ // The rotated depth buffer stores 8 x 8 tiles. Each screen column has 256 words.
+diff --git a/src/painter.cpp b/src/painter.cpp
+index 8f19ba6..51be486 100644
+--- a/src/painter.cpp
++++ b/src/painter.cpp
+@@ -262,6 +262,9 @@ void Painter::eye(const Eye& e) {
+     if (!inverse(e.view, back_)) {
+         back_ = kUnit;
+     }
++    if (blends && e.pair) {
++        p = e.projectionBefore;
++    }
+     if (moving_) {
+         view_ = halfwayView(e.before, e.view);
+         half_ = product(view_, back_);
+diff --git a/src/record.hpp b/src/record.hpp
+index f5d6fac..e6ffd32 100644
+--- a/src/record.hpp
++++ b/src/record.hpp
+@@ -31,6 +31,7 @@ struct Eye { // A camera now and one step ago
+     float projection[4][4], projectionBefore[4][4];
+     bool moves; // The two belong together
+     bool flat;
++    bool pair; // Flat, with projectionBefore for the first picture.
+ };
+ struct CameraEntry : Entry {
+     const Eye* eye;
+diff --git a/src/render.cpp b/src/render.cpp
+index 7182b61..cd942f3 100644
+--- a/src/render.cpp
++++ b/src/render.cpp
+@@ -400,11 +400,17 @@ static u64 gWaitTicks;
+ static ProjectionCheck gProjection;
+ static float viewportWidth, viewportHeight;
+ 
+-bool start(void (*report)(const char*), bool post) {
++bool stereo() {
++    return device::stereo();
++}
++void deepScreen(bool on) {
++    device::deepScreen(on);
++}
++bool start(void (*report)(const char*), bool post, bool stereo) {
+     if (gThread || device::stalled()) {
+         return false;
+     }
+-    if (!device::start(report, post)) {
++    if (!device::start(report, post, stereo)) {
+         return false;
+     }
+     gStepMemory = device::linear(kSteps * kStepBytes, 128);
+@@ -767,7 +773,9 @@ void camera(Slot slot, const Matrix& view, const float projection[4][4]) {
+     last.world = gWorld;
+ }
+ 
++static Eye* gFlatEye;
+ void flat(const float projection[4][4]) {
++    gFlatEye = nullptr;
+     ++gEyes;
+     auto* e = record().add<CameraEntry>(Kind::Camera);
+     if (!e) {
+@@ -782,11 +790,20 @@ void flat(const float projection[4][4]) {
+     eye->view = eye->before = kUnit;
+     std::memcpy(eye->projection, projection, sizeof eye->projection);
+     eye->flat = true;
++    gFlatEye = eye;
+     e->eye = eye;
+     gOrigin[0] = gOrigin[1] = gOrigin[2] = 0;
+     gWorld = &gUnitWorld;
+ }
+ 
++void flat(const float projection[4][4], const float left[4][4]) {
++    flat(projection);
++    if (Eye* e = gFlatEye) {
++        std::memcpy(e->projectionBefore, left, sizeof e->projectionBefore);
++        e->pair = true;
++    }
++}
++
+ void viewport(float x, float y, float width, float height) {
+     viewportWidth = width;
+     viewportHeight = height;

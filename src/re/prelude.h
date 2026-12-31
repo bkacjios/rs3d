@@ -55,3 +55,8 @@ int re_sscanf(const char* text, const char* format, ...);
 #define __fastcall __attribute__((fastcall))
 #define __thiscall __attribute__((thiscall))
 #endif
+
+// The small devices: no antialiasing, lighting on the CPU, fog by the depth, a screen smaller than the menus' 640x480.
+#if defined RE_S30 || defined RE_3DS
+#define RE_SMALL
+#endif

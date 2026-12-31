@@ -10,3 +10,13 @@ opens the rest. MIT License, Copyright (c) 2004-24 Simon Peter. It has libfuse (
 (BSD), musl (MIT), mimalloc (MIT), zlib and zstd (BSD) in it. Source of all of it, and how it is built:
     https://github.com/AppImage/type2-runtime/tree/20251108
 `--appimage-extract` takes the AppImage apart, so that the runtime can be replaced.
+
+Nintendo 3DS: libctru, https://github.com/devkitPro/libctru, under the zlib license:
+    This software is provided 'as-is', without any express or implied warranty. In no event will the authors be held liable for any
+    damages arising from the use of this software. Permission is granted to anyone to use this software for any purpose, including
+    commercial applications, and to alter it and redistribute it freely, subject to the following restrictions:
+    1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this
+       software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
+    2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
+    3. This notice may not be removed or altered from any source distribution.
+Parts of newlib, the C library, under the BSD-like licenses in https://sourceware.org/newlib/COPYING.NEWLIB, and of GCC as above.

@@ -30,6 +30,7 @@ PARTS = [
     ("zlib 1.0.9, changed (third_party/patches in the source)", "zlib/zlib.h", r"/\* zlib\.h.*?madler@\S+"),
     ("Independent JPEG Group's JPEG software 6b, changed (third_party/patches in the source).\n"
      "This software is based in part on the work of the Independent JPEG Group", "jpeg/README", r"LEGAL ISSUES\n=+\n.*?(?=\nREFERENCES\n=)"),
+    ("Nintendo 3DS: CitroGX, changed (tools/3ds/citrogx-stereo.patch in the source)", "citrogx/LICENSE", None),
     ("Windows: MinGW-w64 runtime", "../tools/licenses/mingw-w64-runtime.txt", None),
     ("Compilers' runtimes, and the program that opens the AppImage", "../tools/licenses/runtimes.txt", None),
 ]
