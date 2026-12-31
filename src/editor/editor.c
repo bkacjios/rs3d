@@ -24,6 +24,7 @@ FILE* re_fopen(const char* path, const char* mode);   // linux/files.c: the game
 #include "editor/editor.h"
 #include "editor/edui.h"
 #include "editor/editor_terrain.h"
+#include "editor/hangar_gpu.h"
 
 RE_FUNC(0x005873F0, u32, __stdcall, ed_GetResourceLength, (int group, const char* name));
 RE_FUNC(0x00586E60, int, __stdcall, ed_LoadResource, (u32 thread, u16* asyncStatus, int group, const char* name, u16 flags));
@@ -61,6 +62,7 @@ static int s_wantPlay;              // the next load is the play mode
 // models of kind 0 (actors), one per record, NULL where none could be made
 static ModelInst** s_inst;
 static float* s_radius;
+static const void** s_def;              // what each instance's def was when it was made (CheckModels)
 static int s_numInst;
 
 EdState* ed_State(void) { return &s_ed; }
@@ -78,6 +80,15 @@ void ed_SetStatus(const char* fmt, ...)
     vsnprintf(s_ed.status, sizeof s_ed.status, fmt, ap);
     va_end(ap);
     re_Log("editor: %s\n", s_ed.status);
+}
+
+void ed_SetProblem(const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(s_ed.status, sizeof s_ed.status, fmt, ap);
+    va_end(ap);
+    re_LogAt(RE_LOG_ERROR, "editor: %s\n", s_ed.status);
 }
 
 #ifdef RE_EDITOR_START
@@ -167,13 +178,16 @@ void editor_BeforeLoad(void)
 
 static void FreeModels(void)
 {
+    edgpu_Reset();
     for (int i = 0; i < s_numInst; i++)
         if (s_inst[i])
             ed_ModelFreeInst(s_inst[i]);
     free(s_inst);
     free(s_radius);
+    free(s_def);
     s_inst = NULL;
     s_radius = NULL;
+    s_def = NULL;
     s_numInst = 0;
 }
 
@@ -330,7 +344,30 @@ static void MakeModel(int i)
         return;
     inst->flags |= 0x20;        // INSTF_KEEP_SPHERE
     s_inst[i] = inst;
+    s_def[i] = inst->def;
     PlaceModel(i);
+}
+
+// Something wrote over an actor's model once (its def was 0, and PlaceModel read through it), and what did is not known. So the
+// models are looked at several times a frame: a damaged one is reported, with what is in it and since when, and made anew. The
+// old one is not freed: its block cannot be trusted.
+static void CheckModels(const char* since)
+{
+    for (int i = 0; i < s_numInst; i++) {
+        const ModelInst* inst = s_inst[i];
+        if (inst == NULL || (const void*)inst->def == s_def[i])
+            continue;
+        const u32* w = (const u32*)inst;
+        char name[64];
+        if (!ed_ActorModel(0, i, name, sizeof name))
+            snprintf(name, sizeof name, "?");
+        re_LogAt(RE_LOG_ERROR, "editor: the model of actor %d (%s) at %p was overwritten %s; it is made anew\n", i, name, (const void*)inst, since);
+        if ((inst->flags & INSTF_POOLED) == 0)
+            re_Log("editor:   before it %08x %08x %08x %08x\n", w[-4], w[-3], w[-2], w[-1]);
+        re_Log("editor:   in it %08x %08x %08x %08x %08x %08x %08x %08x\n", w[0], w[1], w[2], w[3], w[4], w[5], w[6], w[7]);
+        s_inst[i] = NULL;
+        MakeModel(i);
+    }
 }
 
 void ed_ActorsChanged(void)
@@ -341,6 +378,7 @@ void ed_ActorsChanged(void)
     s_numInst = s_ed.doc.count[0];
     s_inst = calloc((size_t)s_numInst + 1, sizeof *s_inst);
     s_radius = calloc((size_t)s_numInst + 1, sizeof *s_radius);
+    s_def = calloc((size_t)s_numInst + 1, sizeof *s_def);
     for (int i = 0; i < s_numInst; i++)
         MakeModel(i);
 }
@@ -430,7 +468,7 @@ void editor_LevelLoaded(void)
     if (s_ed.mode == ED_EDIT) {
         if (newLevel) {
             if (!LoadDoc(level))
-                ed_SetStatus("lv_%c/dat could not be read", LevelChar(level));
+                ed_SetProblem("lv_%c/dat could not be read", LevelChar(level));
             else
                 ed_SetStatus("%s: %d actors", ed_LevelName(level), s_ed.doc.count[0]);
             if (s_ed.cam.speed == 0.0f) {
@@ -509,7 +547,7 @@ static int WriteDoc(const char* mod)
         ok &= fclose(f) == 0;
     free(bytes);
     if (!ok) {
-        ed_SetStatus("could not write %s", path);
+        ed_SetProblem("could not write %s", path);
         return 0;
     }
     if (ter_AnyEdited()) {   // the terrain beside it: "hmp"
@@ -522,7 +560,7 @@ static int WriteDoc(const char* mod)
             ok &= fclose(f) == 0;
         free(map);
         if (!ok)
-            ed_SetStatus("could not write %s", path);
+            ed_SetProblem("could not write %s", path);
     }
     return ok;
 }
@@ -610,6 +648,7 @@ void editor_Draw(void* drawMsg)
     if (!s_editing)
         return;
     void* view = *(void**)drawMsg;
+    CheckModels("by the game's own work");
     for (int i = 0; i < s_numInst; i++) {
         if (s_inst[i] == NULL)
             continue;
@@ -760,10 +799,14 @@ void ed_UiFrame(float dt);              // editor_ui.cpp
 
 void editor_Frame(float dt)
 {
+    if (s_editing)
+        CheckModels("while the picture was made");
     if (!edui_BeginFrame(dt))
         return;
     ed_UiFrame(dt);
     edui_EndFrame();
+    if (s_editing)
+        CheckModels("by the editor's windows");
 }
 
 int editor_WndProc(void* hwnd, unsigned msg, unsigned wParam, long lParam)

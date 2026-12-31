@@ -3,6 +3,7 @@
 // apart from camera.c so that the standalone chase camera fix (rogue_camfix.dll, which links
 // camera.c alone) still hooks only the camera update;
 // tools/camfix/orig_math.c forwards the helpers camera.c calls to the EXE there.
+#include <string.h>
 #include "main/camera.h"
 #include "craft/craft_fn.h"
 #include "main/sim.h"
@@ -11,6 +12,10 @@
 #include "main/actions.h"
 #include "musyx/types.h"
 #include "vr/vr.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/scripted_ship.h"
+#include "craft/tie_variants.h"
+#endif
 
 static const char k_cameraFile[] = "D:\\Scoundrel\\Code\\RoguePC\\src\\main\\camera.c";
 
@@ -335,6 +340,13 @@ void __cdecl Camera_Setup(s32 v, s32 type, ObjBody* body)
         Assert_Fail("(0 <= v) && (v < MAX_VIEWPORTS)", k_cameraFile, 0xd88);
     if (type >= MAX_PLAYER_CRAFTS)
         Assert_Fail("type < MAX_PLAYER_CRAFTS", k_cameraFile, 0xd89);
+#ifdef RE_ENHANCEMENTS
+    if (modship_Flown((u32)type)) {
+        Camera_SetupForCraft((CameraDef*)scripted_Cameras(modship_Flown((u32)type), g_CraftCameraTables[type]), v, body, 0.046875f,
+                             Player_Craft(v)->cameraMode);
+        return;
+    }
+#endif
     Camera_SetupForCraft(g_CraftCameraTables[type], v, body, 0.046875f,
                          Player_Craft(v)->cameraMode);
 }
@@ -698,7 +710,12 @@ void __cdecl Camera_UpdateLook(Camera* cam, f32 dt)
                 }
             }
             // X-wing with secondary ammo in the cockpit: look down at the torpedo display.
-            if (cv->craftType == CRAFT_YWING && Secondary_GetAmmo() && Viewport_ActiveCamera(vp)->mode == CAMMODE_COCKPIT &&
+#ifdef RE_ENHANCEMENTS
+            if ((cv->craftType == CRAFT_YWING || tie_HasBombs(cv->craftType)) && Secondary_GetAmmo()
+#else
+            if (cv->craftType == CRAFT_YWING && Secondary_GetAmmo()
+#endif
+                && Viewport_ActiveCamera(vp)->mode == CAMMODE_COCKPIT &&
                 (Cockpit_GetHideTimer() > 0.0f || Secondary_IsType4Active()))
                 cam->lookPitch = 45.0f;
         }
@@ -1289,8 +1306,71 @@ static void Camera_UpdateOne(void* viewport, Camera* cam, f32 dt)
     Camera_Update(viewport, cam, dt);
 }
 
+#ifdef RE_ENHANCEMENTS
+bool Secondary_BombSight(HalVec3* at, bool* known);     // xwing.c
+
+// Not in the original, whose bomb sight looks down only from the cockpit (Camera_UpdateLook): with the sight of the Y-wing or the TIE
+// bomber up, the cameras behind the ship look down as well, half way to where the bomb would land: it is in the lower half of the
+// picture. The camera's own view, from which the next one is made, is put back before that (Camera_BombLookEnd).
+static struct {
+    Camera* cam;                // turned down now, or NULL
+    HalMatrix own, turned;      // its views
+    f32 pitch, speed;           // degrees down, and a second
+} s_bombLook;
+
+static void Camera_BombLookEnd(void)
+{
+    Camera* cam = s_bombLook.cam;
+    if (cam != NULL && memcmp(&cam->view, &s_bombLook.turned, sizeof cam->view) == 0)
+        cam->view = s_bombLook.own;
+    s_bombLook.cam = NULL;
+}
+
+static void Camera_BombLook(Camera* cam, f32 dt)
+{
+    const CraftVars* cv = Player_Craft(cam->viewport);
+    const HalMatrix* m = &cam->view;
+    HalVec3 at;
+    bool known;
+    f32 goal = 0.0f;
+    if (cv == NULL || (cv->craftType != CRAFT_YWING && !tie_HasBombs(cv->craftType)) || cam->type != CAMTYPE_CHASE || cam->mode == CAMMODE_COCKPIT || g_PlayerDying ||
+        !(cv->statusFlags & CRAFTST_PLAYER)) {
+        s_bombLook.pitch = s_bombLook.speed = 0.0f;
+        return;
+    }
+    if (Secondary_BombSight(&at, &known)) {
+        goal = 20.0f;
+        if (known) {
+            const HalVec3 d = {at.x - m->t.x, at.y - m->t.y, at.z - m->t.z};
+            const f32 ahead = d.x * m->m[2] + d.y * m->m[5] + d.z * m->m[8];
+            const f32 down = d.x * m->m[1] + d.y * m->m[4] + d.z * m->m[7];     // y goes down
+            goal = Math_Atan2(down, ahead) * 57.295776f * 0.5f;
+            goal = goal < 0.0f ? 0.0f : goal > 30.0f ? 30.0f : goal;
+        }
+    }
+    if (g_LoopMode == LOOPMODE_PLAY) {      // a damped spring: starts and stops gently, most of the way in 1.3 s
+        const f32 rate = 3.0f, off = s_bombLook.pitch - goal, step = (s_bombLook.speed + rate * off) * dt;
+        const f32 left = (f32)__builtin_exp((double)(-rate * dt));
+        s_bombLook.speed = (s_bombLook.speed - rate * step) * left;
+        s_bombLook.pitch = goal + (off + step) * left;
+    }
+    if (!(s_bombLook.pitch > 0.05f))
+        return;
+    HalMatrix rot;
+    s_bombLook.own = cam->view;
+    Mtx_FromEuler(&rot, 0.0f, s_bombLook.pitch, 0.0f);
+    hal_MtxMul(&cam->view, &rot, &cam->view);
+    cam->view.t = s_bombLook.own.t;
+    s_bombLook.turned = cam->view;
+    s_bombLook.cam = cam;
+}
+#endif
+
 void __cdecl Camera_UpdateAll(f32 dt)
 {
+#ifdef RE_ENHANCEMENTS
+    Camera_BombLookEnd();
+#endif
     for (s32 i = 0; i < MAX_VIEWPORTS; i++) {
         Viewport* viewport = &g_Viewports[i];
         if (viewport->active) {
@@ -1315,6 +1395,13 @@ void __cdecl Camera_UpdateAll(f32 dt)
         if (Viewport_ActiveCamera(i)->flags & CAMF_TRACKING)
             Camera_UpdateTracking(Viewport_ActiveCamera(i), dt);
     }
+#ifdef RE_ENHANCEMENTS
+#ifdef RE_VR
+    if (!vr_Running())          // the player's own head looks
+#endif
+    if (g_Viewports[0].active)
+        Camera_BombLook(Viewport_ActiveCamera(0), dt);
+#endif
 }
 RE_HOOK(0x004601D3, Camera_UpdateAll);
 

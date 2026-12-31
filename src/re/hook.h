@@ -64,6 +64,9 @@ int InstallHooks(void);
 
 // Log to rogue_re.log (in the game's cwd) and OutputDebugString.
 void re_Log(const char* fmt, ...) __attribute__((__format__(__printf__, 1, 2)));
+// The same, for what the player or the maker of a mod should see: the editor's Console marks it.
+enum { RE_LOG_INFO, RE_LOG_WARNING, RE_LOG_ERROR };
+void re_LogAt(int level, const char* fmt, ...) __attribute__((__format__(__printf__, 2, 3)));
 
 #define RE_CAT2(a, b) a##b
 #define RE_CAT(a, b) RE_CAT2(a, b)

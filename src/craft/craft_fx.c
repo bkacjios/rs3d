@@ -4,6 +4,10 @@
 #include "craft/craft_fn.h"
 #include "craft/craft_fire.h"
 #include "main/renderfx.h"   // BitmapRes
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#include "craft/scripted_ship.h"
+#endif
 
 
 #define g_HitLines        RE_ARRAY(0x005E9350, s32)    // [6] pilot hit lines
@@ -49,6 +53,10 @@ void __cdecl CraftFx_DamageSpeech(CraftVars* cv)
             line = g_HitLines15[(s32)((f32)(crt_rand() & 0x3f) / 10.666667f)];
     }
     s32 type = cv->craftType;
+#ifdef RE_ENHANCEMENTS
+    if (modship_Flown((u32)type))
+        type = CRAFT_TIE;       // no R2 on board
+#endif
 #ifdef RE_V10
     if (type >= 0 && type <= 1) {
 #else
@@ -84,6 +92,14 @@ RE_HOOK(0x0041416D, CraftFx_DamageSpeech);
 // the low-shields pair once and g_RegenEnabled is cleared; otherwise the hit comment.
 static inline void CraftFx_LowShieldSpeech(CraftVars* cv)
 {
+#ifdef RE_ENHANCEMENTS
+    if (modship_Flown((u32)cv->craftType)) {    // the shields stop recharging as the fighter's do, without a lost R2
+        if (!(cv->health / cv->maxHealth >= 0.25f))
+            g_RegenEnabled = 0;
+        CraftFx_DamageSpeech(cv);
+        return;
+    }
+#endif
     if (g_RegenEnabled && !(cv->health / cv->maxHealth >= 0.25f)) {
         Craft_SayOnce(Pilot_Line(0x272, 0x28c), 0);
         Craft_SayOnce(Pilot_Line(0x104, 0x28c), SPEECH_F_SUBTITLE);
@@ -209,8 +225,34 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
     case MSG_CREATE: {
         EngineSoundParams* p = (EngineSoundParams*)data;
         v->craftId = p->craftId;
+#ifdef RE_ENHANCEMENTS
+        const u16 lower = p->craftType & SND_EMITTER_LOWER;     // craft_obj.h: the TIE Advanced
+        v->craftType = p->craftType & 0xff;
+#else
+        const u16 lower = 0;
         v->craftType = p->craftType;
+#endif
         def = &g_EngineSoundDefs[v->craftType];
+#ifdef RE_ENHANCEMENTS
+        if (p->craftType & ENGINE_SOUND_CLOUD_CAR) {
+            static EngineSoundDef cloudCar;
+            cloudCar = *def;
+            cloudCar.maxVol = CLOUD_CAR_ENGINE_VOL;
+            cloudCar.minSpeed = 1.875f;
+            cloudCar.maxSpeed = 3.9375f;
+            def = &cloudCar;
+        }
+#endif
+#ifdef RE_ENHANCEMENTS
+        if (p->craftType & ENGINE_SOUND_SHUTTLE) {
+            static EngineSoundDef own;
+            own = *def;
+            own.maxVol = SHUTTLE_ENGINE_VOL;
+            own.minSpeed = tie_Variant()->throttle->minSpeed;
+            own.maxSpeed = tie_Variant()->throttle->maxSpeed;
+            def = &own;
+        }
+#endif
         v->def = def;
         v->unk_06 = 0;
         ObjBody* body = (ObjBody*)Obj_GetFrame(v->craftId);
@@ -225,7 +267,14 @@ s32 __cdecl EngineSound_Handler(GameObj* obj, s16 msg, void* data)
             fx = 0x78;
         else
             fx = def->fx;
-        sndAddEmitter(&v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xf, fx,
+#ifdef RE_ENHANCEMENTS
+        if (p->craftType & ENGINE_SOUND_SHUTTLE)
+            tie_AddShuttleEngine(&v->emitter, &body->frame.pos, &body->vel, lower, def->maxVol);
+        else if (p->craftType & ENGINE_SOUND_CLOUD_CAR)
+            tie_AddCloudCarEngine(&v->emitter, &body->frame.pos, &body->vel, lower, def->maxVol);
+        else
+#endif
+        sndAddEmitter(&v->emitter, &body->frame.pos, &body->vel, def->maxDis, def->comp, 0xfu | lower, fx,
                       def->maxVol, def->minVol);
         List_Insert(g_ObjListIds[OBJLIST_ENGINE_SOUNDS], obj);
         break;
@@ -430,6 +479,13 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
             break;
         }
     }
+#ifdef RE_ENHANCEMENTS
+    // The ships of mods have what the interceptor has, or the Naboo Starfighter with its own speeds, below. A script moves the flames
+    // itself (scripted_Engines).
+    const ModShip* mod = var->kind < 0 ? modship_ByModel(name) : NULL;
+    if (mod != NULL)
+        var->kind = mod->craft == CRAFT_NABOO ? 8 : 6;
+#endif
     if (var->kind < 0)
         return;
 
@@ -464,6 +520,12 @@ void __cdecl Glow_Setup(ModelInst* inst, CraftGlow* var, u16 unused)
     }
     var->minSpeed = speeds[var->kind][0];
     var->maxSpeed = speeds[var->kind][1];
+#ifdef RE_ENHANCEMENTS
+    if (mod != NULL && mod->craft == CRAFT_NABOO) {
+        var->minSpeed = mod->throttle.minSpeed;
+        var->maxSpeed = mod->throttle.maxSpeed + 0.5f;      // full flames at top speed (Glow_Draw adds as much)
+    }
+#endif
 }
 RE_HOOK(0x00414F04, Glow_Setup);
 
@@ -492,6 +554,10 @@ void __cdecl Glow_Draw(CraftGlow* g, HalVec3* eye, f32 speed)
     HalMatrix* m = &((ModelInst*)g->inst)->nodes[0].local;   // root node matrix
     if (g->wnd != NULL)
         Glow_MapCanopy(g->wnd->fn, m, eye);
+#ifdef RE_ENHANCEMENTS
+    if (scripted_Engines(((ModelDef*)((ModelInst*)g->inst)->def)->name, (ModelInst*)g->inst, speed))
+        return;
+#endif
     if (g->crm[0] != NULL) {
         HalVec3 e;
         if (g_FrontendActive) {

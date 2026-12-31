@@ -1,6 +1,8 @@
 // RE_EDITOR: the game's assets read and decoded for the editor (see asset_db.h). Plain C++ and stdio: Linux and Windows.
+#include <ctype.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <algorithm>
 #include <filesystem>
@@ -13,9 +15,11 @@
 #endif
 
 #include "editor/asset_db.h"
+#include "main/wav.h"
 
 extern "C" const char* ed_ArchiveDir(void);    // editor_pack.c: the game's data folder (DATA/OUT)
 extern "C" void re_Log(const char* fmt, ...);
+extern "C" void re_LogAt(int level, const char* fmt, ...);     // 1: a warning (re/hook.h)
 #ifndef _WIN32
 extern "C" void linux_FilePath(char* out, const char* path);   // linux/files.c: the game's Windows path -> a path here
 #endif
@@ -36,6 +40,30 @@ std::string HostPath(const std::string& path)
 }
 
 FILE* Open(const std::string& path, const char* mode) { return fopen(HostPath(path).c_str(), mode); }
+
+bool ShowFolder(const std::string& path)
+{
+    std::error_code ec;
+    const std::filesystem::path host = HostPath(path);
+    std::filesystem::create_directories(host, ec);
+    const std::filesystem::path full = std::filesystem::absolute(host, ec);
+    if (ec)
+        return false;
+#ifdef ASSETS_SDL
+    std::string url = "file://";
+    const std::u8string text = full.generic_u8string();
+    if (text.empty() || text[0] != u8'/')
+        url += '/';                     // a drive's letter
+    for (const char8_t c : text) {
+        char code[4];
+        snprintf(code, sizeof code, "%%%02X", (unsigned)c);
+        url += (c < 128 && isalnum((int)c)) || strchr("/:._-~", (int)c) ? std::string(1, (char)c) : std::string(code);
+    }
+    return SDL_OpenURL(url.c_str());
+#else
+    return false;
+#endif
+}
 
 namespace {
 
@@ -68,6 +96,8 @@ std::vector<File> s_files;
 bool s_filesRead;
 std::string s_dat;          // DATA.DAT's path
 std::string s_mod;
+size_t s_numArchive;        // of s_files, the rest are the mods'
+std::vector<std::string> s_modFolders;
 
 FILE* OpenEither(const std::string& dir, const char* upper, const char* lower, std::string* path)
 {
@@ -94,7 +124,7 @@ void ReadArchive()
     FILE* h = OpenEither(dir, "DATA.HDR", "data.hdr", nullptr);
     FILE* d = OpenEither(dir, "DATA.DAT", "data.dat", &s_dat);
     if (!h || !d) {
-        re_Log("assets: no DATA.HDR / DATA.DAT in %s\n", dir.c_str());
+        re_LogAt(1, "assets: no DATA.HDR / DATA.DAT in %s\n", dir.c_str());
         if (h) fclose(h);
         if (d) fclose(d);
         return;
@@ -141,6 +171,38 @@ void ReadArchive()
     re_Log("assets: %u files in %s\n", (unsigned)s_files.size(), s_dat.c_str());
 }
 
+// The files in the mods' folders, after the archive's.
+void ReadMods()
+{
+    namespace fs = std::filesystem;
+    s_files.resize(s_numArchive);
+    s_modFolders.clear();
+    std::error_code ec;
+    const fs::path mods = HostPath("mods");
+    for (fs::directory_iterator it(mods, ec), end; !ec && it != end; it.increment(ec)) {
+        std::error_code e2;
+        const std::string name = it->path().filename().string();
+        if (it->is_directory(e2) && !name.empty() && name[0] != '_' && name[0] != '.')
+            s_modFolders.push_back(name);
+    }
+    std::sort(s_modFolders.begin(), s_modFolders.end());
+    for (const std::string& name : s_modFolders) {
+        std::vector<File> found;
+        for (fs::recursive_directory_iterator it(mods / name, ec), end; !ec && it != end; it.increment(ec)) {
+            std::error_code e2;
+            if (!it->is_regular_file(e2))
+                continue;
+            File f;
+            f.group = "mods";
+            f.path = "mods/" + name + "/" + it->path().lexically_relative(mods / name).generic_string();
+            f.size = (uint32_t)it->file_size(e2);
+            found.push_back(std::move(f));
+        }
+        std::sort(found.begin(), found.end(), [](const File& a, const File& b) { return a.path < b.path; });
+        s_files.insert(s_files.end(), found.begin(), found.end());
+    }
+}
+
 bool ReadLoose(const std::string& path, std::vector<uint8_t>& out)
 {
     FILE* f = Open(path, "rb");
@@ -158,9 +220,18 @@ bool ReadLoose(const std::string& path, std::vector<uint8_t>& out)
 
 const std::vector<File>& Files()
 {
-    if (!s_filesRead)
+    if (!s_filesRead) {
         ReadArchive();
+        s_numArchive = s_files.size();
+        ReadMods();
+    }
     return s_files;
+}
+
+const std::vector<std::string>& ModFolders()
+{
+    Files();
+    return s_modFolders;
 }
 
 const File* FindFile(const std::string& path)
@@ -207,10 +278,8 @@ bool HasModFile(const std::string& path)
     return f != nullptr;
 }
 
-bool Read(const File& f, std::vector<uint8_t>& out)
+static bool ReadArchived(const File& f, std::vector<uint8_t>& out)
 {
-    if (!s_mod.empty() && ReadLoose("mods/" + s_mod + "/" + f.group + "/" + f.path, out))
-        return true;
     FILE* d = Open(s_dat, "rb");
     if (!d)
         return false;
@@ -220,8 +289,43 @@ bool Read(const File& f, std::vector<uint8_t>& out)
     return ok;
 }
 
+bool Read(const File& f, std::vector<uint8_t>& out)
+{
+    if (f.group == "mods")
+        return ReadLoose(f.path, out);
+    if (!s_mod.empty() && ReadLoose("mods/" + s_mod + "/" + f.group + "/" + f.path, out))
+        return true;
+    return ReadArchived(f, out);
+}
+
+static bool SameName(const std::string& a, const std::string& b)
+{
+    if (a.size() != b.size())
+        return false;
+    for (size_t i = 0; i < a.size(); i++)
+        if (tolower((unsigned char)a[i]) != tolower((unsigned char)b[i]))
+            return false;
+    return true;
+}
+
+bool ReadGameFile(const std::string& group, const std::string& path, std::vector<uint8_t>& out)
+{
+    Files();
+    for (size_t i = 0; i < s_numArchive; i++)
+        if (s_files[i].group == group && SameName(s_files[i].path, path))
+            return ReadArchived(s_files[i], out);
+    return false;
+}
+
 bool ReadPath(const std::string& path, std::vector<uint8_t>& out)
 {
+    if (path.compare(0, 5, "mods/") == 0) {
+        for (size_t i = (Files(), s_numArchive); i < s_files.size(); i++)
+            if (SameName(s_files[i].path, path))        // a ship.ini may write it in other letters than the disk
+                return ReadLoose(s_files[i].path, out);
+        const size_t folder = path.find('/', 5), group = folder == std::string::npos ? folder : path.find('/', folder + 1);
+        return group != std::string::npos && ReadGameFile(path.substr(folder + 1, group - folder - 1), path.substr(group + 1), out);
+    }
     const File* f = FindFile(path);
     return f && Read(*f, out);
 }
@@ -568,6 +672,8 @@ struct ModelReader {
             bone.name = nm != names.end() ? nm->second : parentBone < 0 ? m->name : "node_" + std::to_string(m->bones.size());
             memcpy(bone.rest, local.r, sizeof local.r);
             memcpy(bone.rest + 9, local.t, sizeof local.t);
+            for (int k = 0; k < 3; k++)
+                bone.pivot[k] = U32(b, o + 0x4c) & 1 ? F32(b, o + 0x50 + 4 * k) : 0;
             const int me = (int)m->bones.size();
             m->bones.push_back(bone);
             node = me;
@@ -664,10 +770,27 @@ const Package* GetPackage(const std::string& path)
     pk->path = path;
     ReadPackage(*pk);
     if (!pk->error.empty())
-        re_Log("assets: %s\n", pk->error.c_str());
+        re_LogAt(1, "assets: %s\n", pk->error.c_str());
     const Package* p = pk.get();
     s_packages[path] = std::move(pk);
     return p;
+}
+
+void RefreshMods()
+{
+    // the old ones are kept, someone may still look at them
+    static std::vector<std::unique_ptr<Package>> old;
+    for (auto it = s_packages.begin(); it != s_packages.end();)
+        if (it->first.compare(0, 5, "mods/") == 0) {
+            old.push_back(std::move(it->second));
+            it = s_packages.erase(it);
+        } else {
+            ++it;
+        }
+    Files();
+    ReadMods();
+    s_packageListRead = false;
+    s_packageList.clear();
 }
 
 const std::vector<PackageInfo>& PackageList()
@@ -938,6 +1061,20 @@ std::vector<std::string> ClipsOfModel(const std::string& model)
     return out;
 }
 
+static void MoveVertices(Model& m, const std::vector<Mtx>& world)     // one of each bone
+{
+    for (Batch& bt : m.batches)
+        for (Vertex& v : bt.verts) {
+            if (v.node >= world.size())
+                continue;
+            float p[3];
+            world[v.node].Apply(v.local, p);
+            v.pos[0] = -p[0];           // as the reader turns the game's axes
+            v.pos[1] = -p[1];
+            v.pos[2] = p[2];
+        }
+}
+
 Model PoseModel(const Model& m, const Clip& c, int track, float u)
 {
     Model out = m;
@@ -959,16 +1096,45 @@ Model PoseModel(const Model& m, const Clip& c, int track, float u)
         }
         world[i] = m.bones[i].parent >= 0 ? Mul(world[(size_t)m.bones[i].parent], local) : local;
     }
-    for (Batch& bt : out.batches)
-        for (Vertex& v : bt.verts) {
-            if (v.node >= world.size())
-                continue;
-            float p[3];
-            world[v.node].Apply(v.local, p);
-            v.pos[0] = -p[0];           // as the reader turns the game's axes
-            v.pos[1] = -p[1];
-            v.pos[2] = p[2];
-        }
+    MoveVertices(out, world);
+    return out;
+}
+
+static Mtx Rotation(const float degrees[3])     // hal_MtxRotateX, then Y, then Z
+{
+    Mtx m;
+    for (int axis = 0; axis < 3; axis++) {
+        const float s = sinf(degrees[axis] / 57.29578f), c = cosf(degrees[axis] / 57.29578f);
+        const int a = axis == 0 ? 1 : 0, b = axis == 2 ? 1 : 2;
+        Mtx r;
+        r.r[a * 4] = r.r[b * 4] = c;
+        r.r[a * 3 + b] = axis == 1 ? s : -s;
+        r.r[b * 3 + a] = axis == 1 ? -s : s;
+        m = Mul(r, m);
+    }
+    return m;
+}
+
+Model TurnParts(const Model& m, const std::vector<PartTurn>& parts)
+{
+    Model out = m;
+    std::vector<Mtx> world(m.bones.size());
+    for (size_t i = 0; i < m.bones.size(); i++) {
+        Mtx local;
+        memcpy(local.r, m.bones[i].rest, sizeof local.r);
+        memcpy(local.t, m.bones[i].rest + 9, sizeof local.t);
+        for (const PartTurn& p : parts)
+            if (p.name == m.bones[i].name) {
+                Mtx to, back;
+                for (int k = 0; k < 3; k++) {
+                    to.t[k] = -m.bones[i].pivot[k];
+                    back.t[k] = m.bones[i].pivot[k];
+                }
+                local = Mul(local, Mul(back, Mul(Rotation(p.degrees), to)));
+            }
+        world[i] = m.bones[i].parent >= 0 ? Mul(world[(size_t)m.bones[i].parent], local) : local;
+    }
+    MoveVertices(out, world);
     return out;
 }
 
@@ -1233,6 +1399,21 @@ bool SamplePcm(const Sample& s, std::vector<int16_t>& out)
     return n > 0;
 }
 
+std::string ReadWav(const std::string& path, std::vector<int16_t>& pcm, int& rate)
+{
+    std::vector<uint8_t> b;
+    WavSound w = {};
+    pcm.clear();
+    rate = 0;
+    const char* wrong = ReadPath(path, b) ? wav_Read(b.data(), (uint32_t)b.size(), &w) : "it cannot be read";
+    if (wrong)
+        return wrong;
+    pcm.assign(w.pcm, w.pcm + w.samples);
+    rate = (int)w.rate;
+    free(w.pcm);
+    return "";
+}
+
 namespace {
 #ifdef ASSETS_SDL
 SDL_AudioStream* s_stream;
@@ -1254,7 +1435,7 @@ bool CanPlay()
         s_audioTried = true;
         s_audioOk = SDL_InitSubSystem(SDL_INIT_AUDIO);
         if (!s_audioOk)
-            re_Log("assets: no sound (%s)\n", SDL_GetError());
+            re_LogAt(1, "assets: no sound (%s)\n", SDL_GetError());
     }
     return s_audioOk;
 #else
@@ -1281,7 +1462,7 @@ void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key)
     const SDL_AudioSpec spec = {SDL_AUDIO_S16, 1, rate};
     s_stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
     if (!s_stream) {
-        re_Log("assets: cannot play (%s)\n", SDL_GetError());
+        re_LogAt(1, "assets: cannot play (%s)\n", SDL_GetError());
         return;
     }
     s_pcm = pcm;

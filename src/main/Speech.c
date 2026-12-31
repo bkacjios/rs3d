@@ -5,12 +5,17 @@
 // Eight playback slots are used round-robin; a "handle" is slot+1 (0 = none). A 16 entry ring
 // queue holds lines waiting for their pre-delay. Music is ducked (sndVolume2 on groups 0xfd and
 // 0xfe) while a line flagged 2 or 4 waits and plays.
+#include <windows.h>
 #include "re/hook.h"
 #include "main/gsys_decl.h"
 #include "main/game_flags.h"
 #include "main/game.h"
+#ifdef RE_ENHANCEMENTS
+#include "main/speech_files.h"
+#endif
 
 #include <stdint.h>
+#include <string.h>
 
 typedef struct SpeechQueueEntry SpeechQueueEntry;
 struct SpeechQueueEntry {       // g_speechQueue[16] @ 0064c0e8
@@ -54,6 +59,9 @@ RE_FUNC(0x0059DAAF, void, __cdecl, SpeechPlayer_Init, (void));
 RE_FUNC(0x0059DB7C, void, __cdecl, SpeechPlayer_Exit, (void));
 RE_FUNC(0x0059DA6A, uint8_t, __fastcall, SpeechPlayer_SetBank, (void* bank, uint32_t thread));
 RE_FUNC(0x0059D0B0, int, __fastcall, SpeechPlayer_Play, (uint32_t index, uint32_t rate, uint8_t prio, uint8_t vol, uint8_t pan, uint8_t span, uint8_t auxVol));
+#ifdef RE_ENHANCEMENTS
+int32_t SpeechPlayer_PlayPcm(const int16_t* pcm, uint32_t samples, uint32_t rate, uint8_t prio, uint8_t vol, uint8_t pan, uint8_t span, uint8_t auxVol);
+#endif
 RE_FUNC(0x0059D3FA, uint8_t, __fastcall, SpeechPlayer_Stop, (int id));
 RE_FUNC(0x0059D527, uint8_t, __fastcall, SpeechPlayer_IsPlaying, (int id));
 // 5 args: id in ECX, vol in DL, three stack bytes (ret 0xc). The fifth is unknown; callers pass 0.
@@ -114,6 +122,9 @@ uint8_t __cdecl Speech_Init(uint8_t package_id, uint8_t volume)
     }
     if (res == 0)
         gsys_AssertFail("res != FALSE", kSrc, 0x140);
+#ifdef RE_ENHANCEMENTS
+    speechfiles_Find();
+#endif
     for (int i = 0; i < 8; ++i)
         g_speechChannelId[i] = 0xFFFFFFFFu;
     g_speechNextSlot = 0;
@@ -129,6 +140,9 @@ RE_HOOK(0x0048AF00, Speech_Init);
 int __cdecl Speech_Shutdown()
 {
     SpeechPlayer_Exit();
+#ifdef RE_ENHANCEMENTS
+    speechfiles_Free();
+#endif
     if (SpeechRAM == NULL)
         gsys_UnloadResource(g_GameThreadId, SpeechPackageHandle);
     else
@@ -141,11 +155,25 @@ RE_HOOK(0x0048B0D8, Speech_Shutdown);
 // or 0. Ids outside 0..0x2f3 are rejected.
 uint8_t __cdecl Speech_PlaySample(int speechId, uint8_t volume)
 {
-    if (speechId >= 0 && speechId < 0x2f4) {
+    const bool known = speechId >= 0 && speechId < 0x2f4;
+    const uint32_t entry = known ? (uint32_t)g_speechSampleMap[speechId] : 0;
+    bool mods = false;
+#ifdef RE_ENHANCEMENTS
+    const int16_t* pcm;
+    uint32_t samples, rate;
+    mods = speechfiles_Get(known ? (int32_t)entry : speechId, &pcm, &samples, &rate);
+#endif
+    if (known || mods) {
         g_speechNextSlot = (int16_t)((g_speechNextSlot + 1) & 7);
         Speech_StopSlot((uint8_t)g_speechNextSlot);
         uint8_t vol = (uint8_t)(int)((float)volume * g_speechGain);
-        uint32_t id = SpeechPlayer_Play(g_speechSampleMap[speechId], 0, 0xFF, vol, 0x40, 0, 0);
+        uint32_t id;
+#ifdef RE_ENHANCEMENTS
+        if (mods)
+            id = SpeechPlayer_PlayPcm(pcm, samples, rate, 0xFF, vol, 0x40, 0, 0);
+        else
+#endif
+            id = SpeechPlayer_Play(entry, 0, 0xFF, vol, 0x40, 0, 0);
         if (id != 0xFFFFFFFFu) {
             g_speechChannelId[g_speechNextSlot] = id;
             g_speechChannelVol[g_speechNextSlot] = volume;

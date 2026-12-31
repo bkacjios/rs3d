@@ -135,6 +135,9 @@ RE_VAR(0x00703580, AppDescriptor, g_ShellDescriptor);   // frontend/main_fronten
 
 static const char kPlayerFmt[] = ".\\PlayerProfiles\\Player_%.2d.sav";
 static const char kBackupFmt[] = ".\\PlayerProfiles\\Backup\\Player_%.2d.bak";
+#ifdef RE_ENHANCEMENTS
+static const char kCodesFmt[] = ".\\PlayerProfiles\\Player_%.2d.codes";
+#endif
 static const char kProfilesDir[] = ".\\PlayerProfiles";
 static const char kBackupDir[] = ".\\PlayerProfiles\\Backup";
 static const char kCurrentPlayerKey[] = "CurrentPlayer";
@@ -373,6 +376,11 @@ void __cdecl Roster_DeleteFiles(s32 index)
     game_remove(g_PathBuf);
     game_sprintf(g_PathBuf, kBackupFmt, g_Roster[index].fileNumber);
     game_remove(g_PathBuf);
+#ifdef RE_ENHANCEMENTS
+    char path[48];
+    game_sprintf(path, kCodesFmt, g_Roster[index].fileNumber);
+    game_remove(path);
+#endif
 }
 RE_HOOK(0x004DAFD6, Roster_DeleteFiles);
 
@@ -410,6 +418,79 @@ int pc_gammaWorks;                          // pc_shell_fett.c: the renderer can
 
 #define RUMBLE_MARK(s) ((s)->deviceOptions[4][5])    // the game has no use for this option
 
+#ifdef RE_ENHANCEMENTS
+// ---- the passcodes of mods ----
+// The pilot's file has a bit for each passcode, but the number of a mod's changes with the mods that are there. So these are kept
+// beside it, one text a line. Those whose mod is not there now stay in the file for when it is back.
+enum { MOD_CODES = (1u << (CHEAT_MOD_FIRST & 0x1f)) - 1u };     // of passcodeMask[1], all but the mods'
+_Static_assert(CHEAT_MOD_FIRST > 32 && CHEAT_LIMIT == 64, "passcodeMask[1]");
+static char s_absentCodes[32][12];      // of the pilot in g_Settings
+static u32 s_numAbsent;
+
+static bool Codes_Path(char* out, const char* profile)      // of a .sav or its backup
+{
+    const char* number = strstr(profile, "Player_");
+    if (number == NULL)
+        return false;
+    game_sprintf(out, kCodesFmt, (number[7] - '0') * 10 + number[8] - '0');
+    return true;
+}
+
+static void Codes_Load(const char* profile)
+{
+    char path[48], text[1024];
+    g_Settings.passcodeMask[1] &= MOD_CODES;
+    s_numAbsent = 0;
+    GameFile* f = Codes_Path(path, profile) ? game_fopen(path, "rb") : NULL;
+    if (f == NULL)
+        return;
+    const u32 n = game_fread(text, 1, sizeof text - 1, f);
+    game_fclose(f);
+    text[n] = 0;
+    for (char* line = text; *line; ) {
+        char* end = line + strcspn(line, "\r\n");
+        char* next = end + strspn(end, "\r\n");
+        *end = 0;
+        if (line[0] && strlen(line) <= 10) {
+            char typed[24];
+            game_sprintf(typed, "%s----------", line);
+            typed[10] = 0;
+            const u8 cheat = Cheat_FindCode(typed);
+            if (cheat < CHEAT_LIMIT)
+                g_Settings.passcodeMask[cheat >> 5] |= 1u << (cheat & 0x1f);
+            else if (s_numAbsent < 32)
+                strcpy(s_absentCodes[s_numAbsent++], line);
+        }
+        line = next;
+    }
+}
+
+static void Codes_Save(const char* profile)
+{
+    char path[48];
+    if (!Codes_Path(path, profile))
+        return;
+    GameFile* f = NULL;
+    for (u32 i = 0; i < CHEAT_LIMIT - CHEAT_MOD_FIRST + s_numAbsent; i++) {
+        const char* code;
+        if (i < CHEAT_LIMIT - CHEAT_MOD_FIRST)
+            code = g_Settings.passcodeMask[1] >> ((CHEAT_MOD_FIRST & 0x1f) + i) & 1 ? Cheat_OwnText(CHEAT_MOD_FIRST + i) : "";
+        else
+            code = s_absentCodes[i - (CHEAT_LIMIT - CHEAT_MOD_FIRST)];
+        if (!code[0])
+            continue;
+        if (f == NULL && (f = game_fopen(path, "wb")) == NULL)
+            return;
+        game_fwrite(code, 1, (u32)strlen(code), f);
+        game_fwrite("\r\n", 1, 2, f);
+    }
+    if (f)
+        game_fclose(f);
+    else
+        game_remove(path);
+}
+#endif
+
 // 004db751: reads a ProfileFile into g_Roster[index] and g_Settings.
 // Returns 0 on success, 1 on failure (missing, short read, version != 1.15).
 u8 __cdecl Profile_Load(s32 index, const char* path)
@@ -437,6 +518,7 @@ u8 __cdecl Profile_Load(s32 index, const char* path)
         gsys_LogPrintf("LoadPlayer: Found valid data in settings file \"%s\".  Version %d.%d\n",
                        path, version >> 16, version & 0xffff);
 #ifdef RE_ENHANCEMENTS
+        Codes_Load(path);
         pad_UpdateUntouched(&g_Settings);
 #ifdef RE_SDL
         // Pads used to be taken for ones that cannot rumble, so pilots were saved with force feedback off without anybody's
@@ -477,8 +559,16 @@ u8 __cdecl Profile_Save(s32 index, const char* path)
 #if defined(RE_SDL) && defined(RE_ENHANCEMENTS)
         RUMBLE_MARK(&g_Settings) = 1;
 #endif
+#ifdef RE_ENHANCEMENTS
+        const u32 codes = g_Settings.passcodeMask[1];
+        g_Settings.passcodeMask[1] &= MOD_CODES;
+#endif
         if (game_fwrite(&g_Settings, 1, 0x388, f) == 0) failed = 1;
         game_fclose(f);
+#ifdef RE_ENHANCEMENTS
+        g_Settings.passcodeMask[1] = codes;
+        Codes_Save(path);
+#endif
     }
     if (failed == 0)
         gsys_LogPrintf("SavePlayer: Saved player %d, file \"%s\", version %d.%d.\n",
@@ -506,7 +596,7 @@ void __cdecl Roster_SaveCurrentPlayer()
     s32 fileNo = g_Roster[index].fileNumber;
     g_Settings.passcodeMask[0] = 0;
     g_Settings.passcodeMask[1] = 0;
-    for (int bit = 0; bit < 0x23; bit++) {
+    for (int bit = 0; bit < CHEAT_LIMIT; bit++) {
         u32 word = (bit >> 5) ? mask1 : mask0;
         if ((word & (1u << (bit & 0x1f))) && Cheat_IsSavable((u8)bit))
             g_Settings.passcodeMask[bit >> 5] |= 1u << (bit & 0x1f);

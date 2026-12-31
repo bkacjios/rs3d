@@ -11,6 +11,10 @@
 #include "frontend/cutscene.h"
 #include <string.h>
 #include <stdio.h>
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+static u8 s_csFlown[256];       // per object of the script: the player's ship (Cutscene_LoadCraftModel)
+#endif
 #define g_CsEventIdx    RE_GLOBAL(0x0064775C, u16)       // next event record of the running script
 
 #define g_CutsceneFadeCount RE_GLOBAL(0x006477A8, s8)        // fade layers created so far (names the materials)
@@ -1183,6 +1187,9 @@ void __cdecl Cutscene_LoadCraftModel(CsScript* script, s8 craft)
 #else
                                           "tie_inter", "pl_crafts/t16", "koelsch"};
 #endif
+#ifdef RE_ENHANCEMENTS
+    memset(s_csFlown, 0, sizeof s_csFlown);
+#endif
     for (u32 i = 0; i < script->numEvents; i++) {
         CsEvent* rec = &script->events[i];
         if (rec->kind == 0x15)
@@ -1204,6 +1211,11 @@ void __cdecl Cutscene_LoadCraftModel(CsScript* script, s8 craft)
             }
             if ((u8)craft <= 8)
                 crt_strcpy(script->objects[slot].model, models[(u8)craft]);
+#ifdef RE_ENHANCEMENTS
+            if (modship_Flown((u8)craft))
+                crt_strcpy(script->objects[slot].model, modship_Flown((u8)craft)->model);
+            s_csFlown[slot & 0xff] = 1;
+#endif
         }
     }
 }
@@ -1786,7 +1798,12 @@ void* __cdecl Cutscene_AttachObject(CsScript* script, u32 id, HalMatrix* m, f32 
     slot->scale = scale;
 
     hal_MtxSetTranslation(m, -pivot[0], -pivot[1], -pivot[2]);
+#ifdef RE_ENHANCEMENTS
+    // The scenes with cloud cars have them the wrong way round; the one flown by the player is in the place of another ship.
+    if (slot->craft == 0x1b || (slot->craft == 0x1a && !s_csFlown[id & 0xff]))
+#else
     if (slot->craft == 0x1a || slot->craft == 0x1b)
+#endif
         hal_MtxRotateY(m, 180.0f);
     HalQuat q;
     hal_QuatFromAxisAngle(&q, (HalVec3*)axis, angle);
@@ -1924,6 +1941,13 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(CsScript* script, f3
         slot->volume = 0;
         void* em = &slot->sound;
         HalVec3* pos = &slot->pos;
+#ifdef RE_ENHANCEMENTS
+        if (s_csFlown[i & 0xff] && tie_Variant()->soundCraft == ENGINE_SHUTTLE) {
+            tie_AddShuttleEngine(em, pos, &still, tie_Variant()->soundFlags, SHUTTLE_ENGINE_VOL);
+            slot->volume = SHUTTLE_ENGINE_VOL;
+            continue;
+        }
+#endif
         switch (slot->craft) {
         case 0:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x0f, 0x78, 0); slot->volume = 0x5a; break;
         case 1:  sndAddEmitter(em, pos, &still, 10.0f, 0.3f, 0xf, 0x12, 0x78, 0); slot->volume = 0x64; break;
@@ -1932,7 +1956,20 @@ __attribute__((noipa)) void __cdecl Cutscene_UpdateListener(CsScript* script, f3
         case 4:  sndAddEmitter(em, pos, &still, 10.0f, 0.0f, 0xf, 0x13, 0x78, 0); slot->volume = 0x5a; break;
         case 5:  sndAddEmitter(em, pos, &still, 12.0f, 0.6f, 0xf, 0x2e, 0x78, 0); slot->volume = 0x78; break;
         case 6:  sndAddEmitter(em, pos, &still, 10.0f, 0.7f, 0xf, 0x6f, 0x5a, 0); slot->volume = 0x6e; break;
+#ifdef RE_ENHANCEMENTS
+        case 0x1a:              // the player's cloud car, below
+#endif
         case 7: case 8: case 9: case 10:
+#ifdef RE_ENHANCEMENTS
+                 if (s_csFlown[i & 0xff] && tie_Variant()->soundCraft == ENGINE_CLOUD_CAR) {
+                     tie_AddCloudCarEngine(em, pos, &still, tie_Variant()->soundFlags, CLOUD_CAR_ENGINE_VOL);
+                     slot->volume = CLOUD_CAR_ENGINE_VOL;
+                     break;
+                 }
+                 sndAddEmitterEx(em, pos, &still, 21.0f, 0.6f, 0xfu | (s_csFlown[i & 0xff] ? tie_Variant()->soundFlags : 0), 7, 1, 0x7f, 0x28);
+                 slot->volume = 0x7f;
+                 break;
+#endif
                  sndAddEmitterEx(em, pos, &still, 21.0f, 0.6f, 0xf, 7, 1, 0x7f, 0x28); slot->volume = 0x7f; break;
         case 0xe:
                  sndAddEmitterEx(em, pos, &still, 34.0f, 0.8f, 0xf, 0x38, 1, 0x7f, 0x50); slot->volume = 0x7f; break;
@@ -2525,6 +2562,23 @@ RE_FUNC(0x004B8B6C, void, __cdecl, Devastator_SplitDebris, (void* vars, void* ar
 RE_VAR(0x00646838, void*[32], CUT_AnimData);  // [32] loaded animation data per craft type
 RE_VAR_DEF(0x00646838, 0x80, void*[32], CUT_AnimData);
 
+// The entry of a model in the craft table; that of "***" if it has none.
+static u8 Cutscene_FindCraft(const char* model)
+{
+#ifdef RE_ENHANCEMENTS
+    const ModShip* own = modship_ByModel(model);    // not in the game's table: another's sound, shadow and distances
+    if (own != NULL)
+        model = own->cutscene;
+#endif
+    u8 i = 0;
+    while (crt_strcmp(g_CsCraftTable[i].name, "***") != 0) {
+        if (crt_strcmp(model, g_CsCraftTable[i].name) == 0)
+            break;
+        i++;
+    }
+    return i;
+}
+
 // 0042b1c2: models and animations of the script's craft slots (objects with CSOBJ_MODEL). Pass 0 only loads the
 // model packages (each distinct one once, unless the object's name starts "l_"); any other pass
 // builds the instances: craft by name in the craft table, flags (CSCRAFT_*, 0x20/0x40 draw flag tweaks), animation from
@@ -2562,18 +2616,18 @@ void __cdecl Cutscene_CreateCrafts(CsScript* script, s8 level, s8 pass)
                 name[j] |= 0x20;
             j++;
         }
-        u8 lod_index = 0;
-        while (crt_strcmp(g_CsCraftTable[lod_index].name, "***") != 0) {
-            if (crt_strcmp(&name[k], g_CsCraftTable[lod_index].name) == 0)
-                break;
-            lod_index++;
-        }
+        const u8 lod_index = Cutscene_FindCraft(&name[k]);
         CsCraftInfo* info = &g_CsCraftTable[lod_index];
         if (Cutscene_BytesDiffer(path, "l_", 2)) {
             bool found = false;
             const char* pkg = crt_strlen(info->package) != 0 ? info->package : path;
             if ((u8)level == LEVEL_TEST && (g_GameInfo.progressFlags & CHEAT_BIT(CHEAT_CAR)) && crt_strcmp(pkg, "pl_crafts/vwing") == 0)
                 pkg = "pl_crafts/rmobil";
+#ifdef RE_ENHANCEMENTS
+            const ModShip* own = modship_ByModel(&name[k]);
+            if (own != NULL)
+                pkg = own->package;
+#endif
             for (u8 q = 0; q < nloaded; q++) {
                 if (crt_strcmp(loaded[q], pkg) == 0) {
                     found = true;
@@ -2593,6 +2647,10 @@ void __cdecl Cutscene_CreateCrafts(CsScript* script, s8 level, s8 pass)
         CsSlot* slot = &cut_objs[i];
         slot->craft = lod_index;
         slot->flags = (u8)info->flags;
+#ifdef RE_ENHANCEMENTS
+        if (lod_index == 0x1a && s_csFlown[i & 0xff])
+            slot->flags |= CSCRAFT_SOUND;       // the game's cloud cars are silent in its scenes
+#endif
         if (slot->flags & CSCRAFT_SINGLE) {
             void* single = Model_CloneSingleInst(&name[k]);
             cut_objs[i].SimpleInstance = single;

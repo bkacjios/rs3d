@@ -11,12 +11,16 @@
 #include "main/object.h"
 #include "dx_glue/windowed.h"
 #include "main/actions.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#endif
 #if defined(RE_ENHANCEMENTS) && defined(RE_MODERN_RENDERER)
 void L3d_DrawFarScenery(void* draw);   // world/l3d.c
 void L3d_FreeFarScenery(void);
 #endif
 #ifdef RE_EDITOR
 #include "editor/editor.h"
+#include "editor/hangar_gpu.h"
 #endif
 #ifdef __ANDROID__
 #include "linux/touch.h"
@@ -248,6 +252,9 @@ RE_HOOK(0x0046B4E0, GameLoop_OnEvent8);
 #include "main/frame_step.h"
 #include "world/world_map.h"
 #include "vr/vr.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#endif
 
 s32 g_FrameTicks = 1;
 
@@ -491,6 +498,10 @@ void __cdecl GameLoop_Run()
             Viewport* vp = &g_Viewports[v];
             if (vp->active == 0)
                 continue;
+#ifdef RE_EDITOR
+            if (edgpu_Shown())              // the hangar instead of the level
+                continue;
+#endif
             vr_ApplyHead(1);                // VR: the camera with the head's movement, until the views are drawn
             draw.view = &vp->view.hal;
             draw.drawList[0] = &vp->drawList[0];
@@ -596,6 +607,11 @@ void __cdecl GameLoop_Run()
             g_BlankFrames--;
         } else {
             hal_SetBorderColor(g_WorldFogColor[0], g_WorldFogColor[1], g_WorldFogColor[2]);
+#ifdef RE_EDITOR
+            if (edgpu_Shown())
+                edgpu_Render();
+            else
+#endif
             Camera_RenderViews();
         }
 
@@ -677,6 +693,9 @@ RE_FUNC(0x0040ABB2, void, __cdecl,    AiSys_Free, ());
 
 // 0046b8ee: creates each active player's craft object and its cockpit object, loading the
 // model packages first when the craft's model is not resident yet.
+#ifdef RE_ENHANCEMENTS
+s32 __cdecl ModNaboo_Handler(GameObj* obj, s16 msg, f32* data);     // naboo.c
+#endif
 RE_FUNC(0x004705EB, u8,   __cdecl, Model_Exists, (const char* name));
 RE_FUNC(0x0046FA6C, void*, __cdecl, Model_LoadPackage, (const char* path, void* mask, u32 flags, u32 size));
 RE_FUNC(0x0059EC10, char*, __cdecl, CRT_strcpy, (char* dst, const char* src));
@@ -707,6 +726,13 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
             return;
 
         char path[80];
+#ifdef RE_ENHANCEMENTS
+        const ModShip* mod = modship_Flown(craftType);
+        if (mod != NULL) {
+            if (!Model_Exists(mod->model))
+                Model_LoadPackage(mod->package, NULL, 1, 0x10000);
+        } else
+#endif
         if (!Model_Exists(g_CraftNames[craftType])) {
             const char* dir = (craftType == CRAFT_TIE) ? "imp_stuff" : "pl_crafts";
             CRT_sprintf(path, "%s/%s", dir, g_CraftNames[craftType]);
@@ -722,7 +748,11 @@ void __cdecl GameLoop_CreatePlayerCraft(u32* crafts)
 
         f32 arg[8];
         arg[0] = (f32)p;
+#ifdef RE_ENHANCEMENTS
+        Obj_Create(mod != NULL && craftType == CRAFT_NABOO ? (void*)ModNaboo_Handler : g_CraftCreateFns[craftType], arg, OBJF_NO_MEM, 100);
+#else
         Obj_Create(g_CraftCreateFns[craftType], arg, OBJF_NO_MEM, 100);
+#endif
 
         if (!Model_Exists(g_CockpitModels[craftType])) {
             CRT_sprintf(path, "pl_crafts/%s", g_CockpitModels[craftType]);
@@ -802,6 +832,9 @@ void __cdecl GameLoop_Init()
         Ctrl_LatchAction_(p, ACT_REAR_VIEW);
         Ctrl_LatchAction_(p, ACT_NEXT_VIEW);
         Ctrl_LatchAction_(p, ACT_FIRE_MODE);
+#ifdef RE_ENHANCEMENTS
+        if (!tie_HasBombs(craft))               // also the bomb button
+#endif
         if (craft != CRAFT_YWING)
             Ctrl_LatchAction_(p, ACT_SPECIAL);
     }

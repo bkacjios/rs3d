@@ -4,6 +4,10 @@
 // D:\Scoundrel\Code\RoguePC\src\frontend\load_save.c.
 #include "frontend/common.h"
 #include "Libs/insane/source/clami/value.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#include "craft/mod_ships.h"
+#endif
 
 #define g_ProfileOwnerId   RE_GLOBAL(0x00704964, u8)
 #define g_SaveSlots        RE_ARRAY(0x00647804, ProfileProgress)     // [MAX_SAVE_SLOT]
@@ -62,9 +66,17 @@ u8 __cdecl Craft_GetSecondaryAmmo(u8 craft, s8 weapon)
         case CRAFT_VWING: return 6;
         case CRAFT_SPEEDER: return 6;
         case CRAFT_FALCON: return 0xf;
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_TIE: return tie_Variant()->ammo;
+#else
         case CRAFT_TIE: return 8;
+#endif
         case CRAFT_T16: return 0xff;
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_NABOO: return modship_Flown(CRAFT_NABOO) ? tie_Variant()->ammo : 10;
+#else
         case CRAFT_NABOO: return 10;
+#endif
     }
     return 0;
 }
@@ -232,7 +244,7 @@ void __cdecl Settings_Store(void)
     g_SavedLanguage = g_GameInfo.language;
     g_SavedProgress[0] = 0;
     g_SavedProgress[1] = 0;
-    for (u8 i = 0; i < 0x23; i++) {
+    for (u8 i = 0; i < CHEAT_LIMIT; i++) {
         if ((g_ProgressWords[i >> 5] & (1u << (i & 0x1f))) && Cheat_IsSavable(i))
             g_SavedProgress[i >> 5] |= 1u << (i & 0x1f);
     }
@@ -253,7 +265,7 @@ void __cdecl Settings_Load(void)
     g_GameInfo.language = g_SavedLanguage;
     g_ProgressWords[0] = 0;
     g_ProgressWords[1] = 0;
-    for (u8 i = 0; i < 0x23; i++) {
+    for (u8 i = 0; i < CHEAT_LIMIT; i++) {
         if ((g_SavedProgress[i >> 5] & (1u << (i & 0x1f))) && Cheat_IsSavable(i))
             g_ProgressWords[i >> 5] |= 1u << (i & 0x1f);
     }

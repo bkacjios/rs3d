@@ -41,6 +41,7 @@ RE_FUNC(0x004EEC5D, void, __cdecl, FettObject_Fn4eec5d, (void));
 RE_FUNC(0x0052EDE0, void, __cdecl, Bitmap_ClearValue, (InsaneBitmap *bm, s32 value));
 #if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER) || defined(RE_FIXES)
 void *option_PatchView(const char *name, void *f, void *io);   // pc/option_pages.c
+const char *option_ViewFile(const char *name);
 #endif
 s32 __cdecl FettGui_EraseView(void);
 s32 __cdecl FettGui_SetCursor(s32 cursor);
@@ -99,7 +100,11 @@ s32 __cdecl FettView_Load(const char *dir, const char *file, s32 isSubView, s32 
         Crt_Strcpy(g_viewDir, dir);
         Crt_Strcpy(g_viewName, file);
     }
+#if defined(RE_ENHANCEMENTS) || defined(RE_MODERN_RENDERER) || defined(RE_FIXES)
+    Crt_Sprintf(path, "%s%s", dir, option_ViewFile(file));
+#else
     Crt_Sprintf(path, "%s%s", dir, file);
+#endif
     void *f = ((OpenFn)g_fettFile_slots[0])(path, "rb");
     if (f == 0) {
         Insane_ErrorPrintf("Can't load view %s", path);

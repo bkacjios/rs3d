@@ -385,6 +385,94 @@ static void Bridge_DrawNabooIcon(HalTexInfo* tex)
 }
 #endif
 
+#ifdef RE_ENHANCEMENTS
+#include "frontend/tie_blueprints.h"
+#include "craft/tie_variants.h"
+
+// More icons, after the original's nine: the mods' ships.
+enum { BR_ICON_MODS = 9, BR_ICONS_MAX = BR_ICON_MODS + MOD_SHIPS_MAX };
+#define BR_ICONS (BR_ICON_MODS + modship_Count())
+static FontLayer s_tieLayers[BR_ICONS_MAX - 9];
+static u16 s_tieImages[BR_ICONS_MAX - 9];
+static s16 s_tieIconPos[BR_ICONS_MAX - 9][2];
+static f32 s_iconFit = 1.0f;            // smaller when there are more than the original has places for
+
+// The n-th icon that is shown: the ships of mods come after the game's ship whose missions they have.
+static const u16 kIconMission[9] = {CRAFTBIT_XWING, CRAFTBIT_YWING, CRAFTBIT_AWING, CRAFTBIT_VWING, 0, 0, CRAFTBIT_TIE, 0, CRAFTBIT_NABOO};
+static u32 Bridge_IconAt(u32 n)
+{
+    static u8 order[BR_ICONS_MAX];
+    static u32 count;
+    if (count == 0) {
+        for (u32 i = 0; i < 9; i++) {
+            order[count++] = (u8)i;
+            count += modship_InOrder(kIconMission[i], &order[count], BR_ICON_MODS);
+        }
+    }
+    return order[n];
+}
+
+static f32 Bridge_IconScale(u32 i, u32 axis)
+{
+    return modship_Get(i - BR_ICON_MODS)->levelSize[axis];
+}
+
+static u32 Bridge_IconMask(u32 crafts, u32 level)
+{
+    u32 m = BR_CRAFT_MASK(crafts);
+    const u32 ships = tie_ShipsFor(level);
+    for (u32 i = 0; i < modship_Count(); i++)
+        if (ships & 1u << (TIEV_MOD_FIRST + i)) m |= 1u << (BR_ICON_MODS + i);
+    return m;
+}
+
+// Puts one of them into a copy of the X-wing's picture (same size, 4 bits per pixel).
+static void Bridge_DrawTieIcon(HalTexInfo* tex, u32 icon)
+{
+    const u32 n = icon - BR_ICON_MODS;
+    const char modName[6] = {'m', 'o', 'd', (char)('0' + n / 10), (char)('0' + n % 10), 0};
+    if (tex->width != TIE_BLUEPRINT_W || tex->height != TIE_BLUEPRINT_H)
+        return;
+    u8* out = tex->mip[0];
+    for (u32 y = 0; y < TIE_BLUEPRINT_H; y++) {
+        for (u32 x = 0; x < TIE_BLUEPRINT_W; x++) {
+            char c = tie_BlueprintRow(TIEV_MOD_FIRST + n, y)[x];
+            u8 v = (u8)(c == '.' ? 0 : c <= '9' ? c - '0' : c - 'a' + 10);
+            if (x & 1)
+                *out++ |= v;
+            else
+                *out = (u8)(v << 4);
+        }
+    }
+    memcpy(tex->name, modName, 6);      // was "xwing"
+}
+
+// Place `slot` of `count` in two rows, for more icons than g_ShipSlotPos has.
+static void Bridge_IconPlace(FontLayer* l, s32 slot, s32 count)
+{
+    const s32 top = count / 2, row = slot >= top, n = row ? count - top : top;
+    const f32 step = 432.0f / (f32)(count - top);
+    l->x = -40.0f + ((f32)(slot - (row ? top : 0)) - (f32)(n - 1) * 0.5f) * step;
+    l->y = row ? -17.0f : -133.0f;
+}
+
+#define BR_ICON_AT(n)       Bridge_IconAt(n)
+#define BR_ICON_LAYER(i)    ((i) < 9 ? &g_ShipLayers[i] : &s_tieLayers[(i) - 9])
+#define BR_ICON_IMAGE(i)    ((i) < 9 ? &ShipImages[i] : &s_tieImages[(i) - 9])
+#define BR_ICON_POS(i)      ((i) < 9 ? &g_ShipIconPos[(i) * 2] : s_tieIconPos[(i) - 9])
+#define BR_ICON_SCALE_X(i)  ((i) < 9 ? g_ShipScaleX[i] : Bridge_IconScale(i, 0))
+#define BR_ICON_SCALE_Y(i)  ((i) < 9 ? g_ShipScaleY[i] : Bridge_IconScale(i, 1))
+#else
+enum { BR_ICONS = 9 };
+#define Bridge_IconMask(m, level)  BR_CRAFT_MASK(m)
+#define BR_ICON_AT(n)       (n)
+#define BR_ICON_LAYER(i)    (&g_ShipLayers[i])
+#define BR_ICON_IMAGE(i)    (&ShipImages[i])
+#define BR_ICON_POS(i)      (&g_ShipIconPos[(i) * 2])
+#define BR_ICON_SCALE_X(i)  g_ShipScaleX[i]
+#define BR_ICON_SCALE_Y(i)  g_ShipScaleY[i]
+#endif
+
 // 0044a0e4: load the nine craft icon bitmaps "blueprints/<name>" (xwing ... t16, xwing), make a
 // material of each and a one-glyph layer (scale from the 005f24e8/005f2510 tables, alpha 0xff)
 // in the bridge pool. The icon record is relocated in place and freed again after the material
@@ -393,9 +481,9 @@ void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
 {
     static const char* const names[9] = {"xwing", "ywing", "awing", "vwing", "speeder",
                                           "falcon", "interceptor", "t16", "xwing"};
-    for (u32 i = 0; i < 9; i++) {
+    for (u32 i = 0; i < BR_ICONS; i++) {
         char path[32];
-        sprintf(path, "blueprints/%s", names[i]);
+        sprintf(path, "blueprints/%s", names[i < 9 ? i : 0]);
         void* tmp = Data_Load(path);
         BR_ASSERT(tmp != NULL, "tmp", 0x478);
         HalTexFile* file = (HalTexFile*)((u8*)tmp + sizeof(u32));
@@ -404,6 +492,10 @@ void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
 #if defined(RE_ENHANCEMENTS) && !defined(RE_V10)
         if (i == 8)
             Bridge_DrawNabooIcon(tex);
+#endif
+#ifdef RE_ENHANCEMENTS
+        if (i >= 9)
+            Bridge_DrawTieIcon(tex, i);
 #endif
 #ifdef RE_FIXES
         HalMaterial mat = {};   // RE_FIXES: zeroed; the original leaves all but the flags and name uninitialised
@@ -415,15 +507,16 @@ void __cdecl Bridge_LoadCraftIcons(LayerPool* pool)
         mat.scaleV = 1.0f;
         crt_strcpy(mat.name, tex->name);
         tex->flags = HALTEX_I4 | HALTEXF_INTENSITY_A;
-        ShipImages[i] = (u16)hal_MaterialCreateAuto(&mat, tex, 1);
-        BR_ASSERT(ShipImages[i] != HAL_MATERR, "ShipImages[i] != HAL_MATERR", 0x483);
-        FontLayer* l = &g_ShipLayers[i];
+        u16* image = BR_ICON_IMAGE(i);
+        *image = (u16)hal_MaterialCreateAuto(&mat, tex, 1);
+        BR_ASSERT(*image != HAL_MATERR, "ShipImages[i] != HAL_MATERR", 0x483);
+        FontLayer* l = BR_ICON_LAYER(i);
         memset(l, 0, sizeof(*l));
-        l->tiles = &ShipImages[i];
+        l->tiles = image;
         l->rows = 1;
         l->cols = 1;
-        l->scaleX = g_ShipScaleX[i];
-        l->scaleY = g_ShipScaleY[i];
+        l->scaleX = BR_ICON_SCALE_X(i);
+        l->scaleY = BR_ICON_SCALE_Y(i);
         l->flags = HALBMP_TRANSLUCENT | HALBMP_OWN_COLOUR;
         l->rgba[0] = 0;
         l->rgba[1] = 0;
@@ -442,21 +535,33 @@ RE_HOOK(0x0044A0E4, Bridge_LoadCraftIcons);
 // tinted by whether the full mask (Level_GetCraftMask) also has it.
 void __cdecl Bridge_ShowCraftInfo(LayerPool* pool, u8 level)
 {
-    u32 mask1 = BR_CRAFT_MASK(Level_GetCraftMask(level));
-    u32 mask2 = BR_CRAFT_MASK(Level_GetCraftMaskBasic(level));
+    u32 mask1 = Bridge_IconMask(Level_GetCraftMask(level), level);
+    u32 mask2 = Bridge_IconMask(Level_GetCraftMaskBasic(level), level);
     s32 count = 0;
-    for (u32 i = 0; i < 9; i++)
+    for (u32 i = 0; i < BR_ICONS; i++)
         if (mask2 & (1u << i))
             count++;
+#ifdef RE_ENHANCEMENTS
+    s_iconFit = count <= 8 ? 1.0f : count <= 10 ? 0.95f : count <= 12 ? 0.85f : count <= 14 ? 0.78f : 0.78f * 14.0f / (f32)count;
+#endif
     s32 slot = 0;
-    for (u32 i = 0; i < 9; i++) {
-        FontLayer* l = &g_ShipLayers[i];
+    for (u32 n = 0; n < BR_ICONS; n++) {
+        const u32 i = BR_ICON_AT(n);
+        FontLayer* l = BR_ICON_LAYER(i);
+        s16* pos = BR_ICON_POS(i);
+#ifdef RE_ENHANCEMENTS
+        if ((mask2 & (1u << i)) && count > 8) {
+            Bridge_IconPlace(l, slot++, count);
+            pos[0] = (s16)(s32)l->x;
+            pos[1] = (s16)(s32)l->y;
+        } else
+#endif
         if (mask2 & (1u << i)) {
             const s16* p = &g_ShipSlotPos[(count - 1) * 16 + slot * 2];
             l->x = (f32)(((double)p[0] / 1.5f - 32.0f) * 640.0f / 512.0f);   // x87: one rounding at the store
-            g_ShipIconPos[i * 2] = (s16)(s32)l->x;
+            pos[0] = (s16)(s32)l->x;
             l->y = (f32)(((double)p[1] / 1.1f - 75.0f) * 340.0f / 340.0f);
-            g_ShipIconPos[i * 2 + 1] = (s16)(s32)l->y;
+            pos[1] = (s16)(s32)l->y;
             slot++;
         }
         *(u32*)l->rgba = (mask1 & (1u << i)) ? g_CraftIconTint[0] : g_CraftIconTint[1];
@@ -657,7 +762,7 @@ void __cdecl Bridge_Init(u8 curLevel, u32 firstMask, u32 lastMask)
     hal_SetBorderFlagA(1);
     hal_SetBorderFlagB(1);
     hal_SetBorderFlagC(0);
-    g_BridgePool = LayerPool_Create(0x40);
+    g_BridgePool = LayerPool_Create(0x40 + BR_ICONS - 9);
     for (u32 i = 0; i < 4; i++) {
         HalLight* l = &g_BridgeLights[i];
         l->prev = i > 0 ? l - 1 : NULL;
@@ -1025,15 +1130,21 @@ void __cdecl Bridge_UpdateModels(f32 dt)
         if (g_BridgeFlicker < 0.0f)
             hl = F32((double)(crt_rand() % 0x3f + 0x50) * (double)g_BridgeIntro);
     }
-    for (u32 i = 0; i < 9; i++) {
-        if ((BR_CRAFT_MASK(Level_GetCraftMaskBasic(curr_level)) & (1u << i)) == 0)
+#ifdef RE_ENHANCEMENTS
+    const f32 fit = s_iconFit;
+#else
+    const f32 fit = 1.0f;
+#endif
+    for (u32 i = 0; i < BR_ICONS; i++) {
+        if ((Bridge_IconMask(Level_GetCraftMaskBasic(curr_level), curr_level) & (1u << i)) == 0)
             continue;
-        FontLayer* l = &g_ShipLayers[i];
+        FontLayer* l = BR_ICON_LAYER(i);
+        const s16* pos = BR_ICON_POS(i);
         l->rgba[3] = (u8)(s32)hl;
-        l->scaleX = F32((double)sx * (double)g_ShipScaleX[i]);
-        l->scaleY = F32((double)sy * (double)g_ShipScaleY[i]);
-        l->x = F32((double)g_ShipIconPos[i * 2] - (((double)l->scaleX * (double)64.0f - (double)64.0f) / (double)2.0f));
-        l->y = F32((double)g_ShipIconPos[i * 2 + 1] - (((double)l->scaleY * (double)64.0f - (double)64.0f) / (double)2.0f));
+        l->scaleX = F32((double)sx * (double)BR_ICON_SCALE_X(i) * (double)fit);
+        l->scaleY = F32((double)sy * (double)BR_ICON_SCALE_Y(i) * (double)fit);
+        l->x = F32((double)pos[0] - (((double)l->scaleX * (double)64.0f - (double)64.0f) / (double)2.0f));
+        l->y = F32((double)pos[1] - (((double)l->scaleY * (double)64.0f - (double)64.0f) / (double)2.0f));
         LayerPool_SetVisible(g_BridgePool, l, hl != 0.0f);
     }
     f32 v = F32((double)1.0f - ((double)g_BridgeFadeT - (double)0.09f) * (double)1.4084507f);

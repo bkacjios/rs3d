@@ -17,13 +17,16 @@
 
 #include "editor/asset_db.h"
 #include "editor/asset_ui.h"
+#include "editor/console.h"
 #include "editor/editor.h"
 #include "editor/edui.h"
+#include "editor/hangar_ui.h"
 
-// The backdrops are baseline JPEGs: stb_image (bimg's copy), static here so it does not meet bimg's own.
+// The backdrops are baseline JPEGs, the mods' icons Targa pictures: stb_image (bimg's copy), static here so it does not meet bimg's own.
 #define STB_IMAGE_STATIC
 #define STB_IMAGE_IMPLEMENTATION
 #define STBI_ONLY_JPEG
+#define STBI_ONLY_TGA
 #define STBI_NO_STDIO
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
@@ -58,16 +61,19 @@ void Note(const char* text)
 using assets::Package;
 
 enum Kind { K_FOLDER, K_PACKAGE, K_MODEL, K_TEXTURE, K_PICTURES, K_JPEG, K_SAMPLE, K_SONG, K_TEXT, K_LEVEL, K_ANIM, K_FILE,
-            K_SPEECH };
+            K_SPEECH, K_SHIP, K_TGA, K_PLAIN, K_WAV };
 
 const char* const kKindName[] = {"Folder", "Model package", "Model", "Texture", "Pictures", "Backdrop", "Sound",
-                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank"};
-const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX"};
+                                 "Song", "Text table", "Level data", "Animation", "File", "Speech bank", "Ship of a mod",
+                                 "Picture", "Text", "Sound file"};
+const char* const kKindTag[] = {"", "PKG", "MDL", "TEX", "PIC", "JPG", "SND", "SNG", "TXT", "LVL", "ANI", "BIN", "VOX", "SHIP", "TGA", "TXT", "WAV"};
 const ImU32 kKindColour[] = {IM_COL32(200, 170, 90, 255),  IM_COL32(90, 160, 230, 255), IM_COL32(90, 200, 255, 255),
                              IM_COL32(220, 120, 200, 255), IM_COL32(200, 110, 160, 255), IM_COL32(180, 130, 90, 255),
                              IM_COL32(120, 220, 120, 255), IM_COL32(110, 200, 170, 255), IM_COL32(200, 200, 200, 255),
                              IM_COL32(230, 200, 90, 255),  IM_COL32(120, 170, 255, 255), IM_COL32(140, 140, 150, 255),
-                             IM_COL32(240, 170, 110, 255)};
+                             IM_COL32(240, 170, 110, 255), IM_COL32(255, 190, 70, 255),
+                             IM_COL32(220, 120, 200, 255), IM_COL32(150, 190, 250, 255),
+                             IM_COL32(120, 220, 120, 255)};
 
 struct Item {
     Kind kind = K_FILE;
@@ -99,6 +105,10 @@ struct State {
     Item ping;                      // shown from a field (Unity's ping): flashed in the Project window
     double pingUntil = 0;
     bool pingScroll = false;        // scroll its tile into view once
+    Item menu;                      // what was clicked with the right button
+    bool menuOpen = false;          // open the menu for it
+    std::string go;                 // a folder to be shown (OpenPath)
+    bool modsChanged = false;
 } s;
 
 // ---- pictures for the user interface (edui images) ----
@@ -123,6 +133,36 @@ const Thumb* ImageThumb(const std::string& key, const Image& im)
     t.w = im.w;
     t.h = im.h;
     return &(s_thumbs[key] = t);
+}
+
+// Kept, by path. nullptr: it cannot be read.
+std::map<std::string, Image> s_targas;
+// The .wav file that the Inspector shows, as the game reads it.
+struct Wav {
+    std::string path, wrong;
+    std::vector<int16_t> pcm;
+    int rate = 0;
+} s_wav;
+
+const Image* TargaImage(const std::string& path)
+{
+    auto it = s_targas.find(path);
+    if (it == s_targas.end()) {
+        it = s_targas.emplace(path, Image()).first;
+        Image& im = it->second;
+        std::vector<uint8_t> b;
+        int w = 0, h = 0, n = 0;
+        if (assets::ReadPath(path, b) && b.size() > 18)
+            if (stbi_uc* px = stbi_load_from_memory(b.data(), (int)b.size(), &w, &h, &n, 4)) {
+                im.name = path.substr(path.rfind('/') + 1);
+                im.w = w;
+                im.h = h;
+                im.flags = (uint16_t)n;             // of colours, with the alpha
+                im.rgba.assign(px, px + (size_t)w * h * 4);
+                stbi_image_free(px);
+            }
+    }
+    return it->second.w ? &it->second : nullptr;
 }
 
 // A backdrop decoded (kept, by path): a JPEG (the menus'), or a raw picture (the cutscenes' and the credits'); nullptr
@@ -211,8 +251,52 @@ Folder* Child(Folder* f, const std::string& name)
     return f->folders.back().get();
 }
 
-Kind Classify(const std::string& path)
+// "mods/mine/data/level/lv_0/dat": "level/lv_0/dat", the file of the game that it is in place of.
+std::string InGame(const std::string& path)
 {
+    size_t at = 5;
+    for (int i = 0; i < 2 && path.compare(0, 5, "mods/") == 0; i++) {
+        at = path.find('/', at);
+        if (at == std::string::npos)
+            return path;
+        at++;
+    }
+    return at > 5 ? path.substr(at) : path;
+}
+
+// "mods/mine/...": "mine"; "" it is the game's.
+std::string ModOf(const std::string& path)
+{
+    return path.compare(0, 5, "mods/") == 0 ? path.substr(5, path.find('/', 5) - 5) : "";
+}
+
+// The end of a file's name in small letters, with the dot; "" none.
+std::string Extension(const std::string& path)
+{
+    const size_t dot = path.rfind('.'), slash = path.rfind('/');
+    if (dot == std::string::npos || (slash != std::string::npos && dot < slash))
+        return "";
+    std::string e = path.substr(dot);
+    for (char& c : e)
+        c = (char)tolower((unsigned char)c);
+    return e;
+}
+
+Kind Classify(const std::string& full)
+{
+    const std::string path = InGame(full);
+    const std::string ext = Extension(path);
+    if (ext == ".tga")
+        return K_TGA;
+    if (ext == ".wav")
+        return K_WAV;
+    if (path != full && assets::IsClipPath(path))
+        return K_FILE;                      // the Animator works on the clips under their names in the game
+    if (path == full && EndsWith(path, "/ship.ini"))
+        return K_SHIP;
+    for (const char* e : {".lua", ".ini", ".txt", ".md", ".json", ".cfg"})
+        if (ext == e)
+            return K_PLAIN;
     if (assets::IsClipPath(path))
         return K_ANIM;
     if (EndsWith(path, "_SNG"))
@@ -242,7 +326,7 @@ void Build()
         if (EndsWith(f.path, "_HMT"))
             continue;
         Folder* dir = s.root.get();
-        if (f.group != "data")
+        if (f.group != "data" && f.group != "mods")     // the mods' paths begin with "mods/"
             dir = Child(dir, f.group);
         size_t at = 0;
         for (size_t slash; (slash = f.path.find('/', at)) != std::string::npos; at = slash + 1)
@@ -297,6 +381,13 @@ void AddTextures(Folder* f)
     for (size_t i = 0; i < pk->textures.size(); i++)
         f->items.push_back({K_TEXTURE, pk->textures[i].name, f->path, (int)i});
 }
+
+// The selected asset's file, read once.
+struct Loaded {
+    std::string path;
+    std::vector<uint8_t> bytes;
+    std::vector<std::string> strings;
+} s_file;
 
 void OpenFolder(Folder* f)
 {
@@ -379,6 +470,10 @@ const Thumb* ItemThumb(const Item& it)
         if (const Image* im = JpegImage(it.path))
             return ImageThumb("J|" + it.path, *im);
         return nullptr;
+    case K_TGA:
+        if (const Image* im = TargaImage(it.path))
+            return ImageThumb("A|" + it.path, *im);
+        return nullptr;
     default:
         return nullptr;
     }
@@ -398,6 +493,62 @@ bool IsSelected(const Item& it)
            s.sel.name == it.name;
 }
 
+// The tree and the pictures again, with what the mods' folders have now.
+void Refresh()
+{
+    s.modsChanged = false;
+    if (s.go.empty() && s.open)
+        s.go = s.open->path;
+    s.root.reset();
+    s.open = nullptr;
+    s_targas.clear();
+    s_wav = Wav();
+    s_file = Loaded();
+    for (auto it = s_thumbs.begin(); it != s_thumbs.end();)
+        if (it->first.compare(1, 6, "|mods/") == 0) {
+            if (it->second.id)
+                edui_FreeImage(it->second.id);
+            it = s_thumbs.erase(it);
+        } else {
+            ++it;
+        }
+    if (s.selected && s.sel.path.compare(0, 5, "mods/") == 0)
+        s.selected = false;
+}
+
+// The right-click menu of s.menu.
+void ItemMenu()
+{
+    if (!ImGui::BeginPopup("##item"))
+        return;
+    const Item& it = s.menu;
+    const std::string mod = ModOf(it.path);
+    const bool ship = !mod.empty() && hangar_ui::HasShip(mod);
+    std::string model = it.kind == K_MODEL ? it.name : "";
+    if (it.kind == K_PACKAGE)
+        for (const assets::PackageInfo& p : assets::PackageList())
+            if (p.path == it.path && !p.models.empty())
+                model = p.models[0];
+    if (!it.name.empty()) {
+        ImGui::TextDisabled("%s", it.name.c_str());
+        ImGui::Separator();
+    }
+    if (!model.empty() && !ship) {
+        if (ImGui::MenuItem("Make a ship of it and export..."))
+            hangar_ui::ExportModel(it.path, model);
+    } else if (!mod.empty() && mod[0] != '_') {
+        if (ImGui::MenuItem("Export as mod package..."))
+            hangar_ui::ExportMod(mod);
+    }
+    if (ship && ImGui::MenuItem("Show in the hangar"))
+        hangar_ui::OpenMod(mod);
+    if (ImGui::MenuItem("Import mod package..."))
+        hangar_ui::ImportPackage();
+    if (!it.path.empty() && ImGui::MenuItem("Copy path"))
+        ImGui::SetClipboardText(it.path.c_str());
+    ImGui::EndPopup();
+}
+
 // One tile: the picture and the name under it. Returns 1 clicked, 2 double-clicked.
 int Tile(const Item& it, bool selected, bool dim, const char* tip)
 {
@@ -410,6 +561,10 @@ int Tile(const Item& it, bool selected, bool dim, const char* tip)
     int r = ImGui::IsItemClicked(ImGuiMouseButton_Left) ? 1 : 0;
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
         r = 2;
+    if (hovered && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        s.menu = it;
+        s.menuOpen = true;
+    }
     ImDrawList* dl = ImGui::GetWindowDrawList();
     if (selected || hovered)
         dl->AddRectFilled(a, ImVec2(a.x + size, a.y + size + textH + 4),
@@ -926,12 +1081,110 @@ void HexDump(const std::vector<uint8_t>& b, size_t max)
     }
 }
 
-// The selected asset's file, read once.
-struct Loaded {
-    std::string path;
-    std::vector<uint8_t> bytes;
-    std::vector<std::string> strings;
-} s_file;
+// A text file with the numbers of its lines, its comments, words and texts in colours. Only what is seen is drawn.
+void CodeView(const std::string& path, const std::vector<uint8_t>& b)
+{
+    struct Line { uint32_t from, to; bool comment; };       // comment: it begins inside of one that is long
+    static std::string was;
+    static size_t wasSize;
+    static const uint8_t* wasAt;
+    static std::vector<Line> lines;
+    const bool lua = Extension(path) == ".lua", ini = Extension(path) == ".ini";
+    const char* text = (const char*)b.data();
+    if (was != path || wasSize != b.size() || wasAt != b.data()) {
+        was = path;
+        wasSize = b.size();
+        wasAt = b.data();
+        lines.clear();
+        bool comment = false;
+        for (uint32_t at = 0; at < b.size();) {
+            uint32_t to = at;
+            while (to < b.size() && b[to] != '\n')
+                to++;
+            lines.push_back({at, to > at && b[to - 1] == '\r' ? to - 1 : to, comment});
+            for (uint32_t i = at; lua && i + 1 < to; i++)
+                if (!comment && i + 4 <= to && memcmp(text + i, "--[[", 4) == 0)
+                    comment = true;
+                else if (!comment && b[i] == '-' && b[i + 1] == '-')
+                    break;
+                else if (comment && b[i] == ']' && b[i + 1] == ']')
+                    comment = false;
+            at = to + 1;
+        }
+    }
+    const ImVec4 plain = ImGui::GetStyleColorVec4(ImGuiCol_Text), dim = ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled);
+    const ImVec4 note(0.45f, 0.65f, 0.45f, 1), word(0.55f, 0.70f, 1.0f, 1), quote(0.90f, 0.70f, 0.45f, 1), number(0.75f, 0.85f, 0.60f, 1);
+    static const char* const words[] = {"and", "break", "do", "else", "elseif", "end", "false", "for", "function", "goto", "if", "in", "local",
+                                        "nil", "not", "or", "repeat", "return", "then", "true", "until", "while"};
+    ImGui::BeginChild("##code", ImVec2(0, 0), ImGuiChildFlags_Borders, ImGuiWindowFlags_HorizontalScrollbar);
+    const float gutter = ImGui::CalcTextSize("00000").x;
+    ImGuiListClipper clip;
+    clip.Begin((int)lines.size());
+    while (clip.Step())
+        for (int n = clip.DisplayStart; n < clip.DisplayEnd; n++) {
+            const Line& l = lines[(size_t)n];
+            const char *p = text + l.from, *end = text + l.to;
+            ImGui::TextDisabled("%4d", n + 1);
+            ImGui::SameLine(gutter);
+            auto put = [&](const char* to, const ImVec4& col) {
+                if (to <= p)
+                    return;
+                ImGui::PushStyleColor(ImGuiCol_Text, col);
+                ImGui::TextUnformatted(p, to);
+                ImGui::PopStyleColor();
+                ImGui::SameLine(0, 0);
+                p = to;
+            };
+            bool comment = l.comment;
+            const char* q = p;
+            while (q < end) {
+                if (comment) {
+                    while (q < end && !(q + 1 < end && q[0] == ']' && q[1] == ']'))
+                        q++;
+                    q = std::min(end, q + 2);
+                    put(q, note);
+                    comment = false;
+                } else if ((lua && q + 1 < end && q[0] == '-' && q[1] == '-') || (ini && (*q == ';' || *q == '#') && q == text + l.from)) {
+                    put(q, plain);
+                    if (lua && q + 4 <= end && memcmp(q, "--[[", 4) == 0) {
+                        comment = true;
+                        q += 4;
+                        continue;
+                    }
+                    q = end;
+                    put(q, note);
+                } else if (ini && *q == '[' && q == text + l.from) {
+                    q = end;
+                    put(q, word);
+                } else if (lua && (*q == '"' || *q == '\'')) {
+                    put(q, plain);
+                    const char mark = *q++;
+                    while (q < end && *q != mark)
+                        q += *q == '\\' && q + 1 < end ? 2 : 1;
+                    q = std::min(end, q + 1);
+                    put(q, quote);
+                } else if (lua && (isalnum((unsigned char)*q) || *q == '_')) {
+                    const char* a = q;
+                    while (q < end && (isalnum((unsigned char)*q) || *q == '_' || (*q == '.' && isdigit((unsigned char)*a))))
+                        q++;
+                    const std::string w(a, q);
+                    const bool key = std::find(std::begin(words), std::end(words), w) != std::end(words);
+                    if (key || isdigit((unsigned char)*a)) {
+                        const char* z = q;
+                        put(a, plain);
+                        put(z, key ? word : number);
+                    }
+                } else {
+                    q++;
+                }
+            }
+            put(end, plain);
+            ImGui::NewLine();
+        }
+    if (lines.empty())
+        ImGui::TextColored(dim, "The file is empty.");
+    ImGui::EndChild();
+}
 
 const std::vector<uint8_t>& FileBytes(const std::string& path)
 {
@@ -1158,6 +1411,10 @@ void TreeNode(Folder* f)
     const bool open = ImGui::TreeNodeEx(f->path.empty() ? "##root" : f->path.c_str(), fl, "%s", f->name.c_str());
     if (ImGui::IsItemClicked() && !ImGui::IsItemToggledOpen())
         OpenFolder(f);
+    if (ImGui::IsItemHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right)) {
+        s.menu = {K_FOLDER, f->parent ? f->name : "", f->path, -1};
+        s.menuOpen = true;
+    }
     if (open) {
         for (auto& c : f->folders)
             if (!c->package)
@@ -1188,6 +1445,8 @@ void Frame()
 {
     assets::SetMod(ed_State()->mod);
     assets::Update();
+    if (s.modsChanged)              // here, before anything of this frame shows a picture that goes
+        Refresh();
     if (!editor_Editing())          // a song preview ends with edit mode: the level's sound system is set up again
         edaudio_SongStop();
     // the Inspector showed something else last frame (or nothing): the sound it started stops
@@ -1200,6 +1459,14 @@ void Frame()
 }
 
 void ClearSelection() { s.selected = false; }
+
+void ModsChanged() { s.modsChanged = true; }
+
+void OpenPath(const std::string& path)
+{
+    s.go = path;
+    s.search[0] = 0;
+}
 
 bool InspectorActive() { return s.selected; }
 
@@ -1293,6 +1560,22 @@ bool TestShow(const char* path, const char* name)
     return false;
 }
 
+bool TestMenu(const char* path, const char* name)
+{
+    if (!s.root)
+        Build();
+    Folder* f = FindFolder(s.root.get(), path);
+    if (!f)
+        return false;
+    OpenPath(path);
+    s.menu = {f->package ? K_PACKAGE : K_FOLDER, f->name, f->path, -1};
+    for (const Item& it : f->items)
+        if (it.name == name)
+            s.menu = it;
+    s.menuOpen = true;
+    return !name[0] || s.menu.name == name;
+}
+
 void ProjectWindow()
 {
     PickerWindow();
@@ -1302,6 +1585,11 @@ void ProjectWindow()
     }
     if (!s.root)
         Build();
+    if (!s.go.empty()) {
+        if (Folder* f = FindFolder(s.root.get(), s.go))
+            OpenFolder(f);
+        s.go.clear();
+    }
     // the bar: where we are, the search, the tile size
     std::vector<Folder*> crumbs;
     for (Folder* f = s.open; f; f = f->parent)
@@ -1390,12 +1678,21 @@ void ProjectWindow()
                 OpenFolder(go);
             if (ImGui::IsWindowHovered() && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !ImGui::IsAnyItemHovered())
                 s.selected = false;
+            if (ImGui::IsWindowHovered() && ImGui::IsMouseReleased(ImGuiMouseButton_Right) && !ImGui::IsAnyItemHovered() && !s.menuOpen) {
+                s.menu = {s.open->package ? K_PACKAGE : K_FOLDER, s.open->parent ? s.open->name : "", s.open->path, -1};
+                s.menuOpen = true;
+            }
             if (ImGui::IsWindowFocused() && ImGui::IsKeyPressed(ImGuiKey_Backspace) && s.open->parent)
                 OpenFolder(s.open->parent);
         }
         ImGui::EndChild();
         ImGui::EndTable();
     }
+    if (s.menuOpen) {
+        s.menuOpen = false;
+        ImGui::OpenPopup("##item");
+    }
+    ItemMenu();
     ImGui::End();
 }
 
@@ -1425,6 +1722,26 @@ void EndDetails(bool preview, const char* title)
 }
 
 // ---- speech and songs ----
+
+void WavPlayer()
+{
+    const int key = 40000;
+    const bool playing = assets::Playing() == key;
+    if (!assets::CanPlay()) {
+        ImGui::TextDisabled("No sound device (or this build has no SDL3).");
+    } else {
+        if (ImGui::Button(playing ? "Stop" : "Play", ImVec2(70 * S(), 0))) {
+            if (playing)
+                assets::Stop();
+            else
+                assets::Play(s_wav.pcm, s_wav.rate, -1, key);
+            s_soundOwner = s_inspected;
+        }
+        ImGui::SameLine();
+        ImGui::Text("%d Hz  %.2f / %.2f s", s_wav.rate, playing ? assets::PlayPosition() : 0.0f, (float)s_wav.pcm.size() / (float)s_wav.rate);
+    }
+    Waveform(s_wav.pcm, s_wav.rate, 0, 0, playing, ImGui::GetContentRegionAvail());
+}
 
 // The speech bank: its entries with their subtitles (voice_TXT, the same index), the selected one decoded and playable.
 void SpeechInspector(const Item& it)
@@ -1826,6 +2143,80 @@ void Inspector()
         if (im)
             if (const Thumb* th = ImageThumb("J|" + it.path, *im))
                 FitImage(th->id, th->w, th->h, ImGui::GetContentRegionAvail(), false);
+        break;
+    }
+    case K_SHIP: {
+        const std::string mod = ModOf(it.path);
+        BeginDetails(false);
+        ImGui::Text("The settings of the ship of mods/%s", mod.c_str());
+        if (ImGui::Button("Show in the hangar"))
+            hangar_ui::OpenMod(mod);
+        ImGui::SameLine();
+        if (ImGui::Button("Export as mod package..."))
+            hangar_ui::ExportMod(mod);
+        CodeView(it.path, FileBytes(it.path));
+        EndDetails(false, "");
+        break;
+    }
+    case K_PLAIN: {
+        const std::vector<uint8_t>& b = FileBytes(it.path);
+        BeginDetails(false);
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)b.size());
+        const std::string mod = ModOf(it.path);
+        if (it.path == "mods/" + mod + "/ship.lua") {
+            Note("The script of the mod's ship (docs/mods.md). What it prints and its errors go to the Console.");
+            if (ImGui::Button("Show in the hangar"))
+                hangar_ui::OpenMod(mod);
+        }
+        if (ImGui::Button("Copy")) {
+            const std::string all(b.begin(), b.end());
+            ImGui::SetClipboardText(all.c_str());
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Read again"))
+            s_file = Loaded();
+        else
+            CodeView(it.path, b);
+        EndDetails(false, "");
+        break;
+    }
+    case K_WAV: {
+        if (s_wav.path != it.path) {
+            s_wav = Wav();
+            s_wav.path = it.path;
+            s_wav.wrong = assets::ReadWav(it.path, s_wav.pcm, s_wav.rate);
+        }
+        BeginDetails(!s_wav.pcm.empty());
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)FileBytes(it.path).size());
+        const std::string root = "mods/" + ModOf(it.path) + "/";
+        if (!s_wav.wrong.empty())
+            ImGui::TextColored(ImVec4(1, 0.5f, 0.4f, 1), "The game cannot play it: %s", s_wav.wrong.c_str());
+        if (it.path.compare(0, root.size() + 7, root + "hangar/") == 0)
+            Note("Said about the mod's ship in the hangar. The files of this folder are played in the order of their names, up to four.");
+        else if (it.path.compare(0, root.size() + 7, root + "speech/") == 0)
+            Note("Played in place of the game's line with this number: the entries of \"speech\" in the Project window.");
+        else
+            Note("The game only plays the sounds in a mod's folders \"hangar\" and \"speech\" (docs/mods.md).");
+        EndDetails(!s_wav.pcm.empty(), "Preview");
+        if (!s_wav.pcm.empty())
+            WavPlayer();
+        break;
+    }
+    case K_TGA: {
+        const Image* im = TargaImage(it.path);
+        BeginDetails(im != nullptr);
+        ImGui::Text("%s, %u bytes", it.path.c_str(), (unsigned)FileBytes(it.path).size());
+        if (im) {
+            static const char* const colours[] = {"", "grey", "grey and alpha", "colour", "colour and alpha"};
+            ImGui::Text("%d x %d Targa, %s", im->w, im->h, colours[im->flags <= 4 ? im->flags : 0]);
+        } else {
+            Note("Not a Targa picture that the editor can read.");
+            HexDump(FileBytes(it.path), 512);
+        }
+        EndDetails(im != nullptr, "Preview");
+        if (im)
+            if (const Thumb* th = ImageThumb("A|" + it.path, *im))
+                FitImage(th->id, th->w, th->h, ImGui::GetContentRegionAvail(), true);
         break;
     }
     case K_SPEECH:
@@ -2460,7 +2851,7 @@ void AnimationWindow()
     // the whole screen under the menu bar, over the status bar: the model on top, its keys below
     ImGuiViewport* vp = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(vp->WorkPos);
-    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight()));
+    ImGui::SetNextWindowSize(ImVec2(vp->WorkSize.x, vp->WorkSize.y - ImGui::GetFrameHeight() - console::PanelHeight()));
     if (s_focusAnim) {
         ImGui::SetNextWindowFocus();
         s_focusAnim = false;

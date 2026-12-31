@@ -6,6 +6,7 @@
 //   - a model package is <path>_HOB (the models) with <path>_HMT (their materials and textures), see tools/extract/models.py;
 //   - a picture list (_TM, _IMGS, ov/..., blueprints/...) is {u32 size, one texture} after another;
 //   - a sound sample is a record of sound/sdir_SND (24 bytes) into sound/samp_SND (s16 mono), see docs/audio.md 3.4, 3.5.
+// The files that lie in the folders of mods/ are there too, under "mods/<folder>/<group>/<path>" as if that were their name.
 // Linux and Windows alike: no system headers here; sound goes through SDL3 where the build has it (RE_SDL, Linux).
 #ifndef EDITOR_ASSET_DB_H
 #define EDITOR_ASSET_DB_H
@@ -20,13 +21,17 @@ namespace assets {
 // ---- files ----
 
 struct File {
-    std::string group;          // "data", "data2", ...
+    std::string group;          // "data", "data2", ...; "mods": a file in a mod's folder, path is then all of it
     std::string path;           // "level/lv_0/opkg_HOB": '/' separated, as gsys names it
     uint32_t offset = 0;        // in DATA.DAT
     uint32_t size = 0;
 };
 
-const std::vector<File>& Files();                      // the archive's files (read once)
+const std::vector<File>& Files();                      // the archive's files (read once), then those of the mods
+const std::vector<std::string>& ModFolders();          // the folders in mods/, by name, but those with _ or a dot in front
+void RefreshMods();                                    // look into mods/ again: Files, PackageList and the mods' packages
+std::string HostPath(const std::string& path);         // a game path as this system's file calls take it
+bool ReadGameFile(const std::string& group, const std::string& path, std::vector<uint8_t>& out);  // from the archive, no mod's
 const File* FindFile(const std::string& path);         // in any group
 bool Read(const File& f, std::vector<uint8_t>& out);   // the mod's loose copy if it has one
 bool ReadPath(const std::string& path, std::vector<uint8_t>& out);
@@ -34,6 +39,7 @@ void SetMod(const char* mod);                          // the mod whose loose fi
 // The mod's loose copy of a file of the data group (mods/<mod>/data/<path>), which the game then reads instead.
 std::string ModFilePath(const std::string& path);
 FILE* Open(const std::string& path, const char* mode);   // fopen of a game path (on Linux through linux/files.c)
+bool ShowFolder(const std::string& path);              // in the desktop's file manager; makes it if it is not there
 bool WriteModFile(const std::string& path, const std::vector<uint8_t>& bytes);
 bool RemoveModFile(const std::string& path);
 bool HasModFile(const std::string& path);
@@ -72,6 +78,7 @@ struct Bone {
     int parent = -1;
     std::string name;
     float rest[12];             // its own matrix at rest: r[9] row-major, then t[3] (out = r v + t)
+    float pivot[3] = {0, 0, 0};    // what it turns about, before rest
 };
 
 struct Batch {                  // triangles of one material
@@ -97,7 +104,8 @@ struct Package {
     std::string error;          // why it could not be read, "" fine
 };
 
-// The package (read and decoded once, then kept). Never NULL; check error.
+// The package (read and decoded once, then kept). Never NULL; check error. Of a mod's package ("mods/mine/data/imp_stuff/ship") what
+// its folder does not have is read from the game.
 const Package* GetPackage(const std::string& path);
 // Every package's path and the names of its models, from the _HOB headers alone.
 struct PackageInfo {
@@ -144,6 +152,13 @@ std::vector<std::string> ClipsOfModel(const std::string& model);
 // The model posed by the track at u (0..1 of the clip), as the game's asys_Sample and asys_Apply do: a copy whose
 // vertices have moved. Nodes the track does not have keep their rest matrix.
 Model PoseModel(const Model& m, const Clip& c, int track, float u);
+// Turns parts by name as the game does with those of a craft (craft/craft_anim.h): about the part's own middle, before the turn that it
+// has in the model. A copy, as above.
+struct PartTurn {
+    std::string name;
+    float degrees[3];       // about x, then y, then z
+};
+Model TurnParts(const Model& m, const std::vector<PartTurn>& parts);
 
 // ---- editing a clip (the Animation window) ----
 
@@ -184,6 +199,8 @@ const std::vector<Sample>& Samples();
 bool SamplePcm(const Sample& s, std::vector<int16_t>& out);
 
 // The little player: one sound at a time.
+// A .wav file of a mod as the game plays it (main/wav.h). "" fine, or what is wrong.
+std::string ReadWav(const std::string& path, std::vector<int16_t>& pcm, int& rate);
 bool CanPlay();                         // a sound device can be had
 // loopFrom: the sample the loop goes back to, -1 none. key: who plays (Playing() tells), not 0.
 void Play(const std::vector<int16_t>& pcm, int rate, int loopFrom, int key);

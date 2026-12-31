@@ -10,6 +10,8 @@ namespace asset_ui {
 
 void Frame();                       // once a frame, before the windows: sound, thumbnails, the level's models
 void ProjectWindow();               // the dockable "Project" window
+void ModsChanged();                 // files in the mods' folders came or went: the tree and the pictures are made again
+void OpenPath(const std::string& path);         // shows the folder in the Project window ("mods/mine")
 bool InspectorActive();             // an asset is selected: the Inspector shows it rather than a record
 void Inspector();                   // the Inspector's contents for the selected asset
 void ClearSelection();              // a record was selected
@@ -38,6 +40,8 @@ bool AnimationFocused();             // it has the keyboard: the editor's own sh
 bool TestShow(const char* path, const char* name);
 // The Animation window, as clicked: "open" (atat_walk), "key", "edit", "add", "undo", "save", "clean".
 bool TestAnim(const char* what);
+// The right-click menu of the asset or folder at path ("" its name: the folder itself), as opened there.
+bool TestMenu(const char* path, const char* name);
 // The Project window's media: "jpeg" (every backdrop decodes), "speech" (every entry decodes), "song" (action01 plays
 // through the game's sequencer), "songstop" (it still plays; stopped).
 bool TestAudio(const char* what);

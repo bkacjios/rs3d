@@ -5,6 +5,9 @@
 #include "main/sfx.h"
 #include "main/frame_step.h"
 #include "world/level_actors.h"
+#include "pc/option_pages.h"
+#include "frontend/cheats.h"
+#include <string.h>
 RE_VAR_DEF(0x0064C5B8, 0x3c, ModelDef*[15], g_LaserModels);
 
 // Damage per difficulty (u16[4] blocks): +0x00 default, +0x08 type 6, +0x10 bombs (8, 9),
@@ -116,9 +119,23 @@ RE_HOOK(0x004C3CC8, Shockwave_SpawnType);
 // 0x004c3d33: creates a projectile object and returns its id (the original returns it in AX).
 // Types: 0 player laser, 1, 4, 5 lasers (other priorities), 8, 9 bombs, 10, 11, 13, 14
 // missiles, 12 charged blast (laser handler), others lasers. damage = table * damageScale.
+#ifdef RE_ENHANCEMENTS
+void Lead_Aim(ObjFrame* shot, f32 bolt);        // craft/xwing.c
+#endif
+
 s32 __cdecl Weapon_Fire(s32 type, s16 ownerId, ObjFrame* frame, const f32* params, u16 flags, f32 speed,
                         f32 damageScale)
 {
+#ifdef RE_ENHANCEMENTS
+    ObjBody aimed;                              // Laser_Create copies as much
+    if ((type == SHOT_LASER || type == SHOT_LASER_GREEN) && !g_InFrontend && (u16)ownerId == Player_GetObjId(0) &&
+        CHEAT_ON(CHEAT_TARGETING) && (g_GameInfo.flags & GAMEF_DEMO) == 0 && option_AimAssist()) {      // the demos were recorded without
+        memset(&aimed, 0, sizeof aimed);
+        aimed.frame = *frame;
+        Lead_Aim(&aimed.frame, speed);
+        frame = &aimed.frame;
+    }
+#endif
     ProjectileParams p;
     if (!g_InFrontend && (u16)ownerId == Player_GetObjId(0))
         g_PlayerShotCount = g_PlayerShotCount + 1;

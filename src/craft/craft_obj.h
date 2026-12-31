@@ -8,6 +8,10 @@
 #include "main/sim.h"
 #include "vr/vr.h"
 #include "craft/glow.h"   // EngineSound_Handler, Glow_Handler (craft_fx.c)
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#include "craft/mod_ships.h"
+#endif
 
 
 // ---- callees ---------------------------------------------------------------------------------
@@ -92,6 +96,13 @@ static inline void Craft_HandleCreateTail(GameObj* obj, CraftVars* cv, const Cra
     List_Insert(g_ObjListIds[OBJLIST_SOLID], obj);
     cv->shadow = Shadow_Create(d->shadowW, d->shadowL, d->shadowType);
     u16 soundParams[2] = {obj->id, cv->craftType};
+#ifdef RE_ENHANCEMENTS
+    if (cv->craftType == CRAFT_TIE || modship_Flown((u32)cv->craftType)) {
+        const TieVariant* v = tie_Variant();
+        soundParams[1] = (v->soundCraft == ENGINE_CLOUD_CAR ? CRAFT_SPEEDER | ENGINE_SOUND_CLOUD_CAR :
+                          v->soundCraft == ENGINE_SHUTTLE ? CRAFT_NABOO | ENGINE_SOUND_SHUTTLE : v->soundCraft) | v->soundFlags;
+    }
+#endif
     Obj_Create(((void*)(EngineSound_Handler)), soundParams, OBJF_SMALL_MEM, 100);
     Obj_Create(((void*)(Glow_Handler)), &obj->id, OBJF_SMALL_MEM, 100);
 }

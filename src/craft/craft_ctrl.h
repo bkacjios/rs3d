@@ -53,20 +53,11 @@ static inline void Craft_PlayFoilSound(CraftVars* cv, s32 player, u16 fx2d, u16 
         sndAddEmitter(NULL, &cv->body.frame.pos, &cv->body.vel, 20.0f, 0.0f, 0, fx3d, 0x5a, 0);
 }
 
-// Constants of the "scaled" throttle shared by the Falcon, T-16 and TIE Interceptor Control functions
-// (each craft inlines the same code with its own literals).
-typedef struct ScaledThrottle ScaledThrottle;
-struct ScaledThrottle {
-    f32 camDist;           // chase distance (also the camera height)
-    f32 step;              // brake step and cruise-creep step per frame
-    f32 camStep;           // camDist change on brake
-    f32 minSpeed;          // x scale
-    f32 holdGain;          // target += boost hold time (s) * holdGain
-    f32 cruise;            // creep back up to this when no throttle input (x scale)
-    f32 maxSpeed;          // x scale
-    f32 zoomRange;         // camera zoom = (speed - min) / (zoomRange * scale) + 1
-    bool engineGlow;       // [I] drive the boost effect state (Craft_SetSFoil mode 1); not the Interceptor
-};
+#include "craft/scaled_throttle.h"
+#ifdef RE_ENHANCEMENTS
+void tie_ApplyNumbers(CraftVars* cv);       // interceptor.c: shields, guns and flight of tie_Variant()
+f32 Tie_Burst(CraftVars* cv, s32 player, f32 target, const ScaledThrottle* k, f32 dt);     // interceptor.c
+#endif
 
 // Body of Falcon_Control / T16_Control / Interceptor_Control. *scale is reset to 1 after the speed update.
 static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f32 dt, const ScaledThrottle* k)
@@ -107,6 +98,12 @@ static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f3
             camDist = 0.0f;
         if (target > k->maxSpeed * *scale)
             target = k->maxSpeed * *scale;
+#ifdef RE_ENHANCEMENTS
+        if (k->burst > 0.0f) {
+            target = Tie_Burst(cv, player, target, k, dt);
+            Craft_UpdateEngineEffects(target, cv->speed, *scale, cv->boostTimer == 0.0f, target == k->burst);
+        } else
+#endif
         Craft_UpdateEngineEffects(target, cv->speed, *scale, 1, 0);
         cv->targetSpeed = target;
         Craft_StepSpeed(cv, target, dt);
@@ -114,5 +111,9 @@ static inline void Craft_ControlScaled(CraftVars* cv, s32 player, f32* scale, f3
     }
     Craft_Fly(cv, dt);
     f32 zoom = (cv->speed - k->minSpeed * *scale) / (k->zoomRange * *scale) + 1.0f;
+#ifdef RE_ENHANCEMENTS
+    if (k->burst > 0.0f && cv->speed > k->maxSpeed)     // no further away than at full throttle
+        zoom = (k->maxSpeed - k->minSpeed) / k->zoomRange + 1.0f;
+#endif
     Camera_UpdateCraft(player, k->camDist, k->camDist, &Player_Craft(player)->orient, zoom, dt);
 }

@@ -7,6 +7,7 @@
 #include <string.h>
 #include <bgfx/c99/bgfx.h>
 #include "bgfx_glue/modern.h"
+#include "bgfx_glue/modern_maps.h"
 
 enum { MAX_TEXTURES = 0x800 };
 
@@ -19,6 +20,8 @@ typedef struct ModernTex {
     u8  palette[0x300];
     u16 handle;
     u8  mips;                     // the bgfx texture has all smaller levels
+    u16 maps;                     // the texture of modern_maps.c, UINT16_MAX: not made
+    u8  changes;                  // of the texels: one that moves gets no maps
 } ModernTex;
 
 static ModernTex* s_tex[MAX_TEXTURES];
@@ -116,6 +119,8 @@ void modern_TexFree(u16 tex)
         return;
     if (s_tex[tex]->handle != UINT16_MAX && s_pendingCount < MAX_TEXTURES * 2)
         s_pending[s_pendingCount++] = s_tex[tex]->handle;
+    if (s_tex[tex]->maps != UINT16_MAX && s_pendingCount < MAX_TEXTURES * 2)
+        s_pending[s_pendingCount++] = s_tex[tex]->maps;
     free(s_tex[tex]->texels);
     free(s_tex[tex]);
     s_tex[tex] = NULL;
@@ -151,7 +156,7 @@ u16 modern_TexCreate(u16 oldTex, u8** mip, const u8* palette, u16 w, u16 h, u16 
     t->srcH = h;
     t->w = Pow2(w);
     t->h = Pow2(h);
-    t->handle = UINT16_MAX;
+    t->handle = t->maps = UINT16_MAX;
     if (keyed)
         t->colourKey = *key;
     t->palCount = kind == HALTEX_CI4 ? 0x10 : kind == HALTEX_CI8 ? 0x100 : 0;
@@ -205,8 +210,10 @@ u8 modern_TexRotatePalette(u16 pal, u8 first, u16 count, s8 dir)
         memmove(p + first * 3 + 3, p + first * 3, (count - 1u) * 3);
         memcpy(p, c, 3);
     }
-    if (t->paletted)
+    if (t->paletted) {
         t->dirty = 1;
+        t->changes += t->changes < 0xff;
+    }
     return 1;
 }
 
@@ -225,6 +232,7 @@ void modern_TexUnlock(HalTexLock* lock, const u8* buf)
 {
     ModernTex* t = s_tex[(u16)lock->texIdx];
     memcpy(t->texels, buf, t->byteSize);
+    t->changes += t->changes < 0xff;
     if (t->paletted)
         memcpy(t->palette, buf + t->byteSize, t->palCount * 3u);
     t->dirty = 1;
@@ -326,12 +334,9 @@ static void HideKey(u8* px, u32 w, u32 h)
         }
 }
 
-static void Upload(const ModernTex* t)
+static void Pixels(const ModernTex* t, u8* out)   // as RGBA8
 {
     const u32 n = (u32)t->w * t->h;
-    const int keyed = (t->flags & HALTEXF_COLOURKEY) != 0;
-    const bgfx_texture_handle_t handle = {t->handle};
-    const bgfx_memory_t* mem = bgfx_alloc(n * 4);
     if (t->paletted) {
         u32 rgba[0x100];
         for (u32 i = 0; i < 0x100; i++) {
@@ -339,12 +344,21 @@ static void Upload(const ModernTex* t)
             rgba[i] = e[0] | (u32)e[1] << 8 | (u32)e[2] << 16 | 0xff000000u;
         }
         for (u32 i = 0; i < n; i++)
-            ((u32*)mem->data)[i] = rgba[t->texels[i]];
+            ((u32*)out)[i] = rgba[t->texels[i]];
     } else {
-        memcpy(mem->data, t->texels, n * 4);
-        if (keyed)
-            HideKey(mem->data, t->w, t->h);
+        memcpy(out, t->texels, n * 4);
+        if (t->flags & HALTEXF_COLOURKEY)
+            HideKey(out, t->w, t->h);
     }
+}
+
+static void Upload(const ModernTex* t)
+{
+    const u32 n = (u32)t->w * t->h;
+    const int keyed = (t->flags & HALTEXF_COLOURKEY) != 0;
+    const bgfx_texture_handle_t handle = {t->handle};
+    const bgfx_memory_t* mem = bgfx_alloc(n * 4);
+    Pixels(t, mem->data);
     if (t->mips) {
         // what is beyond the picture would get into it in the smaller levels: repeat the edge there
         u32* px = (u32*)mem->data;
@@ -393,8 +407,60 @@ u16 modern_TexBind(u16 tex)
     return t->handle;
 }
 
+#if !defined RE_3DS && !defined RE_S30       // for modern_dev.c only
+// The maps of a texture (modern_maps.c) with all smaller levels; UINT16_MAX: none, or not yet.
+static u8 s_mapsLeft;                     // how many may still be made in this frame
+
+u16 modern_TexBindMaps(u16 tex)
+{
+    ModernTex* t = tex < MAX_TEXTURES ? s_tex[tex] : NULL;
+    if (!t || t->changes > 1)             // made anew in each frame they would cost too much
+        return UINT16_MAX;
+    if (t->maps != UINT16_MAX || !s_mapsLeft)
+        return t->maps;
+    s_mapsLeft--;
+    const u32 scale = (u32)modern_MapScale(t->srcW, t->srcH);
+    u32 w = t->w * scale, h = t->h * scale;
+    const u32 pw = t->srcW * scale, ph = t->srcH * scale;
+    u8* px = malloc((size_t)t->w * t->h * 4);
+    u8* level = malloc((size_t)w * h * 4);
+    if (px && level) {
+        Pixels(t, px);
+        if (modern_MakeMaps(level, w * 4, px, t->w * 4u, t->srcW, t->srcH)) {
+            for (u32 y = 0; y < h; y++)   // beyond the picture its edge, as in Upload
+                for (u32 x = y < ph ? pw : 0; x < w; x++)
+                    memcpy(level + (y * w + x) * 4, level + ((y < ph ? y : ph - 1) * w + (x < pw ? x : pw - 1)) * 4, 4);
+            const bgfx_texture_handle_t handle =
+                bgfx_create_texture_2d((u16)w, (u16)h, true, 1, BGFX_TEXTURE_FORMAT_RGBA8, 0, NULL, 0);
+            t->maps = handle.idx;
+            for (u8 m = 0; handle.idx != UINT16_MAX; m++) {
+                bgfx_update_texture_2d(handle, 0, m, 0, 0, (u16)w, (u16)h, bgfx_copy(level, w * h * 4), UINT16_MAX);
+                if (w == 1 && h == 1)
+                    break;
+                const u32 nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1, x1 = w > 1, y1 = h > 1 ? w : 0;
+                for (u32 y = 0; y < nh; y++)
+                    for (u32 x = 0; x < nw; x++) {
+                        const u32 at = (h > 1 ? y * 2 : 0) * w + (w > 1 ? x * 2 : 0);
+                        for (u32 c = 0; c < 4; c++)
+                            level[(y * nw + x) * 4 + c] = (u8)((level[at * 4 + c] + level[(at + x1) * 4 + c] +
+                                                                level[(at + y1) * 4 + c] + level[(at + x1 + y1) * 4 + c] + 2) / 4);
+                    }
+                w = nw;
+                h = nh;
+            }
+        }
+    }
+    free(px);
+    free(level);
+    return t->maps;
+}
+#endif
+
 void modern_TexDestroyPending(void)   // bgfx keeps them alive for what is already submitted
 {
+#if !defined RE_3DS && !defined RE_S30
+    s_mapsLeft = 3;
+#endif
     while (s_pendingCount)
         bgfx_destroy_texture((bgfx_texture_handle_t){s_pending[--s_pendingCount]});
 }

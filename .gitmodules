@@ -25,3 +25,7 @@
 	url = https://github.com/EstebanPdN/CitroGX
 	branch = main
 	ignore = dirty
+[submodule "third_party/luajit"]
+	path = third_party/luajit
+	url = https://github.com/LuaJIT/LuaJIT
+	shallow = true

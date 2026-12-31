@@ -1,4 +1,4 @@
-// RE_APPIMAGE: glibc 2.43 has new versions of these functions, and a program linked against it starts with no older glibc.
+// RE_APPIMAGE: glibc 2.43 and 2.44 have new versions of these functions, and a program linked against it starts with no older glibc.
 // These definitions stand in front of the library's and call the versions that every glibc has. Hidden: exported, they
 // would also answer the old_ calls, which then jump to themselves for ever (the editor's Dear ImGui calls acosf).
 #ifdef RE_APPIMAGE
@@ -23,4 +23,6 @@ OLD1(float, log10f)
 OLD2(float, atan2f)
 OLD2(float, fmodf)
 OLD2(double, fmod)
+OLD1(double, cosh)     // these two for Lua
+OLD1(double, sinh)
 #endif

@@ -5,6 +5,9 @@
 #include "vr/vr.h"
 #include <stdio.h>
 #include "dx_glue/menu_scale.h"   // RE_ENHANCEMENTS: menus at the chosen resolution
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#endif
 
 
 RE_FUNC(0x00584570, u8, __cdecl, gsys_GetMemoryModel, (void));
@@ -99,6 +102,19 @@ static u32 CraftMaskLevelRestrictions(u32 m, u32 level)
     return m;
 }
 
+#ifdef RE_ENHANCEMENTS
+u32 __cdecl Level_GetCraftMask(u32 level);
+
+// A mod's ship says itself which passcode it needs and whose missions it may fly; it goes where the interceptor or the Naboo starfighter
+// may whether that is unlocked or not.
+u32 tie_ShipsFor(u32 level)
+{
+    const u32 crafts = CraftMaskLevelRestrictions(CRAFTBIT_TIE | CRAFTBIT_NABOO, level) |
+                       (Level_GetCraftMask(level) & ~(u32)(CRAFTBIT_TIE | CRAFTBIT_NABOO));
+    return modship_Here(crafts);
+}
+#endif
+
 // 0043cec8
 u32 __cdecl Level_GetCraftMask(u32 level)
 {
@@ -158,9 +174,17 @@ u32 __cdecl Craft_GetSecondaryWeapon(s8 level, s8 craft, u32 player)
         case CRAFT_VWING: weapon = SECONDARY_CLUSTER; break;
         case CRAFT_SPEEDER: weapon = SECONDARY_TOW_CABLE; break;
         case CRAFT_FALCON: weapon = SECONDARY_HOMING_TORPEDO; break;
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_TIE: weapon = tie_Variant()->secondary; break;
+#else
         case CRAFT_TIE: weapon = -1; break;
+#endif
         case CRAFT_T16: weapon = -1; break;
+#ifdef RE_ENHANCEMENTS
+        case CRAFT_NABOO: weapon = modship_Flown(CRAFT_NABOO) ? tie_Variant()->secondary : SECONDARY_HOMING_TORPEDO; break;
+#else
         case CRAFT_NABOO: weapon = SECONDARY_HOMING_TORPEDO; break;
+#endif
     }
     if (level == LEVEL_KESSEL_1 && craft == CRAFT_XWING)
         weapon = SECONDARY_CHARGED;

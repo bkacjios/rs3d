@@ -4,7 +4,8 @@
 //   pad names (joystick)   RE_ENHANCEMENTS      option_pages.c
 //   sound device, pad      RE_ENHANCEMENTS      option_pages.c (audio and joystick pages)
 //   video page             RE_MODERN_RENDERER   bgfx_glue/modern_options.c
-// And a fix to the views' scripts (RE_FIXES): closing the quit question leaves the mouse where it is.
+//   mods page              RE_ENHANCEMENTS      mods_page.c (standalone)
+// And a fix to the views' scripts (RE_FIXES): a box that closes goes back to the button that opened it.
 // Plain C types: it is used with and without windows.h.
 #pragma once
 
@@ -15,6 +16,8 @@
 // ---- settings, for all pilots ----
 void option_Save(const char* name, unsigned type, const void* data, unsigned size);   // type: REG_DWORD or REG_SZ
 int  option_Load(const char* name, unsigned type, void* data, unsigned size);         // 0: not there
+int  option_AimAssist(void);                     // turn the lasers to a flyer near the line of fire
+int  option_LeadMarker(void);                    // show where to aim at a moving flyer
 void option_Forget(const char* name);
 
 // ---- RE_ENHANCEMENTS: wide screens ----
@@ -56,11 +59,22 @@ enum { OPTION_TOUCH = 19 };                             // Android, linux/touch.
 enum { OPTION_TOUCH_KEY = 20 };                         // set: touch_Wait, get: touch_Key
 enum { OPTION_GYRO = 21, OPTION_GYRO_WHEN = 22 };         // sdl/gyro.c: their texts; set: the next choice
 enum { OPTION_GYRO_RESTART = 23 };                      // 1: under Steam the gyro works from the next start
+enum { OPTION_MODS = 24 };                              // the mods page: how many; set: see option_SetMod
+enum { OPTION_MOD_NAME = 25, OPTION_MOD_STATE = 26, OPTION_MOD_ON = 27, OPTION_MOD_WRONG = 28 };   // of one: two texts, 0 or 1 each
+enum { OPTION_MODS_RESTART = 29 };                      // 1: from the next start it will be other mods than now
+#if defined(RE_STANDALONE) && defined(RE_ENHANCEMENTS) && !defined(RE_NO_MODS_PAGE)     // not in tests/renderer/modern_driver.c
+#define RE_MODS_PAGE
+int  option_GetMod(int what, int i, unsigned* out);     // mods_page.c; i: the mod's number
+int  option_SetMod(int what, int i, int value);
+const char* option_ModHelp(const char* button);
+char* mods_EditPage(const char* file, unsigned size);
+#endif
 int  option_Get(int what, unsigned* out);
 int  option_Set(int what, int value);
 const char* option_Help(const char* button);            // explanation line, NULL: not one of ours
 
 // ---- changing a page while it is loaded ----
+const char* option_ViewFile(const char* name);          // the file that FettView_Load opens for a view
 // What is in the file, what takes its place, and how often it is there (0: once, -1: any number).
 typedef struct PageEdit { const char *from, * to; int count; } PageEdit;
 // A check box, as V-Sync's: its text, frame, tick and the button over them (label, x<n>, x<n>-x, button); a click

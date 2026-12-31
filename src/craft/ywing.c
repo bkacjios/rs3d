@@ -240,7 +240,11 @@ void __cdecl Ywing_Update(YwingVars* vars, f32 dt)
             Secondary_Fire(1, cv->objId, &cv->body, cv->inst, SECONDARY_CHARGED, cv->gunIndex, target);
             FF_PlayEffect(5, -1, -1, -1, 0);
         }
+#ifdef RE_ENHANCEMENTS
+        if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE) && !Secondary_CancelBomb()) {
+#else
         if (Ctrl_IsActionDown(vars->player, ACT_FIRE_MODE)) {
+#endif
             cv->fireMode ^= 1;
             cv->gunIndex = 0;
         }

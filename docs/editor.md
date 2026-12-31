@@ -38,6 +38,9 @@ The game goes straight into the level and holds it still (edit mode). The editor
     their own, so it is heard while edit mode keeps the level's music silent. Songs play only while a level is open, and
     the files the game has no song id for (`c2l5_spc01`) do not play;
   - whatever plays stops when the Inspector stops showing its asset (another asset or a record selected, the Animator);
+  - Targa pictures of mods (`icon.tga`), with thumbnails, and text files (`.lua`, `.ini`, `.txt`, `.md`, `.json`, `.cfg`) with line numbers and,
+    for Lua and ini files, colours. Copy takes the whole text, Read again reads the file anew;
+  - sound files of mods (`.wav`): Play / Stop and the waveform, as the game reads them, or why it cannot;
   - text tables, decoded; anything else as hex;
   - animation clips (the walkers' `_walk`, `_start`, `_stop`, `_die` files, `src/hal/asys.c`): played on their model with
     play / pause, loop, a timeline to scrub and the length of a run (the game sets it from the walker's speed). The clip's
@@ -71,6 +74,33 @@ The game goes straight into the level and holds it still (edit mode). The editor
     A clip the game could not play (keys out of order, arrays of the wrong length) is not saved.
   The game plays the saved clip from the next level start. Only the clips each walker type already plays can be changed;
   a model without clips needs game code to be animated.
+- The Hangar tab shows the hangar where the ships are chosen, with the game's ships and those of all mods (`src/editor/hangar_ui.cpp`,
+  `hangar_scene.cpp`). Which spot a ship gets, its height, scale and shadow, and whether its `ship.ini` is right come from the game's own
+  code (`src/craft/mod_ships.c` and the end of `src/frontend/select_craft.c`, through `hangar_info.c`). The picture is
+  made by the game's renderer, as the hangar of the game is (`hangar_gpu.c`), so it follows the settings of the Lighting and Display menus. Where
+  that cannot draw it (the original renderers, no room left for the materials beside the level's) it is made on the CPU, without those.
+  - Left: the mods' ships, the game's ships and the free spots. A mod whose ship the game would leave out is red, and says why.
+  - The view: the game's camera going from ship to ship as in the game (`<` `>` or the arrow keys: the next to the left and right), or a free one
+    (drag: round, right button: look, middle: move, wheel: nearer; From above). Click a ship or spot to choose it.
+  - Take off plays the ship's way out with the game's cameras. With the free camera on you see the game's fly along.
+  - Play (F5) shows only the hangar, as it is in the game: left and right, up at the Falcon and down again go from ship to ship, up and down
+    go through those that share a spot, a click goes to a ship. Enter, or a click on the ship in front, lets it take off. Space plays
+    what a mod has to say about its ship (`hangar/*.wav`, [Mods](mods.md#sounds)). When it is out, or
+    with Esc, everything is back at the beginning. Drag to look round; the next key goes on from the game's camera. Esc or F5 ends it.
+  - Drawn over it, each with its box: the camera's way and what it looks at, the ways out, the spots with the room they have, names, and
+    where the camera stands at the take-offs. The mission sets the planet outside and the side on which ships leave.
+  - Right: the settings of the ship. What you change is shown at once; Save (Ctrl+S) writes it into `ship.ini` with your comments kept, and
+    Revert goes back. A grey name is a setting that the file does not have; right-click a white one to take it out. "Draw one from the
+    model" makes the blueprint icon. "Open the folder" is for the sounds of its description; those that are there can be played.
+  - A ship with a script ([Mods](mods.md#scripts)) moves as it says. "Reload script" reads `ship.lua` again. What it prints
+    and what is wrong with it is in the Console.
+  - Reload mods reads the folders again, after an export from Blender.
+- The Console (`src/editor/console.cpp`) has every line of `rogue_re.log` since the start, with warnings and errors marked: what the scripts of
+  mods print, why one is off and in which line, what is wrong with a `ship.ini`, files that could not be read or written. It is a tab beside
+  Project, and a panel at the bottom of the Hangar and Animation tabs. The status bar shows the last problem and how many there are; a click
+  there opens and closes it, and so do its x and View > Console. Collapse shows equal lines once, the three numbers hide a kind, a click shows a long line whole, and a
+  double-click on one about a mod goes to its ship in the hangar.
+- Packages: right-click a model, a package or a mod's folder in the Project window ([Mods](mods.md), Packages).
 - The editor follows Windows' display scale (and the monitor's, when the window moves). It always starts in a window.
 
 `src/editor/asset_db.cpp` reads the archive and decodes the assets with the C++ standard library and SDL3 audio only, so it
@@ -84,11 +114,11 @@ In edit mode nothing spawns or moves, there is no HUD, no speech and no subtitle
 
 ## Files and mods
 
-`src/re/mods.c` lets mods replace the game's data without changing `DATA\OUT\DATA.HDR` / `DATA.DAT`:
+`src/re/mods.c` lets mods replace the game's data and add to it without changing `DATA\OUT\DATA.HDR` / `DATA.DAT` ([Mods](mods.md)):
 
 - Loose files: `mods\<mod>\<group>\<path>`, e.g. `mods\editor\data\level\lv_0\dat`. When a group is registered, every file that
   exists there replaces the file of the same path (`gsys_RegisterResource` patches the directory entry; the load and get-data
-  jobs then read the loose file). New paths are not added.
+  jobs then read the loose file). A file of another path is added (`mods_FindAdded`).
 - A whole archive: `mods\<mod>\DATA.HDR` and `DATA.DAT` are read instead of the game's when the game starts with `-mod <mod>`.
   File > Export archive in the editor writes one: the game's archive with the mod's loose files in it.
 
@@ -104,5 +134,6 @@ back byte for byte, including after renaming every record and renaming it back.
 ## Not yet
 
 These are not done yet: terrain, lights, fog and sky (`hmp`, `LevelParams` in the EXE), mission scripts (a trigger graph is
-planned), importing new models, and adding new files to a mod (only replacing existing ones). The hangar is not a level:
-`Hangar_Init` builds it from `frontend/hangar` and the crafts' models in code, so the editor cannot open it.
+planned), and importing new models (the Blender add-on writes them into a mod, [Making a ship in Blender](ship_modelling.md)). File >
+Export archive leaves out the files that a mod adds. The hangar's own level (`frontend/hangar`) can be looked at on the Hangar screen, not
+edited. The light on the ships there and their shadows are only roughly the game's.

@@ -265,6 +265,7 @@ s32 __cdecl Game_SetExplainEnabled(s32 enabled)   // 004dd46b
 RE_HOOK(0x004DD46B, Game_SetExplainEnabled);
 
 // ---- passcode list of the current pilot --------------------------------
+enum { CHEAT_TEXTS = 35 };      // g_PasscodeTexts has room for the original's only (Cheat_OwnText)
 RE_FUNC(0x004291E0, s8, __cdecl, Cheat_Apply, (const char* code, s8 mode, u8* outHidden));
 RE_FUNC(0x004294EB, u8, __cdecl, Cheat_FindCode, (const char* code));
 
@@ -280,7 +281,7 @@ u32 __cdecl Passcode_Add(const char* code)
         g_SettingsClean = 0;   // every cheat is saved (Cheat_IsSavable)
 #endif
     u8 slot = Cheat_FindCode(code);
-    if (slot < 0x23) {
+    if (slot < CHEAT_TEXTS) {
         const char* dash = strchr(code, '-');
         if (dash)
             n = (size_t)(dash - code);
@@ -306,7 +307,7 @@ u32 __cdecl Passcode_Remove(const char* code)
         g_SettingsClean = 0;
 #endif
     u8 slot = Cheat_FindCode(padded);
-    if (slot < 0x23)
+    if (slot < CHEAT_TEXTS)
         g_PasscodeTexts[slot * 11] = 0;
     return removed != 0;
 }

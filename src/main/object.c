@@ -12,6 +12,9 @@
 #ifdef RE_MODERN_RENDERER
 #include "bgfx_glue/modern.h"
 #endif
+#ifdef RE_ENHANCEMENTS
+#include "craft/mod_ships.h"
+#endif
 #include <stdio.h>
 #include <string.h>
 #include "world/world_map.h"
@@ -1140,12 +1143,18 @@ RE_HOOK(0x004719C9, Model_DrawGrowing);
 // 004706d7: new instance of the model called `name`, NULL if none is loaded. Small pooled models
 // (def flag 1: one node, one object) come from the simple pool while it has blocks. Layout: the
 // header, one ModelNode per skeleton entry, then the object copies of every LOD 0 object.
+static ModelInst* Model_MakeInst(ModelDef* def);
 ModelInst* __cdecl Model_CreateInst(char* name)
 {
     u16 e = Model_Lookup(name);
     if (e == ODIR_END)
         return NULL;
-    ModelDef* def = (ModelDef*)g_modelDir[e].def;
+    return Model_MakeInst((ModelDef*)g_modelDir[e].def);
+}
+RE_HOOK(0x004706D7, Model_CreateInst);
+
+static ModelInst* Model_MakeInst(ModelDef* def)
+{
     ModelSkeleton* skel = def->skeleton;
     HalObject** src = def->lod[0]->obj;         // per node a 0-terminated run of objects
     ModelInst* inst;
@@ -1203,14 +1212,92 @@ ModelInst* __cdecl Model_CreateInst(char* name)
     }
     return inst;
 }
-RE_HOOK(0x004706D7, Model_CreateInst);
+
+#ifdef RE_EDITOR
+void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlags);
+void __fastcall hal_DLFreeChain(HalDLBlock* b);
+u32 __fastcall hal_MaterialFree(u16 mat);
+static EdPackage* s_edPackage;      // that Model_LoadPackage is to make, NULL: one of the game's files
+
+ModelInst* ed_ModelCreateFrom(ModelDef* def) { return Model_MakeInst(def); }
+
+int ed_LoadPackage(EdPackage* p, const char* name)
+{
+    p->block = NULL;
+    p->models = NULL;
+    p->materials = NULL;
+    p->numModels = p->numMaterials = 0;
+    if (p->hmtSize < 8 || p->hobSize < 8)
+        return 0;
+    u32 room = 0;
+    for (u32 i = 0; i < HAL_MAX_MATERIALS; i++)
+        room += g_halMaterials[i].flags == 0;
+    if (room < *(const u16*)p->hmt + 32u)       // the level may still want some
+        return 0;
+    void* probe = gsys_malloc(p->hmtSize + p->hobSize * 3 + 0x100000, 0);       // it would stop at having no memory
+    if (probe == NULL)
+        return 0;
+    gsys_free(probe);
+    const s32 type = g_OpkgType;
+    g_OpkgType = 0;
+    s_edPackage = p;
+    Model_LoadPackage((char*)name, NULL, 0, 0);
+    s_edPackage = NULL;
+    g_OpkgType = type;
+    return p->block != NULL;
+}
+
+void ed_DropLists(EdPackage* p)
+{
+    for (u32 m = 0; m < p->numModels; m++)
+        for (int lod = 0; lod < 4 && p->models[m].lod[lod] != NULL; lod++) {
+            HalObject** entry = p->models[m].lod[lod]->obj;
+            for (u32 n = p->models[m].lod[lod]->numNodes; n > 0; n--)
+                for (HalObject* obj; (obj = *entry++) != NULL;)
+                    if (obj->flags & HALOBJ_CACHED) {
+                        hal_DLFreeChain(obj->dlBlocks);         // not hal_UncacheObject: its queue is one frame's
+                        obj->flags &= ~(HALOBJ_CACHE | HALOBJ_CACHED);
+                    }
+        }
+}
+
+void ed_FreePackage(EdPackage* p)
+{
+    for (u32 i = 0; i < p->numMaterials; i++)
+        hal_MaterialFree(p->materials[i]);
+    if (p->materials != NULL)
+        gsys_free(p->materials);
+    if (p->block != NULL)
+        gsys_free(p->block);
+    memset(p, 0, sizeof *p);
+}
+#endif
 
 // Loads the whole resource (kept open only for the read) into dst.
 static void Opkg_ReadResource(char* name, u32 size, void* dst)
 {
+#ifdef RE_EDITOR
+    if (s_edPackage != NULL) {
+        memcpy(dst, strstr(name, "_HOB") ? s_edPackage->hob : s_edPackage->hmt, size);
+        return;
+    }
+#endif
     int slot = gsys_LoadResource(g_GameThreadId, NULL, g_LevelResGroup, name, 0);
     gsys_GetData(g_GameThreadId, NULL, slot, 0, size, dst);
     gsys_UnloadResource(g_GameThreadId, slot);
+#ifdef RE_ENHANCEMENTS
+    char pilots[] = "pl_crafts/xwing_HMT";
+    const ModShip* own = modship_WithPilot(name);
+    if (own != NULL && strcmp(name, pilots) != 0 && gsys_ResourceExists(g_LevelResGroup, pilots) == 1) {
+        const u32 n = gsys_GetResourceLength(g_LevelResGroup, pilots);
+        void* xwing = gsys_malloc(n, 0);
+        if (xwing != NULL) {
+            Opkg_ReadResource(pilots, n, xwing);
+            modship_TakePilot(own, (u8*)dst, size, (const u8*)xwing, n);
+            gsys_free(xwing);
+        }
+    }
+#endif
 }
 
 // .HMT file: header, material records at +8, and a texture table (u16 count, HalTexFile records at +4).
@@ -1501,8 +1588,8 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         g_LevelResGroup = 1;
 #endif
 
-    u32 size = gsys_GetResourceLength(g_LevelResGroup, file);
 #ifdef RE_EDITOR
+    u32 size = s_edPackage != NULL ? s_edPackage->hmtSize : gsys_GetResourceLength(g_LevelResGroup, file);
     // Not original: a package the data lacks is left out, not fatal (the test level, lv_j, has no sky; the original
     // asserts here, on the allocation of 0 bytes).
     if (size == 0) {
@@ -1510,6 +1597,8 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
         g_LevelResGroup = group;
         return;
     }
+#else
+    u32 size = gsys_GetResourceLength(g_LevelResGroup, file);
 #endif
     HmtFile* omat = (HmtFile*)gsys_malloc(size, 0);
     if (omat == NULL)
@@ -1565,11 +1654,19 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     }
     if (made != NULL)
         gsys_free(made);
+#ifdef RE_EDITOR
+    const u32 numMaterials = omat->numMaterials;
+#endif
     gsys_free(omat);
 
     sprintf(file, "%s_HOB", name);
     if (type > 0)
         *variant = (char)(type + '0');
+#ifdef RE_EDITOR
+    if (s_edPackage != NULL)
+        size = s_edPackage->hobSize;
+    else
+#endif
     size = gsys_GetResourceLength(g_LevelResGroup, file);
     HobFile* opkg = (HobFile*)gsys_malloc(size, compile ? 0x104 : 0x100);
     if (opkg == NULL)
@@ -1596,7 +1693,14 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     }
 #ifdef RE_MODERN_RENDERER
     modern_NotePackage(opkg, compile ? fileBlock->headerSize + 4 : size,
-                       strncmp(name, "imp_stuff/", 10) == 0 || strncmp(name, "pl_crafts/", 10) == 0);
+                       strncmp(name, "imp_stuff/", 10) == 0 || strncmp(name, "pl_crafts/", 10) == 0
+#ifdef RE_ENHANCEMENTS
+                       || modship_IsPackage(name)
+#endif
+#ifdef RE_EDITOR
+                       || (s_edPackage != NULL && s_edPackage->metal)
+#endif
+                       );
 #endif
     for (s32 i = 0; i < (s32)opkg->numModels; i++) {
         ModelDef* def = &opkg->model[i];
@@ -1664,6 +1768,10 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
             def->flags |= MDEFF_KEEP;
         }
 
+#ifdef RE_EDITOR
+        if (s_edPackage != NULL)
+            continue;                       // not in the directory
+#endif
         s32 hash = 0;
         for (s32 k = 0; k < 16 && def->name[k] != '\0'; k++)
             hash += (s8)def->name[k];
@@ -1679,6 +1787,15 @@ void __cdecl Model_LoadPackage(char* name, void* tint, u32 texFlags, u32 objFlag
     }
     if (compile)
         gsys_free(fileBlock);
+#ifdef RE_EDITOR
+    if (s_edPackage != NULL) {
+        s_edPackage->block = opkg;
+        s_edPackage->models = opkg->model;
+        s_edPackage->numModels = opkg->numModels;
+        s_edPackage->materials = mat_list;
+        s_edPackage->numMaterials = numMaterials;
+    } else
+#endif
     gsys_free(mat_list);
     g_LevelResGroup = group;
 }

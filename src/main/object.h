@@ -381,6 +381,25 @@ RE_LAYOUT32(SingleInst, 0x9c);
 /* The matrix that places the model in the world: its root node's */
 static inline HalMatrix* ModelInst_Matrix(ModelInst* inst) { return &inst->nodes[0].local; }
 
+#ifdef RE_EDITOR
+// Not original: a package from memory for the editor's Hangar screen (editor/hangar_gpu.c), apart from the models of the level: its names
+// may be the same ones, and the directory has no room for more.
+typedef struct EdPackage {
+    const void *hmt, *hob;      // the files; not needed after loading
+    u32       hmtSize, hobSize;
+    int       metal;            // it takes reflections (modern_NotePackage)
+    void     *block;            // made of them
+    ModelDef *models;
+    u32       numModels;
+    u16      *materials;
+    u32       numMaterials;
+} EdPackage;
+int  ed_LoadPackage(EdPackage* p, const char* name);    // 0: it cannot be had
+void ed_DropLists(EdPackage* p);                        // the display lists of its objects, before its instances are freed
+void ed_FreePackage(EdPackage* p);                      // after them
+ModelInst* ed_ModelCreateFrom(ModelDef* def);
+#endif
+
 /* ------------------------------------------------------------------ */
 /* GameEvents.c: deferred calls, 48 x 16 bytes at 0x0064af20 (g_DeferredCalls). */
 typedef struct DeferredCall {

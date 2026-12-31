@@ -21,6 +21,13 @@ extern "C" void re_Log(const char* fmt, ...)
     vprintf(fmt, ap);
     va_end(ap);
 }
+extern "C" void re_LogAt(int, const char* fmt, ...)
+{
+    va_list ap;
+    va_start(ap, fmt);
+    vprintf(fmt, ap);
+    va_end(ap);
+}
 
 static void WritePpm(const std::string& path, int w, int h, const std::vector<uint8_t>& rgba)
 {

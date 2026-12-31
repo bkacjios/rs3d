@@ -1,4 +1,11 @@
-**New: New Nintendo 3DS.** The whole game, wide screen, and in 3D with the slider.
+**New in 1.2: more ships, mods, and the New Nintendo 3DS.**
+
+- More ships to fly: TIE Fighter, TIE Bomber, TIE Advanced, cloud car and Slave I. They are in `mods.zip`.
+- Mods can bring ships, models, passcodes, sounds and voice lines, with Lua scripts for moving parts. "Mods" in the options switches each one on or off.
+- New Nintendo 3DS: the whole game, wide screen, and in 3D with the slider.
+- Two new passcodes: `BULLSEYE` marks where to shoot to hit an enemy fighter, `EVENODDS` gives enemies stronger shields.
+- Relief and metal on the ships.
+- Editor: a hangar to look at the ships in, a console, and mods to import and export. A Blender add-on makes ships.
 
 **New in 1.1.2: controllers.**
 
@@ -29,5 +36,6 @@ You need your own copy of the game: GOG, Steam, or the CD with update 1.2.
 - Android and Steam Frame: `android-arm64.apk`
 - New Nintendo 3DS with custom firmware: install `new3ds.cia`, and copy `BUNDLE.000` to `BUNDLE.003`, the folder `DATA` and `ROGUE SQUADRON.EXE` to `3ds/rogue_squadron` on the SD card.
 - Mac with an Apple chip: `macos-arm64.zip`. If macOS blocks it: System Settings, Privacy & Security, Open Anyway.
+- More ships to fly: `mods.zip`, unpacked beside the game's `DATA` folder. TIE Fighter (passcode `EYEBALL`), TIE Bomber (`BOMBSAWAY`), TIE Advanced (`YOURFATHER`), cloud car (`CLOUDCITY`), Slave I (`BOBAFETT`).
 
 `windows-x86` and `linux-i686` are for 32-bit systems.

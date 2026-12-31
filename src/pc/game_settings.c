@@ -48,6 +48,10 @@ _Static_assert(sizeof(GsysJoystickInfo) == 0x108, "joystick info stride");
 //   6 roster query (a, b, c), 8 roster rescan; 7 does nothing.
 s32 __cdecl Game_GetSetting(s32 category, s32 a, s32 b, s32 c, u32* out)
 {
+#ifdef RE_MODS_PAGE
+    if (category == OPTION_CATEGORY && a >= OPTION_MODS && a <= OPTION_MODS_RESTART)
+        return option_GetMod(a, b, out);
+#endif
 #ifdef RE_OPTION_PAGES
     if (category == OPTION_CATEGORY)
 #ifdef RE_ASK_FIELD
@@ -192,6 +196,10 @@ RE_HOOK(0x004DCA88, Game_GetSetting);
 // Everything but 6 and 7 marks the settings as changed. Returns 0.
 s32 __cdecl Game_SetSetting(s32 category, s32 a, s32 b, s32 c, u32 value)
 {
+#ifdef RE_MODS_PAGE
+    if (category == OPTION_CATEGORY && a >= OPTION_MODS && a <= OPTION_MODS_RESTART)
+        return option_SetMod(a, b, (s32)value);
+#endif
 #ifdef RE_OPTION_PAGES
     if (category == OPTION_CATEGORY)
 #ifdef RE_ASK_FIELD
@@ -254,7 +262,12 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
         if (strcmp(buttonName, g_ExplainText) == 0) {
             found = true;                       // already showing it
         } else {
-            for (idx = 0; Explain_String(idx, 0) != NULL; idx++) {
+#ifdef RE_OPTION_PAGES
+            const char* help = strncmp(buttonName, "passcode_", 9) == 0 ? option_Help(buttonName) : NULL;   // ours instead of the original's
+#else
+            const char* help = NULL;
+#endif
+            for (idx = 0; help == NULL && Explain_String(idx, 0) != NULL; idx++) {
                 if (strcmp(Explain_String(idx, 0), buttonName) == 0 && Explain_String(idx, 1) != NULL) {
                     void* obj = obj_ObjectFind("expline");
                     if (obj != NULL)
@@ -264,7 +277,8 @@ s32 __cdecl Game_SetExplainLine(char* buttonName)
                 }
             }
 #ifdef RE_OPTION_PAGES
-            const char* help = found ? NULL : option_Help(buttonName);
+            if (!found && help == NULL)
+                help = option_Help(buttonName);
             if (help != NULL) {
                 void* obj = obj_ObjectFind("expline");
                 if (obj != NULL)

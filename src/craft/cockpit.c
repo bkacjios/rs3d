@@ -23,6 +23,8 @@
 #include "main/game.h"
 #include "main/renderfx.h"
 #include "sdl/gyro.h"
+#include "craft/tie_variants.h"
+#include "craft/mod_ships.h"
 
 // Constant table at 0x5bf458 (float unless noted)
 static const f32 k_radToDeg = 57.29578f;      // 5bf48c
@@ -102,6 +104,38 @@ void __cdecl Craft_SteerInBounds(CraftVars* cv, f32 dt)
 }
 RE_HOOK(0x00410F71, Craft_SteerInBounds);
 
+#ifdef RE_ENHANCEMENTS
+// The ships the original does not have hang up to 0.17 below their centre, its own 0.02 to 0.1. The original goes by the centre
+// near the ground: such a ship would be half under water before the spray starts, or before it is pushed out.
+static bool Craft_IsAdded(const CraftVars* cv) { return modship_Flown((u32)cv->craftType) != NULL; }
+
+// How far the hull reaches below the centre as it is turned now: a rounded box.
+static f32 Craft_HullBelow(const CraftVars* cv)
+{
+    const ModelDef* def = cv->inst->def;
+    const f32* m = Player_Craft(cv->player)->orient.m;
+    const f32 x = m[3], y = m[4], z = m[5];         // the world's down (+y) in the ship's axes
+    const f32 hx = (def->boxMax.x - def->boxMin.x) * 0.5f * x, hy = (def->boxMax.y - def->boxMin.y) * 0.5f * y,
+              hz = (def->boxMax.z - def->boxMin.z) * 0.5f * z;
+    const f32 mid = (def->boxMax.x + def->boxMin.x) * 0.5f * x + (def->boxMax.y + def->boxMin.y) * 0.5f * y +
+                    (def->boxMax.z + def->boxMin.z) * 0.5f * z;
+    return (mid + __builtin_sqrtf(hx * hx + hy * hy + hz * hz)) * 0.0125f;      // the scale of Craft_UpdateMatrix
+}
+
+// Lifts the ship until its hull is out of the ground or the water, smoothly when it is deep in.
+static void Craft_LiftHull(CraftVars* cv, f32 dt)
+{
+    if (cv->statusFlags & (CRAFTST_DYING | CRAFTST_CRASHED | CRAFTST_EXPLODED))
+        return;
+    HalVec3* pos = &cv->body.frame.pos;
+    f32 deep = pos->y + Craft_HullBelow(cv) + 0.005f - World_GetHeight(pos->x, pos->z, g_HeightCache, 0);
+    if (deep > 6.0f * dt)
+        deep = 6.0f * dt;
+    if (deep > 0.0f)
+        pos->y -= deep;
+}
+#endif
+
 // ---------------------------------------------------------------------------------------------
 // 0x004113b5: altitude limits and ground following. *pitch, *yaw and *roll are Craft_Fly's
 // copies of the angles from before this frame's rates were applied.
@@ -170,6 +204,26 @@ void __cdecl Craft_LimitAltitude(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f3
         break;
 #endif
     }
+#ifdef RE_ENHANCEMENTS
+    if (Craft_IsAdded(cv)) {
+        // As the X-wing: from its belly (0.04 below the centre), as wide as the ship.
+        const f32 below = Craft_HullBelow(cv) - 0.04f;
+        const f32* m = Player_Craft(cv->player)->orient.m;
+        const ModelDef* def = cv->inst->def;
+        const f32 drop = below > 0.0f ? below : 0.0f;
+        HalVec3 offset = {m[3] * drop, m[4] * drop, m[5] * drop};   // straight down, in the ship's axes
+        ObjBody at = cv->body;
+        at.frame.pos.y += drop;
+        sfxSize = (def->boxMax.x - def->boxMin.x) * 0.0125f;
+        if (clearance - drop < scrapeHeight) {
+            if (Viewport_Camera(0)->mode != CAMMODE_COCKPIT)
+                Sfx_SpawnSurfaceImpact(cv->objId, &at.frame.pos, sfxSize, 10.0f, 60.0f, 0.2f, 0.5f, &offset, 0.3f + sfxSize);
+            Craft_PlayScrapeSound(cv);
+        } else {
+            Craft_StopScrapeSound(cv);
+        }
+    } else
+#endif
     if (clearance < scrapeHeight) {
         if (Viewport_Camera(0)->mode != CAMMODE_COCKPIT)
             Sfx_SpawnSurfaceImpact(cv->objId, &cv->body.frame.pos, sfxSize, 10.0f, 60.0f, 0.2f,
@@ -938,6 +992,10 @@ void __cdecl Craft_Fly(CraftVars* cv, f32 dt)
     body->frame.fwd = fwd;
     L3d_CheckZone(body, dt, cv->zones);
     Vec_AddScaled(&body->frame.pos, &body->frame.pos, dt, &body->vel);
+#ifdef RE_ENHANCEMENTS
+    if (Craft_IsAdded(cv))
+        Craft_LiftHull(cv, dt);
+#endif
     body->frame.up.x = m->m[1];
     body->frame.up.y = m->m[4];
     body->frame.up.z = m->m[7];
@@ -1090,6 +1148,24 @@ f32 __cdecl Craft_GetMinHeight(void)
 }
 RE_HOOK(0x0040E75A, Craft_GetMinHeight);
 
+#ifdef RE_ENHANCEMENTS
+// Probe point `i` of a model without locators for them: the middle of that side of its box (zt, zb, zl, zr, zf).
+static void Collide_BoxPoint(CraftVars* cv, u32 i, ObjFrame* out)
+{
+    const ModelDef* def = cv->inst->def;
+    HalVec3 p = {(def->boxMin.x + def->boxMax.x) * 0.5f, (def->boxMin.y + def->boxMax.y) * 0.5f, (def->boxMin.z + def->boxMax.z) * 0.5f};
+    switch (i) {
+    case 1: p.y = def->boxMin.y; break;         // y goes down
+    case 2: p.y = def->boxMax.y; break;
+    case 3: p.x = def->boxMin.x; break;
+    case 4: p.x = def->boxMax.x; break;
+    default: p.z = def->boxMax.z; break;
+    }
+    *out = cv->body.frame;
+    hal_MtxTransformPoint(ModelInst_Matrix(cv->inst), &p, &out->pos);
+}
+#endif
+
 // ---------------------------------------------------------------------------------------------
 // 0x00415750: collision of the player craft for this frame's move (vel * dt).
 // Probe points: the craft position (0) and the locators zt, zb, zl, zr, zf (1..5). Each point
@@ -1138,7 +1214,14 @@ u8 __cdecl Craft_Collide(CraftVars* cv, f32 dt, f32* pitch, f32* yaw, f32* roll,
         do {
             pts[0] = cv->body;
             for (i = 1; i < 6; i++)
+#ifdef RE_ENHANCEMENTS
+            {
+                if (!Model_GetLocator(cv->inst, Collide_Locator(i), 0, &pts[i].frame, 0, 0))
+                    Collide_BoxPoint(cv, i, &pts[i].frame);     // the cloud car has none
+            }
+#else
                 Model_GetLocator(cv->inst, Collide_Locator(i), 0, &pts[i].frame, 0, 0);
+#endif
 
             if (Viewport_Camera(0)->mode == CAMMODE_COCKPIT) {
                 // Cockpit view: the zf probe moves along the craft's up axis

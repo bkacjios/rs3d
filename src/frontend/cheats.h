@@ -18,6 +18,7 @@
 
 #define CHEAT_WORD(c) ((c) >> 5)
 #define CHEAT_BIT(c)  (1u << ((c) & 0x1f))
+#define CHEAT_ON(c)   (((&g_GameInfo.progressFlags)[CHEAT_WORD(c)] & CHEAT_BIT(c)) != 0)     // needs main/game.h
 
 typedef enum CheatId {
     //                              checksum  code        source     saved  effect
@@ -64,5 +65,32 @@ typedef enum CheatId {
     CHEAT_FF_ENGINE        = 33, // 38547007  GUNDARK     published  saved  force feedback: engine rumble; explosions felt further away
     CHEAT_FF_THROTTLE      = 34, // 646a2b91  LEIAWRKOUT  published  saved  force feedback: kicks on throttle changes; explosions as 33
 
-    NUM_CHEATS             = 35
+#ifdef RE_ENHANCEMENTS
+    // Not in the original. Their texts are in cheats.c. 35..39: a ship that is a mod each.
+    CHEAT_TIE_FIGHTER      = 35, // EYEBALL     the ship of mods/tie_fighter
+    CHEAT_TIE_BOMBER       = 36, // BOMBSAWAY   that of mods/tie_bomber
+    CHEAT_CLOUD_CAR        = 37, // CLOUDCITY   that of mods/cloud_car
+    CHEAT_TIE_ADVANCED     = 38, // YOURFATHER  the ship of mods/tie_advanced
+    CHEAT_SLAVE1           = 39, // BOBAFETT    that of mods/slave1
+
+    CHEAT_TARGETING        = 40, // BULLSEYE    where to aim at a flyer, and help with it (craft/xwing.c, Lead_Draw and Lead_Aim)
+    CHEAT_TOUGH_ENEMIES    = 41, // EVENODDS    enemies have the shields of the player's ship of their kind (Actor_Toughen)
+
+    NUM_CHEATS             = 42,
+
+    // The codes that mods bring (craft/mod_ships.h). Which number one has depends on the mods that are there, so the pilot's file has
+    // them by their text (pc_profile.c, Player_NN.codes).
+    CHEAT_MOD_FIRST        = 48,
+    CHEAT_LIMIT            = 64  // no number is as high
+#else
+    NUM_CHEATS             = 35,
+    CHEAT_LIMIT            = NUM_CHEATS
+#endif
 } CheatId;
+
+#ifdef RE_ENHANCEMENTS
+enum { CHEAT_OWN_FIRST = CHEAT_TIE_FIGHTER };       // from here on they are not the original's
+const char* Cheat_OwnText(unsigned cheat);      // "" for a number that nothing has
+unsigned char __cdecl Cheat_FindCode(const char* code);         // 10 characters, filled up with '-'; CHEAT_LIMIT: unknown
+unsigned char __cdecl Cheat_IsSavable(unsigned char cheat);
+#endif

@@ -21,6 +21,10 @@ static inline void Craft_GunLocator(CraftVars* cv, const char* name, s32 sub, Ob
     Model_GetLocator(cv->inst, ((char*)(name)), sub, out, NULL, 0);
 }
 
+#ifdef RE_ENHANCEMENTS
+extern bool g_ShotHelped;       // xwing.c: the shot being made is turned to a target already (Lead_Aim leaves it alone)
+#endif
+
 // Auto-aim: turn the shot (fwd and up) toward `target` by `gain` of the angle between them.
 // The original computes acos(dot) * 57.29578 into a float, then multiplies by the gain.
 static inline void Laser_TurnToward(ObjFrame* shot, const HalVec3* target, f32 gain)
@@ -39,6 +43,9 @@ static inline void Laser_TurnToward(ObjFrame* shot, const HalVec3* target, f32 g
     hal_QuatRotateVector(&q, &v, &shot->fwd);
     v = shot->up;
     hal_QuatRotateVector(&q, &v, &shot->up);
+#ifdef RE_ENHANCEMENTS
+    g_ShotHelped = true;
+#endif
 }
 
 static inline bool Craft_InCockpit(s32 player)
@@ -58,6 +65,9 @@ RE_VAR(0x00707AE0, SecondarySlot[2], g_Secondary);
 // 0x004218b4 (xwing.c): secondary weapon state machine; nonzero when a shot goes off this frame.
 u8 __cdecl Secondary_Update(s32 slot, f32 dt, ObjBody* body, ModelInst* inst, s32 held, u16* outTarget,
                             u16 objId);
+#ifdef RE_ENHANCEMENTS
+bool Secondary_CancelBomb(void);     // xwing.c: the fire mode button while the bomb sight is up
+#endif
 // 0x00423bf6 (xwing.c): launches the secondary weapon `type` from locator "scnd" sub `gun`.
 void __cdecl Secondary_Fire(s32 slot, u16 objId, ObjBody* body, ModelInst* inst, s32 type, s32 gun, u16 target);
 // 0x0040c5d6 (awing.c): auto-aim target ahead of the craft (OBJLIST_ATTACHED and the three enemy lists); returns its id

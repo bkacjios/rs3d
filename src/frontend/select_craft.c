@@ -5,6 +5,11 @@
 #include "vr/vr.h"
 #include "frontend/fonts.h"
 #include "frontend/hangar.h"
+#ifdef RE_ENHANCEMENTS
+#include "craft/tie_variants.h"
+#include "craft/scripted_ship.h"
+#include "main/speech_files.h"
+#endif
 #define g_HangarSelected    RE_GLOBAL(0x006481D8, u8)
 #define HD_STATE     RE_GLOBAL(0x006486B0, u8)         // 0 init, 1 intro, 2 craft select, 3 craft shown, 4 falcon detour, 5 fly in, 6 turn, 7 take off, 8 leaving
 #ifdef RE_MODERN_RENDERER
@@ -23,6 +28,7 @@ static const f32 s_hangarSun[3] = {0.35f, 1.0f, 0.25f};
 #else
 #define HANGAR_SUN() ((void)0)
 #endif
+#include <stdio.h>
 
 RE_VAR(0x0064848C, FontFade *, g_HangarLabel);  // mission name fade at the top of the screen
 RE_VAR_DEF(0x0064848C, 0x4, FontFade *, g_HangarLabel);
@@ -196,10 +202,378 @@ RE_VAR_DEF(0x006486C4, 0x4, void *, hangar_level);
 #define g_HangarSpoken      RE_ARRAY(0x006484F7, u8)      // per craft: speech already played
 RE_VAR(0x005F1B64, const s16*[9], g_HangarSpeechIds);  // per craft: -1 terminated speech ids
 
+#define g_HangarPlayerEntry RE_GLOBAL(0x00648164, u8)    // entry that gets the full-strength glow
+#define g_HangarOptionA    RE_GLOBAL(0x006482F8, u8)      // the TIE interceptor is there
+RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
+
+#ifdef RE_ENHANCEMENTS
+// ---- ships that are not in the original (craft/tie_variants.h) ----
+// Each stands there with its passcode, and can be chosen where its missions are (tie_ShipsFor). It has a place (HANGAR_PLACE_*, s_places). The places beside the interceptor are
+// reached from the Falcon with up, and left and right go between them (s_tieRow). The others are stops on the camera's way round the
+// hangar (Hangar_NextSel); for those that are not beside that way, the camera leaves it (Hangar_LeaveRound). Ships that have the same place
+// take turns there: down and up at a stop, up beside the interceptor. The original's ship comes first.
+enum { SEL_TIE = 7, SEL_CLOUD_CAR = 8, SEL_BOMBER = 9, SEL_SLAVE1 = 10, SEL_FREE = 11, SEL_COUNT = SEL_FREE + HANGAR_PLACES - HANGAR_PLACE_FREE };
+
+// From a place to the way out of the hangar.
+typedef struct HangarWay {
+    f32 keys[6][3];             // a spline, flown from the second to the fifth; x and z, and y from the actor's
+    f32 times[5];               // the last is never reached
+    f32 seconds;
+    u8  like;                   // entry whose take-off it has: the camera's place and the speed of the last turn
+    f32 camPos[3], camTarget[3];// where it is looked at from, if that is not on the way round
+} HangarWay;
+
+typedef struct HangarPlace {
+    f32 reach;                  // what fits there: from the ship's middle to its farthest side
+    f32 tab, tabTarget;         // where on the camera's way round it is (as HD_TAB_POS)
+    HangarWay way;              // none: the original's ships have theirs in the level
+} HangarPlace;
+
+#define OUT_KEYS    {0.01f, 0, 7.62f}, {0.01f, 0, 7.62f}
+static const HangarPlace s_places[HANGAR_PLACES] = {
+    [HANGAR_PLACE_XWING] = {4.5f}, [HANGAR_PLACE_AWING] = {4.0f}, [HANGAR_PLACE_YWING] = {4.6f}, [HANGAR_PLACE_VWING] = {4.0f},
+    [HANGAR_PLACE_SPEEDER] = {4.0f}, [HANGAR_PLACE_FALCON] = {9.5f}, [HANGAR_PLACE_NABOO] = {4.2f}, [HANGAR_PLACE_INTERCEPTOR] = {2.3f},
+    [HANGAR_PLACE_INTERCEPTOR_LEFT] = {2.6f, 0, 0, {{{33.0f, 0, -27.0f}, {32.6f, 0, -25.6f}, {28.4f, 0, -12.5f}, {7.73f, 0, -4.28f}, OUT_KEYS},
+        {0.0f, 0.305f, 0.716f, 1.0f, 2.0f}, 42.0f, 7, {31.6f, 26.7f, -18.9f}, {32.6f, 27.1f, -25.6f}}},
+    [HANGAR_PLACE_INTERCEPTOR_RIGHT] = {3.0f, 0, 0, {{{37.7f, 0, -14.9f}, {36.2f, 0, -14.5f}, {28.4f, 0, -12.5f}, {7.73f, 0, -4.28f}, OUT_KEYS},
+        {0.0f, 0.2f, 0.66f, 1.0f, 2.0f}, 38.0f, 7, {29.8f, 26.7f, -11.2f}, {36.2f, 27.3f, -14.5f}}},
+    [HANGAR_PLACE_BOMBER] = {3.6f, 0.078f, 0.0698f, {{{-27.4f, 0, -15.6f}, {-26.5f, 0, -14.5f}, {-18.0f, 0, -5.5f}, {-8.0f, 0, 1.8f}, OUT_KEYS},
+        {0.0f, 0.36f, 0.7f, 1.0f, 2.0f}, 34.0f, 4}},
+    [HANGAR_PLACE_CLOUD_CAR] = {3.6f, 0.59f, 0.6f, {{{23.6f, 0, 15.5f}, {22.0f, 0, 14.2f}, {15.4f, 0, 9.8f}, {8.0f, 0, 7.6f}, OUT_KEYS},
+        {0.0f, 0.36f, 0.68f, 1.0f, 2.0f}, 25.0f, 1, {17.5f, 26.9f, 7.6f}, {22.0f, 28.0f, 14.2f}}},
+    [HANGAR_PLACE_SLAVE1] = {5.6f, 0.945f, 0.945f, {{{-7.9f, 0, -4.5f}, {-7.2f, 0, -3.45f}, {-4.7f, 0, 0.25f}, {-2.3f, 0, 3.95f}, OUT_KEYS},
+        {0.0f, 0.33f, 0.66f, 1.0f, 2.0f}, 17.0f, 3, {-0.4f, 26.5f, 3.5f}, {-7.4f, 28.0f, -3.2f}}},
+    [HANGAR_PLACE_LEFT_CORNER] = {4.3f, 0.845f, 0.845f, {{{-21.7f, 0, 18.6f}, {-21.0f, 0, 18.0f}, {-17.0f, 0, 14.4f}, {-9.0f, 0, 9.8f}, OUT_KEYS},
+        {0.0f, 0.23f, 0.61f, 1.0f, 2.0f}, 29.1f, 2, {-13.8f, 26.7f, 13.2f}, {-21.0f, 27.7f, 18.0f}}},
+    [HANGAR_PLACE_LEFT_BAY] = {4.0f, 0.965f, 0.965f, {{{-30.3f, 0, 4.3f}, {-29.0f, 0, 4.2f}, {-22.0f, 0, 3.4f}, {-11.0f, 0, 5.0f}, OUT_KEYS},
+        {0.0f, 0.24f, 0.62f, 1.0f, 2.0f}, 35.0f, 5, {-22.6f, 26.9f, 0.4f}, {-29.0f, 27.7f, 4.2f}}},
+    [HANGAR_PLACE_LEFT_WALL] = {3.6f, 0.110f, 0.110f, {{{-25.8f, 0, -22.7f}, {-24.0f, 0, -21.5f}, {-14.0f, 0, -14.8f}, {-1.5f, 0, -5.0f}, OUT_KEYS},
+        {0.0f, 0.30f, 0.69f, 1.0f, 2.0f}, 46.7f, 4, {-17.2f, 26.8f, -17.2f}, {-24.0f, 27.7f, -21.5f}}},
+    [HANGAR_PLACE_RIGHT_BAY] = {3.2f, 0.520f, 0.520f, {{{30.8f, 0, 2.8f}, {29.5f, 0, 3.0f}, {22.5f, 0, 4.2f}, {10.5f, 0, 5.6f}, OUT_KEYS},
+        {0.0f, 0.24f, 0.64f, 1.0f, 2.0f}, 35.4f, 4, {22.8f, 26.8f, 6.2f}, {29.5f, 27.7f, 3.0f}}},
+    [HANGAR_PLACE_RIGHT_WALL] = {3.0f, 0.480f, 0.480f, {{{37.4f, 0, -6.6f}, {36.0f, 0, -6.5f}, {28.0f, 0, -6.2f}, {13.0f, 0, -5.0f}, OUT_KEYS},
+        {0.0f, 0.19f, 0.56f, 1.0f, 2.0f}, 47.2f, 1, {29.4f, 26.8f, -3.4f}, {36.0f, 27.7f, -6.5f}}},
+    [HANGAR_PLACE_CENTRE] = {5.5f, 0.420f, 0.420f, {{{1.3f, 0, -11.2f}, {1.0f, 0, -10.0f}, {-0.6f, 0, -3.5f}, {-0.6f, 0, 2.2f}, OUT_KEYS},
+        {0.0f, 0.38f, 0.69f, 1.0f, 2.0f}, 22.7f, 2, {7.2f, 26.6f, -5.2f}, {1.0f, 27.7f, -10.0f}}},
+    [HANGAR_PLACE_LEFT_DOORS] = {3.0f, 0.870f, 0.870f, {{{-31.9f, 0, 16.1f}, {-30.5f, 0, 16.0f}, {-23.0f, 0, 15.6f}, {-12.0f, 0, 9.0f}, OUT_KEYS},
+        {0.0f, 0.23f, 0.63f, 1.0f, 2.0f}, 38.0f, 2, {-23.2f, 26.9f, 16.6f}, {-30.5f, 27.7f, 16.0f}}},
+    [HANGAR_PLACE_RIGHT_DOORS] = {3.0f, 0.570f, 0.570f, {{{33.2f, 0, 19.4f}, {32.0f, 0, 18.0f}, {25.5f, 0, 10.4f}, {12.0f, 0, 7.8f}, OUT_KEYS},
+        {0.0f, 0.28f, 0.66f, 1.0f, 2.0f}, 41.5f, 4, {26.6f, 26.8f, 12.4f}, {32.0f, 27.7f, 18.0f}}},
+    [HANGAR_PLACE_DOORS] = {3.2f, 0.752f, 0.752f, {{{4.3f, 0, 19.8f}, {4.0f, 0, 19.2f}, {2.6f, 0, 16.0f}, {1.2f, 0, 11.8f}, OUT_KEYS},
+        {0.0f, 0.28f, 0.65f, 1.0f, 2.0f}, 16.9f, 3, {-1.6f, 26.7f, 13.6f}, {4.0f, 27.7f, 19.2f}}},
+};
+
+typedef struct HangarShip {
+    u8  variant;                // TIEV_MOD_FIRST and on
+    u8  craft;                  // CRAFT_*
+    const char* label;          // "+model"
+    u8  place;                  // HANGAR_PLACE_*
+    f32 y, scale;               // height at rest
+    f32 lightX, lightZ;         // size of the shadow on the floor
+    u8  shadow;                 // SHADOW_*
+    u16 fx;                     // engine
+    HangarWay way;              // of its place (Hangar_PlaceShips)
+} HangarShip;
+static HangarShip s_ships[HANGAR_SHIPS_MAX];             // those of modship_Get, in its order
+static ShipPose s_shipPose[HANGAR_SHIPS_MAX];           // of their scripts
+static f32 s_shipOut[HANGAR_SHIPS_MAX];                 // how far each is on its way out: 0 parked .. 1 in the air
+static StaticActor s_shipActor[HANGAR_SHIPS_MAX];
+static u16 s_shipEntry[HANGAR_SHIPS_MAX];
+static f32 s_shipLightY[HANGAR_SHIPS_MAX];
+static u32 s_shipsHere;                 // those that stand there, 1 << variant: unlocked, on every level, as the original's
+static u32 s_shipsFly;                  // tie_ShipsFor the level: of these, those that can be chosen
+enum { NUM_ROWS = 3 };
+static u8  s_tieRow;                    // in s_rows, the place beside the interceptor that is looked at
+static const u8 s_rows[NUM_ROWS] = {HANGAR_PLACE_INTERCEPTOR, HANGAR_PLACE_INTERCEPTOR_LEFT, HANGAR_PLACE_INTERCEPTOR_RIGHT};
+static f32 s_rowWay[NUM_ROWS];          // how much of the way from the Falcon bends to each (Hangar_TieWay)
+static const HangarShip* s_onPlace[HANGAR_PLACES];      // the ship that stands there; NULL the original's, or nothing
+static f32 s_view[HANGAR_PLACES];       // of the places off the camera's way round: 0 the camera is on it, 1 in front of the ship
+static u8  s_shownVariant;              // whose weapon the label shows
+
+// The ship of an entry, NULL for the original's.
+static const HangarShip* Hangar_Ship(u32 entry)
+{
+    for (u32 i = 0; i < HANGAR_SHIPS; i++)
+        if (s_shipEntry[i] == entry)
+            return &s_ships[i];
+    return NULL;
+}
+
+static u8 Hangar_Kind(u32 entry) { return Hangar_Ship(entry) ? Hangar_Ship(entry)->craft : HANGAR_ENTRY_KIND[entry]; }
+static const char* Hangar_ShipPackage(const HangarShip* ship)
+{
+    return tie_VariantInfo(ship->variant)->package;
+}
+static char* Hangar_ShipTitle(const HangarShip* ship)
+{
+    return (char*)tie_VariantInfo(ship->variant)->title;
+}
+// The entry of the original's ship at a place, 0 for the places it does not have.
+static u32 Hangar_GameEntry(u32 place)
+{
+    static const u8 crafts[HANGAR_PLACE_INTERCEPTOR + 1] = {0, CRAFT_XWING, CRAFT_AWING, CRAFT_YWING, CRAFT_VWING, CRAFT_SPEEDER, CRAFT_FALCON, CRAFT_NABOO, CRAFT_TIE};
+    if (place == HANGAR_PLACE_ANY || place > HANGAR_PLACE_INTERCEPTOR)
+        return 0;
+    for (u32 i = 1; i <= 8; i++)
+        if (HANGAR_ENTRY_KIND[i] == crafts[place])
+            return i;
+    return 0;
+}
+
+static u32 Hangar_PlaceOf(u32 sel)
+{
+    if (sel == SEL_TIE)
+        return s_rows[s_tieRow];
+    if (sel >= SEL_FREE)
+        return HANGAR_PLACE_FREE + sel - SEL_FREE;
+    if (sel > SEL_TIE)
+        return sel == SEL_CLOUD_CAR ? HANGAR_PLACE_CLOUD_CAR : sel == SEL_BOMBER ? HANGAR_PLACE_BOMBER : HANGAR_PLACE_SLAVE1;
+    u32 place = HANGAR_PLACE_XWING;
+    while (place < HANGAR_PLACE_NABOO && Hangar_GameEntry(place) != g_HangarCraftMap[sel])
+        place++;
+    return place;
+}
+
+static bool Hangar_ShipHere(const HangarShip* ship) { return (s_shipsHere >> ship->variant & 1) != 0; }
+static bool Hangar_ShipFlies(const HangarShip* ship) { return (s_shipsFly >> ship->variant & 1) != 0; }
+static const HangarShip* Hangar_ShipAt(u32 sel) { return s_onPlace[Hangar_PlaceOf(sel)]; }      // NULL the original's
+static u8 Hangar_EntryOf(u32 sel) { const HangarShip* s = Hangar_ShipAt(sel); return s ? (u8)s_shipEntry[s - s_ships] : g_HangarCraftMap[sel]; }
+static u8 Hangar_CraftOf(u32 sel) { return Hangar_ShipAt(sel) ? Hangar_ShipAt(sel)->craft : g_HangarCraftLabel[sel]; }
+static bool Hangar_ShipStands(const HangarShip* ship) { return Hangar_ShipHere(ship) && s_onPlace[ship->place] == ship; }
+
+// Another ship has the place now, or it is not here at all.
+static bool Hangar_PutAway(u32 entry)
+{
+    const HangarShip* ship = Hangar_Ship(entry);
+    if (ship)
+        return !Hangar_ShipStands(ship);
+    for (u32 place = HANGAR_PLACE_XWING; place <= HANGAR_PLACE_INTERCEPTOR; place++)
+        if (Hangar_GameEntry(place) == entry)
+            return s_onPlace[place] != NULL;
+    return false;
+}
+
+// The ships that take turns at a place, NULL is the original's. How many.
+static u32 Hangar_ShipsOn(u32 place, const HangarShip* list[1 + HANGAR_SHIPS_MAX])
+{
+    u32 n = 0;
+    if (place == HANGAR_PLACE_INTERCEPTOR ? g_HangarOptionA != 0 : place == HANGAR_PLACE_NABOO ? RE_GLOBAL(0x00648694, u8) != 0 :   // g_HangarOptionB
+        Hangar_GameEntry(place) != 0)
+        list[n++] = NULL;
+    for (u32 i = 0; i < HANGAR_SHIPS; i++)
+        if (s_ships[i].place == place && Hangar_ShipHere(&s_ships[i]))
+            list[n++] = &s_ships[i];
+    return n;
+}
+
+// The next (1) or the last (-1) of them takes the place; false: there is no other.
+static bool Hangar_TakeTurn(u32 place, s32 step)
+{
+    const HangarShip* list[1 + HANGAR_SHIPS_MAX];
+    const u32 n = Hangar_ShipsOn(place, list);
+    if (n < 2)
+        return false;
+    u32 i = 0;
+    while (i < n - 1 && list[i] != s_onPlace[place])
+        i++;
+    s_onPlace[place] = list[(i + n + (u32)step) % n];
+    return true;
+}
+
+// The name of the ship at a stop, and which one of how many it is there.
+static char* Hangar_Name(u32 sel)
+{
+    static char text[4][40];            // the label keeps a pointer to the one before
+    static u32 used;
+    const HangarShip* ship = Hangar_ShipAt(sel);
+    char* title = ship ? Hangar_ShipTitle(ship) : TextRes_GetString(g_HangarCraftLabel[sel] + 0x18);
+    const HangarShip* list[1 + HANGAR_SHIPS_MAX];
+    const u32 n = Hangar_ShipsOn(Hangar_PlaceOf(sel), list);
+    u32 i = 0;
+    while (i < n && list[i] != ship)
+        i++;
+    if (n < 2 || i == n)
+        return title;
+    char* out = text[used++ & 3];
+    snprintf(out, sizeof text[0], "%s %u/%u", title, (unsigned)i + 1, (unsigned)n);
+    return out;
+}
+
+// Where a ship goes that names no place: where the fewest are of those that it fits. If it fits none, the largest.
+static u32 Hangar_FindPlace(f32 reach, const u8 count[HANGAR_PLACES])
+{
+    u32 best = HANGAR_PLACE_ANY;
+    for (u32 p = HANGAR_PLACE_FREE; p < HANGAR_PLACES; p++)
+        if (reach <= s_places[p].reach && (best == HANGAR_PLACE_ANY || count[p] < count[best]))
+            best = p;
+    return best == HANGAR_PLACE_ANY ? HANGAR_PLACE_CENTRE : best;
+}
+
+// A mod's ship at its place. count: how many are at each, those that name one already counted.
+static void Hangar_FitShip(HangarShip* s, const ModShip* m, bool usable, u8 count[HANGAR_PLACES])
+{
+    s->place = m->place;
+    s->scale = m->scale;
+    if (s->place == HANGAR_PLACE_ANY) {
+        s->place = usable ? (u8)Hangar_FindPlace(m->reach * m->scale, count) : HANGAR_PLACE_CENTRE;
+        count[s->place] += usable;
+    }
+    // One that is too large for its place is shown smaller, and none stands in the floor; but a script puts its ship where it wants.
+    const bool scripted = shipscript_Works(m->script);
+    const f32 room = s_places[s->place].reach, tall = (m->above + m->below) * s->scale;
+    if (m->reach * s->scale > room)
+        s->scale = room / m->reach;
+    if (!scripted && s->place != HANGAR_PLACE_FALCON && tall > 0.0f && (m->above + m->below) * s->scale > 4.4f)
+        s->scale = 4.4f / (m->above + m->below);
+    s->lightX = m->shadow[0] * (s->scale / m->scale);
+    s->lightZ = m->shadow[1] * (s->scale / m->scale);
+    s->y = m->height > 0.0f ? m->height : 28.44f - m->below * s->scale;     // as high above the floor as the TIEs
+    if (!scripted && s->y > 29.25f - m->below * s->scale)
+        s->y = 29.25f - m->below * s->scale;
+}
+
+// When the hangar opens; s_shipsHere is known, and which of the original's ships are there.
+static void Hangar_PlaceShips(void)
+{
+    static const u8 engines[] = {0xe, 0x11, 0xf, 0x12, 0x13, 0x2e, 7, 7, 0x6f, 0x51, 0x39};     // of the crafts, as Hangar_Init has them, and ENGINE_*
+    u8 count[HANGAR_PLACES] = {};
+    // All mods' ships that work get a place, here or not, so that one does not stand elsewhere on another level.
+    for (u32 i = 0; i < modship_Count(); i++)
+        if (modship_Usable(i))
+            count[modship_Get(i)->place]++;
+    for (u32 i = 0; i < modship_Count(); i++) {
+        const ModShip* m = modship_Get(i);
+        HangarShip* s = &s_ships[i];
+        *s = (HangarShip){.variant = (u8)(TIEV_MOD_FIRST + i), .craft = m->craft, .label = m->label, .shadow = m->v.shadowType,
+            .fx = engines[m->v.soundCraft]};
+        Hangar_FitShip(s, m, modship_Usable(i), count);
+        s_shipPose[i] = k_shipPose;
+        s_shipOut[i] = 0.0f;
+        scripted_Begin(m);
+    }
+    for (u32 i = 0; i < HANGAR_SHIPS; i++) {
+        s_ships[i].way = s_places[s_ships[i].place].way;
+        if (Hangar_GameEntry(s_ships[i].place))
+            s_ships[i].way.like = (u8)Hangar_GameEntry(s_ships[i].place);
+    }
+    memset(s_view, 0, sizeof s_view);
+    for (u32 p = 0; p < HANGAR_PLACES; p++) {
+        const HangarShip* list[1 + HANGAR_SHIPS_MAX];
+        const u32 n = Hangar_ShipsOn(p, list);
+        s_onPlace[p] = n ? list[0] : NULL;
+        for (u32 i = 0; i < n && s_onPlace[p] && !Hangar_ShipFlies(s_onPlace[p]); i++)      // one that can be chosen comes first
+            if (list[i] && Hangar_ShipFlies(list[i]))
+                s_onPlace[p] = list[i];
+    }
+}
+
+// Beside the interceptor.
+static bool Hangar_RowHere(u32 row) { return s_onPlace[s_rows[row]] != NULL || (row == 0 && g_HangarOptionA != 0); }
+static bool Hangar_AnyTie(void) { return Hangar_RowHere(0) || Hangar_RowHere(1) || Hangar_RowHere(2); }
+static u8 Hangar_NextRow(u32 row, u32 step)     // the same one if it is alone
+{
+    do
+        row = (row + step) % NUM_ROWS;
+    while (!Hangar_RowHere(row));
+    return (u8)row;
+}
+static bool Hangar_IsFalconStop(u32 sel) { return sel < SEL_TIE && g_HangarCraftLabel[sel] == CRAFT_FALCON; }
+static bool Hangar_MayFly(u32 sel)
+{
+    const HangarShip* ship = Hangar_ShipAt(sel);
+    return ship ? Hangar_ShipFlies(ship) : (g_HangarCraftMask >> g_HangarCraftLabel[sel] & 1) != 0;
+}
+// Stops that are passed over. The Falcon's is not when a TIE is behind it, as the way there is from it, or another ship is there too.
+static bool Hangar_Skips(u32 sel)
+{
+    const HangarShip* list[1 + HANGAR_SHIPS_MAX];
+    if (Hangar_ShipAt(sel))
+        return false;
+    if (sel >= SEL_TIE)
+        return true;                    // nothing stands there
+    return (Hangar_IsFalconStop(sel) && g_HangarFalconOpen == 0 && !Hangar_AnyTie() && Hangar_ShipsOn(HANGAR_PLACE_FALCON, list) < 2) ||
+           (g_HangarCraftLabel[sel] == CRAFT_NABOO && RE_GLOBAL(0x00648694, u8) == 0);      // g_HangarOptionB
+}
+static f32 Hangar_TabPos(u32 sel);
+static f32 Hangar_TabTarget(u32 sel);
+static u32 Hangar_Like(u32 entry) { const HangarShip* s = Hangar_Ship(entry); return s ? s->way.like : entry; }
+
+// The next stop to the left (1) or right (-1) on the camera's way round.
+static u8 Hangar_NextSel(u32 sel, s32 dir)
+{
+    u32 next = sel;
+    f32 least = 2.0f;
+    for (u32 i = 0; i < SEL_COUNT; i++) {
+        if (i == sel || i == SEL_TIE)
+            continue;
+        f32 d = (Hangar_TabPos(i) - Hangar_TabPos(sel)) * (f32)dir;
+        if (d <= 0.0f)
+            d += 1.0f;
+        if (d < least) {
+            least = d;
+            next = i;
+        }
+    }
+    return (u8)next;
+}
+
+// The variant that is shown, for the mission and for the line with the secondary weapon.
+static void Hangar_NoteVariant(void)
+{
+    const u32 sel = g_HangarSelected;
+    const HangarShip* ship = Hangar_ShipAt(sel);
+    g_TieVariant = ship ? ship->variant : TIEV_INTERCEPTOR;
+    if (g_TieVariant != s_shownVariant) {
+        s_shownVariant = g_TieVariant;
+        g_HangarLabelCraft = 0xff;      // set it again
+    }
+}
+
+#define Hangar_ShownEntry()     Hangar_EntryOf(g_HangarSelected)
+
+// What is said about the ships that the game itself says nothing about, if there are sounds for it (main/speech_files.h). NULL: none.
+static s16* Hangar_ExtraLines(u32 entry)
+{
+    const HangarShip* ship = Hangar_Ship(entry);
+    if (ship == NULL && HANGAR_ENTRY_KIND[entry] != CRAFT_NABOO)
+        return NULL;
+    return speechfiles_OfShip(ship == NULL ? -1 : (s32)(ship - s_ships));
+}
+#else
+#define Hangar_ShownEntry()     g_HangarCraftMap[g_HangarSelected]
+#define Hangar_Kind(entry)      HANGAR_ENTRY_KIND[entry]
+#define Hangar_EntryOf(sel)     g_HangarCraftMap[sel]
+#define Hangar_CraftOf(sel)     g_HangarCraftLabel[sel]
+#define Hangar_MayFly(sel)      ((g_HangarCraftMask & (1u << g_HangarCraftLabel[sel])) != 0)
+#define Hangar_Skips(sel)       ((g_HangarCraftLabel[sel] == 5 && g_HangarFalconOpen == 0) || (g_HangarCraftLabel[sel] == 8 && g_HangarOptionB == 0))
+#define Hangar_AnyTie()         (g_HangarOptionA != 0)
+#define Hangar_Like(entry)      (entry)
+#define Hangar_IsFalconStop(sel) (g_HangarCraftLabel[sel] == 5)
+#define Hangar_TabPos(sel)      HD_TAB_POS[sel]
+#define Hangar_TabTarget(sel)   HD_TAB_TGT[sel]
+#endif
+
 // 00446f7d: pressing a menu key (0xf) arms the craft's briefing speech again; a speech for
 // another craft is stopped. After the timer passes 5 s (and < 6 s) the craft's speech queue starts.
 __attribute__((noipa)) void __cdecl Hangar_HandleInput(void)
 {
+#ifdef RE_ENHANCEMENTS
+    const u8 shown = Hangar_ShownEntry();
+    s16* const extra = Hangar_ExtraLines(shown);
+    if (extra != NULL) {                // as below; g_HangarSpoken has no room for the ships that are not the game's
+        if (HD_STATE < 5 && (Input_GetMenuKeys(g_HangarMenuPlayer) & MENUKEYS_C) != 0) {
+            if (g_HangarSpeech == NULL) {
+                g_HangarSpeech = SpeechQueue_Create(extra, 0.7f, 0x78);
+                g_HangarSpeechCraft = shown;
+            } else if (shown != g_HangarSpeechCraft) {
+                Scroller_RequestStop(g_HangarSpeech);
+            }
+        }
+        return;
+    }
+    if (Hangar_Ship(shown) || (g_HangarSelected == SEL_TIE && g_HangarOptionA == 0))
+        return;                         // nothing is said about these
+#endif
     if ((Input_GetMenuKeys(g_HangarMenuPlayer) & MENUKEYS_C) != 0) {
         u16 craft = g_HangarCraftMap[g_HangarSelected];
         g_HangarSpoken[craft] = 0;
@@ -341,13 +715,13 @@ RE_FUNC(0x0059E160, double, __cdecl, crt_fabs, (double x));
 #define HANGAR_LIGHT_ENTRY RE_ARRAY(0x005F1B88, u8)      // [8] hangar entry of each floor light
 #define HANGAR_LIGHT_SIZE  RE_ARRAY(0x005F1BA0, f32)     // [8][3] light scales (x at +0, z at +8)
 #define g_HangarLightY     RE_ARRAY(0x00648410, f32)     // [8] last height used to set the light's glow
-#define g_HangarOptionA    RE_GLOBAL(0x006482F8, u8)
 #define g_HangarOptionB    RE_GLOBAL(0x00648694, u8)
 #define g_HangarDt          RE_GLOBAL(0x0064830C, f32)
 #define g_HangarClock       RE_GLOBAL(0x006485D8, f32)    // seconds * 30
 RE_VAR(0x00648168, HalLight[1], g_HangarLights);
 RE_VAR_DEF(0x00648168, 0x58, HalLight[1], g_HangarLights);
 #define g_HangarObjCount   RE_GLOBAL(0x006484DC, u16)
+#define g_HangarOptEntryB   RE_GLOBAL(0x006485E0, u16)   // entry shown only while g_HangarOptionB
 
 // push a node on the front of the hangar view's node list
 static void Hangar_LinkNode(HalNode* node)
@@ -366,8 +740,14 @@ static void Hangar_LinkNode(HalNode* node)
 // Entries of kind 6 / 8 are skipped while their option flag is off.
 void __cdecl Hangar_UpdateLights(void)
 {
-    for (u8 i = 0; i < 8; i++) {
+    for (u8 i = 0; i < 8 + HANGAR_SHIPS; i++) {
+#ifdef RE_ENHANCEMENTS
+        u8 idx = i < 8 ? HANGAR_LIGHT_ENTRY[i] : (u8)s_shipEntry[i - 8];
+        f32* lightY = i < 8 ? &g_HangarLightY[i] : &s_shipLightY[i - 8];
+#else
         u8 idx = HANGAR_LIGHT_ENTRY[i];
+        f32* lightY = &g_HangarLightY[i];
+#endif
         HangarEntry* ent = &hangar_objs[idx];
         HalNode* node = &ent->shadow.hal.node;
         f32 pos[3];
@@ -376,24 +756,46 @@ void __cdecl Hangar_UpdateLights(void)
         pos[0] = ent->pos.x;
         pos[1] = ent->pos.y;
         pos[2] = ent->pos.z;
-        if (g_HangarLightY[i] < pos[1] || g_HangarLightY[i] > pos[1]) {
+        if (*lightY < pos[1] || *lightY > pos[1]) {
             Hangar_SetEntryFlag(&ent->shadow.prims, (u8)(s32)(((double)pos[1] - (double)26.0f) / (double)3.3500004f * (double)128.0f +
                                                         (double)130.0f));
-            g_HangarLightY[i] = pos[1];
+            *lightY = pos[1];
         }
+#ifdef RE_ENHANCEMENTS
+        if (i >= 8) {
+            sizeX = s_ships[i - 8].lightX;
+            sizeZ = s_ships[i - 8].lightZ;
+        } else
+#endif
+        {
         sizeX = HANGAR_LIGHT_SIZE[i * 3];
         sizeZ = HANGAR_LIGHT_SIZE[i * 3 + 2];
+        }
         pos[1] = 29.35f;
+#ifdef RE_ENHANCEMENTS
+        const ShipPose* pose = i >= 8 ? &s_shipPose[i - 8] : &k_shipPose;
+        sizeX *= pose->shadowW;
+        sizeZ *= pose->shadowL;
+#endif
         hal_MtxSetScale(&node->local, sizeX, 1.0f, sizeZ);
         hal_MtxRotateZ(&node->local, -ent->rot.z);
+#ifdef RE_ENHANCEMENTS
+        if (pose->turn != 0.0f)
+            hal_MtxRotateY(&node->local, pose->turn);
+#endif
         hal_MtxRotateY(&node->local, (f32)((double)ent->rot.y + (double)180.0f));
         hal_MtxAddTranslation(&node->local, pos[0], pos[1], pos[2]);
         radius = sizeX > sizeZ ? sizeX : sizeZ;
         if (!(hal_SphereInView(&g_HangarView, NULL, (HalVec3*)pos, radius, &depth) & 0xff))
             continue;
+#ifdef RE_ENHANCEMENTS
+        if (Hangar_PutAway(idx) || (i < 8 && HANGAR_ENTRY_KIND[idx] == 6 && g_HangarOptionA == 0))
+            continue;
+#else
         if (HANGAR_ENTRY_KIND[idx] == 6 && g_HangarOptionA == 0)
             continue;
-        if (HANGAR_ENTRY_KIND[idx] == 8 && g_HangarOptionB == 0)
+#endif
+        if (idx == g_HangarOptEntryB && g_HangarOptionB == 0)
             continue;
 #ifdef RE_MODERN_RENDERER
         if (modern_RtShadows())   // these are the crafts' shadows (g_ShadowMaterials): ray traced instead (HANGAR_SUN)
@@ -514,13 +916,34 @@ RE_FUNC(0x0058F4A0, u32, __fastcall, sndFXPitchBend, (u32 vid, u16 pb));
 RE_FUNC(0x0058A620, u8, __fastcall, snd3d_SetEmitter, (void* em, f32* pos, f32* vel, u8 volume));
 RE_FUNC(0x0059E334, double, __cdecl, crt_sin, (double x));
 
-#define g_HangarPlayerEntry RE_GLOBAL(0x00648164, u8)    // entry that gets the full-strength glow
 #define g_HangarPlayerGlow  RE_GLOBAL(0x006481F8, f32)
 #define g_HangarSlideA      RE_GLOBAL(0x006485E4, u16)   // entries that slide sideways (flip direction at +-14)
 #define g_HangarDriftA      RE_GLOBAL(0x006481F0, u16)   // entries that drift left, wrapping at -50
 #define g_HangarDriftB      RE_GLOBAL(0x006484B0, u16)
 #define g_HangarOptEntryA   RE_GLOBAL(0x006485DC, u16)   // entry shown only while g_HangarOptionA
-#define g_HangarOptEntryB   RE_GLOBAL(0x006485E0, u16)   // entry shown only while g_HangarOptionB
+
+#ifdef RE_ENHANCEMENTS
+// What the ship's script says of it, NULL if it has none. It turns the matrix before the entry's own turn.
+static const ShipPose* Hangar_PoseShip(HangarEntry* e, u32 entry, HalMatrix* m)
+{
+    const HangarShip* ship = Hangar_Ship(entry);
+    if (ship == NULL || !Hangar_ShipHere(ship))
+        return NULL;
+    const u32 i = (u32)(ship - s_ships);
+    const ModShip* mod = modship_Get(i);
+    if (!mod->hasScript)
+        return NULL;
+    const u8 state = entry == g_HangarPlayerEntry ? HD_STATE : 0;       // it stays where it is while another one flies out
+    if (state < 5)
+        s_shipOut[i] = 0.0f;
+    else if (state < 8)
+        s_shipOut[i] = state == 5 ? (g_HangarFlyT < 1.0f ? g_HangarFlyT : 1.0f) : 1.0f;
+    scripted_Hangar(mod, e->Inst, s_shipOut[i], e->scale, e->pos.y, &s_shipPose[i]);
+    hal_MtxRotateX(m, s_shipPose[i].tilt);
+    hal_MtxRotateY(m, s_shipPose[i].turn);
+    return &s_shipPose[i];
+}
+#endif
 
 // 0044624c: animate every hangar entry (not flagged 2) and place its model; then frustum-cull it.
 void __cdecl Hangar_DrawObjects(void)
@@ -536,6 +959,9 @@ void __cdecl Hangar_DrawObjects(void)
         e->prevPos.z = e->pos.z;
         f32 scale = e->scale;
         hal_MtxSetScale(m, scale, scale, scale);
+#ifdef RE_ENHANCEMENTS
+        const ShipPose* pose = Hangar_PoseShip(e, i, m);
+#endif
         if (e->routeTime > 0.0f) {
             if (!(flags & HANGARF_CRAFT)) {
                 volatile f32* pos = &e->routePos;   // stored and reloaded as f32
@@ -550,6 +976,10 @@ void __cdecl Hangar_DrawObjects(void)
                                       e->routeLean, e->scale, t);
             } else {
                 f32 amp = (i == g_HangarPlayerEntry) ? g_HangarWobble : 0.5f;
+#ifdef RE_ENHANCEMENTS
+                if (pose)
+                    amp *= pose->hover;
+#endif
                 if (flags & HANGARF_WOBBLE) {
                     hal_MtxRotateZ(m, (f32)(crt_sin((double)g_HangarClock / (double)9.0f) * (double)amp));
                     hal_MtxRotateX(m, (f32)(crt_sin((double)g_HangarClock / (double)11.0f) * (double)amp));
@@ -575,9 +1005,17 @@ void __cdecl Hangar_DrawObjects(void)
             hal_MtxRotateY(m, e->rot.y);
             hal_MtxRotateZ(m, e->rot.z);
         }
+#ifdef RE_ENHANCEMENTS
+        hal_MtxAddTranslation(m, e->pos.x, e->pos.y + (pose ? pose->lift : 0.0f), e->pos.z);
+#else
         hal_MtxAddTranslation(m, e->pos.x, e->pos.y, e->pos.z);
+#endif
         if (flags & HANGARF_CRAFT) {
+#ifdef RE_ENHANCEMENTS
+            if ((flags & HANGARF_GLOW) && !Hangar_PutAway(i))
+#else
             if (flags & HANGARF_GLOW)
+#endif
                 Glow_Draw(e->glow, g_HangarEye, (i == g_HangarPlayerEntry) ? g_HangarPlayerGlow : 3.0f);
             if (e->sound.flags != 0) {
                 u16 pitch = e->pitch;
@@ -588,6 +1026,10 @@ void __cdecl Hangar_DrawObjects(void)
                 snd3d_SetEmitter(&e->sound, &e->pos.x, &e->vel.x, e->volume);
             }
         }
+#ifdef RE_ENHANCEMENTS
+        if ((flags & HANGARF_CRAFT) && Hangar_PutAway(i))
+            continue;
+#endif
         if ((i == g_HangarOptEntryA && g_HangarOptionA == 0) || (i == g_HangarOptEntryB && g_HangarOptionB == 0) ||
             (flags & HANGARF_NOT_DRAWN))
             continue;
@@ -601,7 +1043,6 @@ RE_FUNC(0x00568550, void, __thiscall, hal_MtxIdentity, (HalMatrix* m));
 RE_FUNC(0x00471D89, void, __cdecl, Model_SetDrawFlags, (void* inst, void* objList, u32 set, u32 clear));
 RE_FUNC(0x0045D6C0, void*, __cdecl, Audio_GetSongData, (s32 songId));
 RE_FUNC(0x0058EE59, u32, __fastcall, sndFXStart, (u16 fxId, u8 vol, u8 pan));
-RE_FUNC(0x0048CD2A, char*, __cdecl, TextRes_GetString, (s32 index));
 RE_FUNC(0x005694B0, void, __fastcall, hal_SplineEval, (const HalSpline* spline, HalVec3* out, f32 t));
 RE_FUNC(0x00568020, f32, __stdcall, Math_Asin, (f32 x));
 RE_FUNC(0x00568A80, f32, __fastcall, hal_VecNormalize, (HalVec3* v));
@@ -625,6 +1066,11 @@ RE_FUNC(0x00471C50, ModelNode*, __cdecl, Model_FindNode, (void* inst, const char
 #define HD_TAB_POS   RE_ARRAY(0x005F1A78, f32)         // [8] spline position at which each craft is shown
 #define HD_TAB_TGT   RE_ARRAY(0x005F1A98, f32)
 #define HD_ENT(i)    (&hangar_objs[i])
+RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
+#ifdef RE_ENHANCEMENTS
+static f32 Hangar_TabPos(u32 sel) { return sel <= SEL_TIE ? HD_TAB_POS[sel] : s_places[Hangar_PlaceOf(sel)].tab; }
+static f32 Hangar_TabTarget(u32 sel) { return sel <= SEL_TIE ? HD_TAB_TGT[sel] : s_places[Hangar_PlaceOf(sel)].tabTarget; }
+#endif
 #define HD_F(x)      ((double)(x))
 #define HD_BITS(a)   RE_AT(a, u32)
 #define HD_SEL       g_HangarSelected
@@ -685,6 +1131,69 @@ static void Hangar_EaseVelocity(f32 cur, f32 tab, f32* vel, f32 cap, f32 stepCap
         *vel = (f32)(HD_F(*vel) - HD_F(step));
 }
 
+#ifdef RE_ENHANCEMENTS
+static bool s_upWaits;      // up was pressed on the way to the Falcon
+
+// The camera has only the slow last bit of its way round to go (the ships stand 0.1 to 0.25 apart).
+static bool Hangar_NearTab(f32 at, f32 tab)
+{
+    const f32 d = Hangar_AbsDiff(at, tab);
+    return d < 0.05f || d > 0.95f;
+}
+
+// Whether the camera is on its way round, or at least there where it leaves it for the ship that is chosen (`there`).
+static bool Hangar_ViewsDone(bool there)
+{
+    for (u32 p = 0; p < HANGAR_PLACES; p++)
+        if (s_view[p] != (there && Hangar_PlaceOf(HD_SEL) == p && s_places[p].way.camPos[1] > 0.0f && HD_SEL != SEL_TIE ? 1.0f : 0.0f))
+            return false;
+    return true;
+}
+
+// The original's way from the Falcon ends in front of the interceptor. It bends on the way there and back, so that it ends in front of
+// the ship that is looked at. now: at once, else a turn to another ship takes a while.
+static void Hangar_TieWay(bool now)
+{
+    const f32 t = Math_SmoothStep(g_HangarDetourT);
+    f32 end[2][3];
+    f32* const at[2] = {g_HangarDetourPos, g_HangarDetourTarget};
+    for (u32 k = 0; k < 2; k++) {
+        hal_SplineEval(&HD_ROUTE(4 + k)->spline, (HalVec3*)at[k], t);
+        Hangar_AddOffset((uintptr_t)at[k], HD_ROUTE(4 + k));
+        hal_SplineEval(&HD_ROUTE(4 + k)->spline, (HalVec3*)end[k], 1.0f);
+        Hangar_AddOffset((uintptr_t)end[k], HD_ROUTE(4 + k));
+    }
+    for (u32 row = 0; row < NUM_ROWS; row++) {
+        const f32 v = s_rowWay[row] + (row == s_tieRow ? g_HangarDt : -g_HangarDt) / 2.2f;
+        s_rowWay[row] = now ? (f32)(row == s_tieRow) : v > 1.0f ? 1.0f : v > 0.0f ? v : 0.0f;
+        const HangarWay* w = &s_places[s_rows[row]].way;
+        const f32 bend = row == 0 ? 0.0f : t * Math_SmoothStep(s_rowWay[row]);
+        for (u32 i = 0; i < 3; i++) {
+            at[0][i] += (w->camPos[i] - end[0][i]) * bend;
+            at[1][i] += (w->camTarget[i] - end[1][i]) * bend;
+        }
+    }
+}
+
+// While a ship off the way round is chosen, takes the camera to where it is seen from, and back afterwards.
+static void Hangar_LeaveRound(void)
+{
+    for (u32 p = 0; p < HANGAR_PLACES; p++) {
+        const bool chosen = HD_SEL != SEL_TIE && Hangar_PlaceOf(HD_SEL) == p && s_places[p].way.camPos[1] > 0.0f;
+        const f32 v = s_view[p] + (chosen ? g_HangarDt : -g_HangarDt) / 2.2f;
+        s_view[p] = v > 1.0f ? 1.0f : v > 0.0f ? v : 0.0f;
+        if (s_view[p] > 0.0f) {
+            f32 pos[3], target[3];
+            memcpy(pos, s_places[p].way.camPos, sizeof pos);
+            memcpy(target, s_places[p].way.camTarget, sizeof target);
+            const f32 t = Math_SmoothStep(s_view[p]);
+            Vec3_Lerp(g_HangarCamPos, g_HangarCamPos, pos, t);
+            Vec3_Lerp(g_HangarCamTarget, g_HangarCamTarget, target, t);
+        }
+    }
+}
+#endif
+
 // 00443b88: one step of the hangar state machine (HD_STATE), then the camera orientation and the sound
 // listener, every frame. `index` is the level index (picks the take-off route at 0x5f1c60).
 // Quirks kept: states 6 and 7 enter the state-5 walk code when a fade is already running (the original's
@@ -700,21 +1209,25 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
     u8 first = 0;                   // l44
 
     if (HD_STATE == 2) {
-        f32 ldc = Hangar_AbsDiff(HD_TAB_POS[HD_SEL], HD_POS);
+        f32 ldc = Hangar_AbsDiff(Hangar_TabPos(HD_SEL), HD_POS);
         if (!(ldc >= 0.0002f)) {
-            f32 le0 = Hangar_AbsDiff(HD_TAB_TGT[HD_SEL], HD_TARGET);
+            f32 le0 = Hangar_AbsDiff(Hangar_TabTarget(HD_SEL), HD_TARGET);
+#ifdef RE_ENHANCEMENTS
+            if (!Hangar_ViewsDone(true))
+                le0 = 1.0f;     // still on the way there or back
+#endif
             if (!(le0 >= 0.0002f)) {
                 HD_STATE = 3;
                 g_HangarShownIndex = HD_SEL;
-                HD_PLAYER = g_HangarCraftMap[g_HangarShownIndex];
+                HD_PLAYER = Hangar_EntryOf(g_HangarShownIndex);
                 HD_BITS(&g_HangarCraftY) = HD_PLAYER_Y;
             }
         }
-        Hangar_EaseVelocity(HD_POS, HD_TAB_POS[HD_SEL], &HD_POSVEL, 0.13f, 0.004f);
-        if (!(Hangar_AbsDiff(HD_TAB_POS[HD_SEL], HD_POS) >= 0.0002f))
+        Hangar_EaseVelocity(HD_POS, Hangar_TabPos(HD_SEL), &HD_POSVEL, 0.13f, 0.004f);
+        if (!(Hangar_AbsDiff(Hangar_TabPos(HD_SEL), HD_POS) >= 0.0002f))
             HD_POSVEL = 0;
-        Hangar_EaseVelocity(HD_TARGET, HD_TAB_TGT[HD_SEL], &HD_TARGETVEL, 0.17f, 0.007f);
-        if (!(Hangar_AbsDiff(HD_TAB_TGT[HD_SEL], HD_TARGET) >= 0.0002f))
+        Hangar_EaseVelocity(HD_TARGET, Hangar_TabTarget(HD_SEL), &HD_TARGETVEL, 0.17f, 0.007f);
+        if (!(Hangar_AbsDiff(Hangar_TabTarget(HD_SEL), HD_TARGET) >= 0.0002f))
             HD_TARGETVEL = 0;
     }
     Hangar_HandleInput();
@@ -774,9 +1287,12 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
         Hangar_AddOffset((uintptr_t)g_HangarCamTarget, HD_ROUTE(g_HangarTargetRoute));
         hal_SplineEval(&HD_ROUTE(g_HangarPosRoute)->spline, (HalVec3*)g_HangarCamPos, HD_POS);
         Hangar_AddOffset((uintptr_t)g_HangarCamPos, HD_ROUTE(g_HangarPosRoute));
+#ifdef RE_ENHANCEMENTS
+        Hangar_LeaveRound();
+#endif
         // fall through
     case 3: {
-        f32 l118 = HANGAR_ENTRY_KIND[HD_PLAYER] == 8 ? -1.0f : 1.0f;
+        f32 l118 = Hangar_Kind(HD_PLAYER) == 8 ? -1.0f : 1.0f;
         double v = HD_F(g_HangarDt) * HD_F(l118) + HD_F(g_HangarLabelAlpha);
         g_HangarLabelAlpha = (f32)v;
         if (v > 1.0)
@@ -786,7 +1302,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
         if (HD_STATE == 3 && g_HangarPicked != 0)
             goto enter5;
         if (g_HangarPicked == 0 && (HD_KEYS & MENUKEYS_SELECT)) {
-            if (!(g_HangarCraftMask & (1u << g_HangarCraftLabel[HD_SEL]))) {
+            if (!Hangar_MayFly(HD_SEL)) {
                 sndFXStart(0x19, 0x5f, 0x40);
             } else if (HD_STATE != 3) {
                 sndFXStart(0x18, 0x5f, 0x40);
@@ -799,17 +1315,49 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
         goto select;
     }
     case 4: {
+#ifdef RE_ENHANCEMENTS
+        if (g_HangarDetourDir > 0.0f && g_HangarDetourT >= 1.0f && Hangar_RowHere(s_tieRow)) {      // at the TIEs: between them
+            const u8 row = !(HD_KEYS & (MENUKEYS_LEFT | MENUKEYS_RIGHT)) ? s_tieRow : Hangar_NextRow(s_tieRow, HD_KEYS & MENUKEYS_LEFT ? 1 : NUM_ROWS - 1);
+            if (row != s_tieRow || ((HD_KEYS & MENUKEYS_UP) && Hangar_TakeTurn(s_rows[row], 1))) {
+                s_tieRow = row;
+                HD_PLAYER = Hangar_EntryOf(SEL_TIE);
+                HD_BITS(&g_HangarCraftY) = HD_PLAYER_Y;
+                sndFXStart(0x17, 0x64, 0x40);
+                FontFade_SetText(g_HangarLabelFade, Hangar_Name(SEL_TIE));
+                Hangar_SetCamera((u32*)g_HangarCamPos, (u32*)g_HangarCamTarget);
+                Hangar_TieWay(true);
+                if (g_HangarSpeech != NULL)
+                    Scroller_RequestStop(g_HangarSpeech);
+            } else if (HD_KEYS & MENUKEYS_SELECT) {
+                sndFXStart(0x18, 0x5f, 0x40);
+                goto enter5;
+            } else if (HD_KEYS & MENUKEYS_DOWN) {
+                sndFXStart(0x17, 0x64, 0x40);
+                HD_BITS(&g_HangarDetourDir) = 0xbf800000;   // -1.0
+            }
+        } else if (g_HangarDetourDir > 0.0f && g_HangarDetourT < 1.0f && (HD_KEYS & (MENUKEYS_LEFT | MENUKEYS_RIGHT))) {
+            // on the way there: right to another one
+            const u8 row = Hangar_NextRow(s_tieRow, HD_KEYS & MENUKEYS_LEFT ? 1 : NUM_ROWS - 1);
+            if (row != s_tieRow)
+                sndFXStart(0x17, 0x64, 0x40);
+            s_tieRow = row;
+        }
+#endif
         u8 back = !(g_HangarDetourDir >= 0.0f) && !(g_HangarDetourT < 0.0f || g_HangarDetourT > 0.0f);
         f32* camTarget = back ? g_HangarBackTarget : g_HangarDetourTarget;
         f32* camPos = back ? g_HangarBackPos : g_HangarDetourPos;
         if (!(Hangar_UpdateCamera(camPos, camTarget, (f32)(HD_F(g_HangarDt) * HD_F(3.5f))) & 0xff))
             goto after;
         {
+#ifdef RE_ENHANCEMENTS
+            Hangar_TieWay(false);
+#else
             f32 ld0 = Math_SmoothStep(g_HangarDetourT);
             hal_SplineEval(&HD_ROUTE(4)->spline, (HalVec3*)g_HangarDetourPos, ld0);
             Hangar_AddOffset((uintptr_t)g_HangarDetourPos, HD_ROUTE(4));
             hal_SplineEval(&HD_ROUTE(5)->spline, (HalVec3*)g_HangarDetourTarget, ld0);
             Hangar_AddOffset((uintptr_t)g_HangarDetourTarget, HD_ROUTE(5));
+#endif
         }
         if (g_HangarDetourDir > 0.0f) {
             if (!(g_HangarDetourT >= 1.0f)) {
@@ -817,8 +1365,13 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
                 g_HangarDetourT = (f32)v;
                 if (v > 1.0) {
                     g_HangarDetourT = 1.0f;
+#ifdef RE_ENHANCEMENTS
+                    FontFade_SetText(g_HangarLabelFade, Hangar_Name(SEL_TIE));
+                    HD_PLAYER = Hangar_EntryOf(SEL_TIE);
+#else
                     FontFade_SetText(g_HangarLabelFade, TextRes_GetString(0x1e));
                     HD_PLAYER = 7;
+#endif
                     HD_BITS(&g_HangarCraftY) = HD_PLAYER_Y;
                     HD_BITS(&g_HangarSpeechTimer) = 0x40800000;   // 4.0
                 }
@@ -848,7 +1401,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
             goto walk5;
     leave:
         if (!(Fade_IsActive() & 0xff)) {
-            g_HangarResult = HANGAR_ENTRY_KIND[HD_PLAYER];
+            g_HangarResult = Hangar_Kind(HD_PLAYER);
             Fade_Begin(g_HangarPool, &g_HangarView, 24.0f);
             sndSeqVolume(0, 0x15e, g_HangarTakeoffSong, 1);
             sndVolume(0, 0x15e, 0xfe);
@@ -864,11 +1417,11 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
                 g_HangarFadeScale = 0;
         }
         ent = HD_ENT(HD_PLAYER);
-        if (HANGAR_ENTRY_KIND[HD_PLAYER] == 6) {
+        if (Hangar_Kind(HD_PLAYER) == 6 && Hangar_Like(HD_PLAYER) == 7) {
             f32 l84 = (f32)(HD_F(ent->routePos) / HD_F(ent->routeTime));
-            Vec3_Lerp(g_HangarFlyCamPos, (f32*)((uintptr_t)g_HangarCamWatch + ((u32)HD_PLAYER - 1) * 0xc), &g_HangarCamWatch[24], Math_SmoothStep(l84));
+            Vec3_Lerp(g_HangarFlyCamPos, (f32*)((uintptr_t)g_HangarCamWatch + (Hangar_Like(HD_PLAYER) - 1) * 0xc), &g_HangarCamWatch[24], Math_SmoothStep(l84));
         } else {
-            u32* w = (u32*)((uintptr_t)g_HangarCamWatch + ((u32)HD_PLAYER - 1) * 0xc);
+            u32* w = (u32*)((uintptr_t)g_HangarCamWatch + (Hangar_Like(HD_PLAYER) - 1) * 0xc);
             HD_BITS(g_HangarFlyCamPos) = w[0];
             HD_BITS(&g_HangarFlyCamPos[1]) = w[1];
             HD_BITS(&g_HangarFlyCamPos[2]) = w[2];
@@ -926,7 +1479,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
         double v;
         if (HD_KEYS & MENUKEYS_SELECT)
             goto leave;
-        v = HD_F(g_HangarDt) * HD_F(g_HangarTurnRate[HD_PLAYER]) + HD_F(g_HangarFlyT);
+        v = HD_F(g_HangarDt) * HD_F(g_HangarTurnRate[Hangar_Like(HD_PLAYER)]) + HD_F(g_HangarFlyT);
         g_HangarFlyT = (f32)v;
         if (v > 1.0)
             g_HangarFlyT = 1.0f;
@@ -953,7 +1506,7 @@ __attribute__((noipa)) void __cdecl Hangar_Draw(u8 index)
         if (v > 1.0)
             g_HangarFlyT = 1.0f;
         if (g_HangarFlyT > 0.95f && !(Fade_IsActive() & 0xff)) {
-            g_HangarResult = HANGAR_ENTRY_KIND[HD_PLAYER];
+            g_HangarResult = Hangar_Kind(HD_PLAYER);
             Fade_Begin(g_HangarPool, &g_HangarView, 24.0f);
             sndSeqVolume(0, 0x190, g_HangarTakeoffSong, 1);
             sndVolume(0, 0x190, 0xfe);
@@ -996,28 +1549,84 @@ enter5:   // 00443be2 .. leave the craft pick: fly the camera to the craft, swit
         if (HD_ENT(i)->sound.flags != 0 && i != HD_PLAYER)
             sndRemoveEmitter(&HD_ENT(i)->sound);
     }
+#ifdef RE_ENHANCEMENTS
+    if (Hangar_Ship(HD_PLAYER)) {
+        HangarEntry* e = HD_ENT(HD_PLAYER);
+        const u32 lower = tie_VariantInfo(Hangar_Ship(HD_PLAYER)->variant)->soundFlags;
+        const u8 engine = tie_VariantInfo(Hangar_Ship(HD_PLAYER)->variant)->soundCraft;
+        if (engine == ENGINE_SHUTTLE) {
+            e->volume = SHUTTLE_ENGINE_VOL_HANGAR;
+            tie_AddShuttleEngine(&e->sound, &e->pos, &e->vel, lower, SHUTTLE_ENGINE_VOL_HANGAR);
+        } else if (engine == ENGINE_CLOUD_CAR) {
+            e->volume = CLOUD_CAR_ENGINE_VOL_HANGAR;
+            tie_AddCloudCarEngine(&e->sound, &e->pos, &e->vel, lower, CLOUD_CAR_ENGINE_VOL_HANGAR);
+        } else
+        sndAddEmitter(&e->sound, &e->pos, &e->vel, 10.0f, 0.7f, 0xfu | lower, Hangar_Ship(HD_PLAYER)->fx, (u8)e->volume, 0);
+    }
+#endif
 select:   // 00443d2c: left / right / the falcon detour key
     if (g_HangarPicked != 0)
         goto after;
     if (HD_KEYS & MENUKEYS_LEFT) {
         do {
+#ifdef RE_ENHANCEMENTS
+            HD_SEL = Hangar_NextSel(HD_SEL, 1);
+#else
             HD_SEL = HD_SEL != 6 ? HD_SEL + 1 : 0;
-        } while ((g_HangarCraftLabel[HD_SEL] == 5 && g_HangarFalconOpen == 0) || (g_HangarCraftLabel[HD_SEL] == 8 && g_HangarOptionB == 0));
+#endif
+        } while (Hangar_Skips(HD_SEL));
         goto pick;
     }
     if (HD_KEYS & MENUKEYS_RIGHT) {
         do {
+#ifdef RE_ENHANCEMENTS
+            HD_SEL = Hangar_NextSel(HD_SEL, -1);
+#else
             HD_SEL = HD_SEL != 0 ? HD_SEL - 1 : 6;
-        } while ((g_HangarCraftLabel[HD_SEL] == 5 && g_HangarFalconOpen == 0) || (g_HangarCraftLabel[HD_SEL] == 8 && g_HangarOptionB == 0));
+#endif
+        } while (Hangar_Skips(HD_SEL));
         goto pick;
     }
-    if ((HD_KEYS & MENUKEYS_UP) && g_HangarCraftLabel[g_HangarShownIndex] == 5 && g_HangarOptionA != 0) {
+#ifdef RE_ENHANCEMENTS
+    if (HD_STATE < 4) {         // the next ship that has this place; up at the Falcon is the way to the TIEs
+        const s32 step = HD_KEYS & MENUKEYS_DOWN ? 1 : (HD_KEYS & MENUKEYS_UP) && !(Hangar_IsFalconStop(HD_SEL) && Hangar_AnyTie()) ? -1 : 0;
+        if (step != 0 && Hangar_TakeTurn(Hangar_PlaceOf(HD_SEL), step)) {
+            if (g_HangarSpeech != NULL)
+                Scroller_RequestStop(g_HangarSpeech);       // it is about the one before
+            goto pick;
+        }
+    }
+    // The original takes the key only once the camera stands still, 2.5 s after it is as good as there. Pressed even earlier, it waits.
+    if (HD_STATE == 2 && Hangar_IsFalconStop(HD_SEL) && Hangar_AnyTie()) {
+        if (HD_KEYS & MENUKEYS_UP)
+            s_upWaits = true;
+        if (!s_upWaits || !Hangar_NearTab(HD_POS, Hangar_TabPos(HD_SEL)) || !Hangar_NearTab(HD_TARGET, Hangar_TabTarget(HD_SEL)) || !Hangar_ViewsDone(false))
+            goto after;
+        // The way back ends in front of the Falcon.
+        g_HangarShownIndex = HD_SEL;
+        HD_PLAYER = Hangar_EntryOf(HD_SEL);
+        HD_BITS(&g_HangarCraftY) = HD_PLAYER_Y;
+        HD_POS = Hangar_TabPos(HD_SEL);
+        HD_TARGET = Hangar_TabTarget(HD_SEL);
+        HD_POSVEL = HD_TARGETVEL = 0;
+        hal_SplineEval(&HD_ROUTE(g_HangarPosRoute)->spline, (HalVec3*)g_HangarBackPos, HD_POS);
+        Hangar_AddOffset((uintptr_t)g_HangarBackPos, HD_ROUTE(g_HangarPosRoute));
+        hal_SplineEval(&HD_ROUTE(g_HangarTargetRoute)->spline, (HalVec3*)g_HangarBackTarget, HD_TARGET);
+        Hangar_AddOffset((uintptr_t)g_HangarBackTarget, HD_ROUTE(g_HangarTargetRoute));
+        goto ties;
+    }
+#endif
+    if ((HD_KEYS & MENUKEYS_UP) && Hangar_IsFalconStop(g_HangarShownIndex) && Hangar_AnyTie()) {
         HD_BITS(g_HangarBackPos) = HD_BITS(g_HangarCamPos);
         HD_BITS(&g_HangarBackPos[1]) = HD_BITS(&g_HangarCamPos[1]);
         HD_BITS(&g_HangarBackPos[2]) = HD_BITS(&g_HangarCamPos[2]);
         HD_BITS(g_HangarBackTarget) = HD_BITS(g_HangarCamTarget);
         HD_BITS(&g_HangarBackTarget[1]) = HD_BITS(&g_HangarCamTarget[1]);
         HD_BITS(&g_HangarBackTarget[2]) = HD_BITS(&g_HangarCamTarget[2]);
+#ifdef RE_ENHANCEMENTS
+    ties:
+        s_upWaits = false;
+#endif
         g_HangarDetourReturn = g_HangarShownIndex;
         hal_SplineEval(&HD_ROUTE(4)->spline, (HalVec3*)g_HangarDetourPos, 0.0f);
         Hangar_AddOffset((uintptr_t)g_HangarDetourPos, HD_ROUTE(4));
@@ -1026,6 +1635,11 @@ select:   // 00443d2c: left / right / the falcon detour key
         sndFXStart(0x17, 0x64, 0x40);
         HD_SEL = 7;
         g_HangarShownIndex = HD_SEL;
+#ifdef RE_ENHANCEMENTS
+        s_tieRow = Hangar_RowHere(0) ? 0 : Hangar_NextRow(0, 1);        // only the others may be there
+        for (u32 row = 0; row < NUM_ROWS; row++)
+            s_rowWay[row] = (f32)(row == s_tieRow);
+#endif
         HD_BITS(&g_HangarDetourT) = 0;
         HD_BITS(&g_HangarDetourDir) = 0x3f800000;
         Hangar_SetCamera((u32*)g_HangarCamPos, (u32*)g_HangarCamTarget);
@@ -1040,9 +1654,16 @@ select:   // 00443d2c: left / right / the falcon detour key
 pick:
     sndFXStart(0x17, 0x64, 0x40);
 newcraft:   // 00443e97: back to the free spin with the new craft's name
+#ifdef RE_ENHANCEMENTS
+    s_upWaits = false;
+#endif
     HD_STATE = 2;
     HD_BITS(&g_HangarSpeechTimer) = 0;
+#ifdef RE_ENHANCEMENTS
+    FontFade_SetText(g_HangarLabelFade, Hangar_Name(HD_SEL));
+#else
     FontFade_SetText(g_HangarLabelFade, TextRes_GetString(g_HangarCraftLabel[HD_SEL] + 0x18));
+#endif
 after:   // 00443cf1: aim the camera: yaw and pitch from the position/target difference, then the listener
     yawOld = g_HangarCamYaw;
     diff[0] = (f32)(HD_F(g_HangarCamTarget[0]) - HD_F(g_HangarCamPos[0]));
@@ -1117,7 +1738,7 @@ after:   // 00443cf1: aim the camera: yaw and pitch from the position/target dif
     // wing animation of the x-wing (flag 0x10000000 on its nodes "wngrot_a/b") while a craft rests
     if (!(HD_POSVEL < 0.0f || HD_POSVEL > 0.0f) && !(HD_TARGETVEL < 0.0f || HD_TARGETVEL > 0.0f) && HD_STATE == 3) {
         if (g_HangarRestEntry != HD_PLAYER) {
-            if (HANGAR_ENTRY_KIND[HD_PLAYER] != 0) {
+            if (Hangar_Kind(HD_PLAYER) != 0) {
                 Model_SetDrawFlags(HD_ENT(HD_PLAYER)->Inst, NULL, 0x20000000, 0x10000000);
                 Particle_UncacheModel(HD_ENT(HD_PLAYER)->Inst);
                 g_HangarRestEntry = HD_PLAYER;
@@ -1130,7 +1751,7 @@ after:   // 00443cf1: aim the camera: yaw and pitch from the position/target dif
             }
         }
     } else if (g_HangarRestEntry != 0) {
-        if (HANGAR_ENTRY_KIND[g_HangarRestEntry] != 0) {
+        if (Hangar_Kind(g_HangarRestEntry) != 0) {
             Model_SetDrawFlags(HD_ENT(g_HangarRestEntry)->Inst, NULL, 0x10000000, 0x20000000);
             Particle_UncacheModel(HD_ENT(g_HangarRestEntry)->Inst);
             g_HangarRestEntry = 0;
@@ -1164,14 +1785,17 @@ u32 __cdecl Hangar_Run(u8 index)
     Font_SetLayerAlpha(2, 0, (s8)(s32)(g_HangarLabelAlpha * g_HangarFadeScale * 255.0f));
     if (g_HangarSpeech != NULL && SpeechQueue_Update(g_HangarSpeech, g_HangarDt) == 1) {
         g_HangarSpeech = NULL;
-        if (g_HangarCraftMap[g_HangarSelected] != g_HangarSpeechCraft) {
+        if (Hangar_ShownEntry() != g_HangarSpeechCraft) {
             f32 delay = g_HangarSpeechCut ? 5.0f : 3.0f;
             g_HangarSpeechTimer = delay;
             g_HangarSpeechCut = 0;
         }
     }
     TexAnim_Tick(g_HangarDt);
-    Hangar_SetLabel(index, (s8)g_HangarCraftLabel[g_HangarSelected], g_HangarDt);
+#ifdef RE_ENHANCEMENTS
+    Hangar_NoteVariant();
+#endif
+    Hangar_SetLabel(index, (s8)Hangar_CraftOf(g_HangarSelected), g_HangarDt);
     Hangar_Draw(index);
     vr_Scene(&g_HangarView, VR_SCENE_HANGAR);
     g_HangarView.root = NULL;
@@ -1238,7 +1862,6 @@ RE_FUNC(0x004155AD, void*, __cdecl, Glow_Create, (void* inst));
 RE_FUNC(0x0045D488, void, __cdecl, Audio_PushGroup, (u16 groupId));
 RE_FUNC(0x0045D4B4, void, __cdecl, Audio_LoadSong, (u32 threadId, s32 songId));
 RE_FUNC(0x00597258, u32, __fastcall, sndSeqPlay, (u16 groupId, u16 songId, void* data, void* para));
-RE_FUNC(0x0058A6E3, u32, __fastcall, sndAddEmitter, (void* em, HalVec3* pos, HalVec3* dir, f32 maxDis, f32 comp, u32 flags, u16 fxId, u8 maxVol, u8 minVol));
 RE_FUNC(0x004339A3, void, __cdecl, Font_LoadEffectMaterials, (s8 skipSolid));
 RE_FUNC(0x0059E470, int, __cdecl, crt_sprintf, (char* dst, const char* fmt, ...));
 RE_FUNC(0x0059ED00, size_t, __cdecl, crt_strlen, (const char* s));
@@ -1295,6 +1918,14 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     }
     g_HangarFalconOpen = (Level_GetCraftMask(index) & CRAFTBIT_FALCON) != 0;
     g_HangarOptionA = (Level_GetCraftMask(index) & CRAFTBIT_TIE) != 0;
+#ifdef RE_ENHANCEMENTS
+    // Unlocked, it stands there on every level, as the other ships do; the original leaves it out where it cannot be chosen.
+    if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_TIE)) || (g_GameInfo.cheatFlags & (CTRLF_TIE | CTRLF_ALL_CRAFT)))
+        g_HangarOptionA = 1;
+    s_shipsHere = modship_Here(~0u);
+    s_shipsFly = tie_ShipsFor(index);
+    s_tieRow = 0;
+#endif
 #ifdef RE_V10
     g_HangarOptionB = g_NabooKey != 0;
     if (g_HangarOptionB != 0 && g_LevelDefaultCraft[index] != 4)
@@ -1303,6 +1934,9 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     g_HangarCraftMask &= ~0x100u;
 #else
     g_HangarOptionB = 1;
+#endif
+#ifdef RE_ENHANCEMENTS
+    Hangar_PlaceShips();
 #endif
     g_RenderFrameCount = 0;
     g_HangarClock = 0.0f;
@@ -1387,6 +2021,12 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Hangar_AddEntry(&g_HangarDriftA, "-transport*1", 0x20 | HANGARF_NOT_DRAWN);
     Hangar_AddEntry(&g_HangarDriftB, "-transport*2", 0x20 | HANGARF_NOT_DRAWN);
     Hangar_AddEntry(&g_HangarStarsEntry, "-stars", 0x20 | HANGARF_STATIC | HANGARF_FIRST);
+#ifdef RE_ENHANCEMENTS
+    for (u32 i = 0; i < HANGAR_SHIPS; i++)
+        Hangar_AddEntry(&s_shipEntry[i], s_ships[i].label, 0x20 | HANGARF_CRAFT | HANGARF_WOBBLE);
+    s_tieRow = 0;
+    s_shownVariant = g_TieVariant = TIEV_INTERCEPTOR;
+#endif
     Hangar_AddEntry(&g_HangarPlanetEntry, HI_PLANET_NAME[index], 0x20 | HANGARF_STATIC | HANGARF_NOT_DRAWN);
     if (object_count != HANGAR_MAX_OBJ)
         gsys_AssertFail("object_count == HANGAR_MAX_OBJ", HI_FILE, 0x253);
@@ -1401,6 +2041,11 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Model_LoadPackage("pl_crafts/xwing", NULL, 0, 0);
     Model_LoadPackage("pl_crafts/ywing", NULL, 0, 0);
     Model_LoadPackage("imp_stuff/tieinter", NULL, 0, 0);
+#ifdef RE_ENHANCEMENTS
+    for (u32 i = 0; i < HANGAR_SHIPS; i++)
+        if (Hangar_ShipHere(&s_ships[i]))
+            Model_LoadPackage((char*)Hangar_ShipPackage(&s_ships[i]), NULL, 0, 0);
+#endif
     if (g_HangarOptionB != 0)
 #ifdef RE_V10
         Model_LoadPackage("pl_crafts/koelsch", (void*)(uintptr_t)g_NabooKey, 0x8000, 0);
@@ -1431,6 +2076,10 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
         const char* model;
         if (i == g_HangarOptEntryB && g_HangarOptionB == 0)
             model = "xwing";
+#ifdef RE_ENHANCEMENTS
+        else if (Hangar_Ship(i) && !Hangar_ShipHere(Hangar_Ship(i)))
+            model = "tie_inter";        // not drawn
+#endif
         else
             model = Hangar_ParseLabel(name);
         e->Inst = Model_CreateInst(model);
@@ -1442,6 +2091,24 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
             actorName = "planet";
         else
             actorName = name + 1;
+#ifdef RE_ENHANCEMENTS
+        const HangarShip* ship = Hangar_Ship(i);
+        if (ship) {             // the level has none for it
+            g = &s_shipActor[ship - s_ships];
+            memset(g, 0, sizeof *g);
+            g->hdr.pos.y = ship->y;
+            g->scale = ship->scale;
+            g->pathTime = ship->way.seconds;
+            g->pathLean = 0.2f;
+            const HangarEntry* game = Hangar_GameEntry(ship->place) ? HI_ENT(Hangar_GameEntry(ship->place)) : NULL;
+            if (game) {         // from where the original's ship stands; that one is an entry before
+                g->hdr.pos = game->actor->hdr.pos;
+                g->hdr.pos.y += ship->y - game->pos.y;
+                g->pathTime = game->routeTime;
+                g->pathLean = game->routeLean;
+            }
+        } else
+#endif
         g = (StaticActor*)Actor_FindIn(hangar_level, actorName);
         e->actor = g;
         if (g == NULL)
@@ -1465,6 +2132,16 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
         }
         e->slideBack = 0;
         crt_sprintf(buf, "%s_route", name + 1);
+#ifdef RE_ENHANCEMENTS
+        if (ship) {
+            HangarShip* own = &s_ships[ship - s_ships];
+            spl = g;
+            e->route = Hangar_GameEntry(ship->place) ? HI_ENT(Hangar_GameEntry(ship->place))->route : (HalSpline){6, own->way.keys[0], own->way.times};
+            e->sound.flags = 0;
+            e->volume = 0x5a;
+            e->pitch = 0x100;
+        } else
+#endif
         spl = (StaticActor*)Actor_GetPosition(hangar_level, &e->route, buf);
         if (spl != NULL) {
             if ((g_ProgressWords[0] & CHEAT_BIT(CHEAT_CAR)) && i == 5)
@@ -1564,6 +2241,17 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
         Hangar_InitList(&e->shadow, (u16)g_ShadowMaterials[g_HangarShadowShape[i]], (const u8*)g_HangarShadowColour);
         ((u32*)(g_HangarLightY - 1))[i] = 0;
     }
+#ifdef RE_ENHANCEMENTS
+    for (u32 i = 0; i < HANGAR_SHIPS; i++) {
+        Hangar_InitList(&HI_ENT(s_shipEntry[i])->shadow, (u16)g_ShadowMaterials[s_ships[i].shadow], (const u8*)g_HangarShadowColour);
+        s_shipLightY[i] = 0.0f;
+        if (Hangar_ShipHere(&s_ships[i]) && modship_Get(i)->hasScript) {
+            HangarEntry* e = HI_ENT(s_shipEntry[i]);
+            e->glow = Glow_Create(e->Inst);
+            e->flags |= HANGARF_GLOW;
+        }
+    }
+#endif
     Font_LoadEffectMaterials(0);
     Font_Load(g_HangarPool, 0, 3, 0x80);
     Font_Load(g_HangarPool, 2, 3, 0x80);
@@ -1574,7 +2262,11 @@ void __cdecl Hangar_Init(u8 player, s8 level, u32 craftMask, u8 index)
     Font_SetLayerColour(0, 1, g_LabelColour);
     Font_SetLayerColour(0, 2, g_LabelColour);
     Font_SetText(0, TextRes_GetString(0x38), 0, -0x140, -0xa3);
+#ifdef RE_ENHANCEMENTS
+    g_HangarLabelFade = FontFade_Create(0, Hangar_Name(g_HangarSelected), 0x10, 1, -0x140, 0x75);
+#else
     g_HangarLabelFade = FontFade_Create(0, TextRes_GetString(HANGAR_ENTRY_KIND[g_HangarPlayerEntry] + 0x18), 0x10, 1, -0x140, 0x75);
+#endif
     Font_SetLayerColour(2, 0, g_LabelColour);
     Font_SetText(2, TextRes_GetString(0x35), 0, -0x140, -0x82);
     Hangar_CreateLabel(index, HANGAR_ENTRY_KIND[g_HangarPlayerEntry]);
@@ -1599,3 +2291,78 @@ RE_VAR_DATA(0x005F1C10, 0x50, const char*[20], HI_PLANET_NAME,
     "+e_kessel", "+e_taloraan", "+e_research", "+e_chandrila", "+e_volcano", "+e_bacta", "+e_calamari", "",
     "+e_dread", "",
 });
+
+#ifdef RE_EDITOR
+// ---- for the editor's hangar (editor/hangar_info.c) ----
+#include "editor/hangar_info.h"
+
+void hangar_EdPlace(u32 place, EdPlace* out)
+{
+    static const char* const actors[9] = {"", "snowspeeder", "xwing", "awing", "ywing", "vwing", "falcon", "tie_inter", "koelsch"};   // of the entries
+    const HangarPlace* p = &s_places[place];
+    const u32 game = Hangar_GameEntry(place);
+    *out = (EdPlace){.name = modship_EdPlaceName(place), .actor = actors[game], .reach = p->reach, .tab = p->tab, .tabTarget = p->tabTarget,
+        .seconds = p->way.seconds, .offRound = p->way.camPos[1] > 0.0f, .free = place >= HANGAR_PLACE_FREE,
+        .behindFalcon = place == s_rows[0] || place == s_rows[1] || place == s_rows[2]};
+    memcpy(out->keys, p->way.keys, sizeof out->keys);
+    memcpy(out->times, p->way.times, sizeof out->times);
+    memcpy(out->camPos, p->way.camPos, sizeof out->camPos);
+    memcpy(out->camTarget, p->way.camTarget, sizeof out->camTarget);
+    out->like = game ? (int)game : p->way.like;
+    out->turnRate = g_HangarTurnRate[out->like];
+    for (u32 i = 0; game && i < 8; i++)
+        if (HANGAR_LIGHT_ENTRY[i] == game) {
+            out->shadow[0] = HANGAR_LIGHT_SIZE[i * 3];
+            out->shadow[1] = HANGAR_LIGHT_SIZE[i * 3 + 2];
+            out->shape = g_HangarShadowShape[game];
+        }
+    for (u32 sel = 0; game && sel < SEL_TIE; sel++)
+        if (g_HangarCraftMap[sel] == game) {
+            out->tab = HD_TAB_POS[sel];
+            out->tabTarget = HD_TAB_TGT[sel];
+        }
+}
+
+void hangar_EdFit(const ModShip* const* ships, const u8* usable, u32 n, EdFit* out)
+{
+    u8 count[HANGAR_PLACES] = {};
+    for (u32 i = 0; i < n; i++)
+        if (usable[i])
+            count[ships[i]->place]++;
+    for (u32 i = 0; i < n; i++) {
+        HangarShip s = {0};
+        Hangar_FitShip(&s, ships[i], usable[i], count);
+        out[i] = (EdFit){s.place, s.y, s.scale, {s.lightX, s.lightZ}, s.shadow};
+    }
+}
+
+void hangar_EdSky(u32 level, const char** planet, f32* scale, int* right)
+{
+    *planet = level < 19 && HI_PLANET_NAME[level] && HI_PLANET_NAME[level][0] ? HI_PLANET_NAME[level] + 1 : "";
+    *scale = g_HangarPlanetScale[level];
+    *right = g_HangarExitSide[level] != 0;
+}
+
+// For editor/hangar_gpu.c. The materials of the shadows are apart from the level's, which has some of its own.
+void hangar_EdLoadShadows(s16 materials[14])
+{
+    s16 level[14];
+    memcpy(level, g_ShadowMaterials, sizeof level);
+    Hangar_LoadShadows();
+    memcpy(materials, g_ShadowMaterials, sizeof level);
+    memcpy(g_ShadowMaterials, level, sizeof level);
+}
+
+void hangar_EdMakeShadow(HangarShadow* s, const s16 materials[14], u32 shape)
+{
+    s16 level[14];
+    memcpy(level, g_ShadowMaterials, sizeof level);
+    memcpy(g_ShadowMaterials, materials, sizeof level);
+    Hangar_InitList(s, (u16)materials[shape], (const u8*)g_HangarShadowColour);
+    memcpy(g_ShadowMaterials, level, sizeof level);
+}
+
+void hangar_EdShadowAlpha(HangarShadow* s, u8 alpha) { Hangar_SetEntryFlag(&s->prims, alpha); }
+u8 hangar_EdShadowColour(void) { return g_HangarShadowColour[3]; }
+void hangar_EdSun(void) { HANGAR_SUN(); }           // for the next view
+#endif

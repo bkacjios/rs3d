@@ -44,17 +44,28 @@ Codes without a mark are published ones. Effects are read from the code, not tri
 | 32 | `BARRYALLEN` ² |  | nothing reads it |
 | 33 | `GUNDARK` |  | force feedback: engine rumble; explosions felt further away (saved) |
 | 34 | `LEIAWRKOUT` |  | force feedback: kicks on throttle changes; explosions as 33 (saved) |
+| 35 | `EYEBALL` ⁵ |  | TIE Fighter selectable (needs `mods/tie_fighter`) |
+| 36 | `BOMBSAWAY` ⁵ |  | TIE Bomber selectable (needs `mods/tie_bomber`) |
+| 37 | `CLOUDCITY` ⁵ |  | cloud car selectable (needs `mods/cloud_car`) |
+| 38 | `YOURFATHER` ⁵ |  | TIE Advanced selectable, with `mods/tie_advanced` |
+| 39 | `BOBAFETT` ⁵ |  | Slave I selectable (needs `mods/slave1`) |
+| 40 | `BULLSEYE` ⁵ |  | targeting: the marker that shows where to aim at a flyer, and the help with it |
+| 41 | `EVENODDS` ⁵ |  | enemy TIEs and AT-STs have at least the shields of the player's: TIE Fighter 75, Interceptor 50, Bomber 350, Defender 150 (as the TIE Advanced), AT-ST 300 |
 
 - ¹ found by searching all codes for the checksum and picking the word by eye
 - ² guessed: a word or name that gives the checksum; the original may be spelled otherwise
 - ³ made up: letters that give the checksum; the original is not known
 - ⁴ candidate from the search, less certain than ¹
+- ⁵ not in the original: added with `RE_ENHANCEMENTS`
 - "saved": kept in the saved settings; the other codes last until the game is quit. With `RE_ENHANCEMENTS` every code is
   saved with the pilot until it is taken off the list, but for those that start something: 4, 5, 15 (`CHICKEN`), 21
   (the credits) and 25.
 - Entries 7..18 are exclusive: entering one clears the other eleven.
 - The original PC 1.0 code for the car is `KOELSCH___`, which cannot be typed: the box fills up with `-`, not `_`. With
   `RE_FIXES`, `KOELSCH` works.
+
+Mods can bring codes of their own for their ships ([Mods](mods.md)). They have the bits from 48 on while the game runs, which depend on
+the mods that are there, and are saved by their text in `PlayerProfiles\Player_NN.codes`.
 
 How the PC checks a code is in [Front end](frontend.md); the code and its table are in `src/frontend/cheats.c`.
 
